@@ -47,7 +47,7 @@ kotlin {
 dependencies {
     // The core types are part of this module's public API.
     api(project(":fsm"))
-    api(project(":cmdlib"))
+    api(project(":cmd1"))
     api(project(":behaviorTrees"))
     api(libs.ftcutils.ftc)
 

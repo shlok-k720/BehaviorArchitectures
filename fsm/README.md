@@ -87,7 +87,7 @@ factory, like Ivy's `Command.build()`.
 
 ## Built-in cases
 
-The seven base commands from `cmdlib`, mirrored as cases (each takes its
+The seven base commands from `cmd1`, mirrored as cases (each takes its
 own state name). `CaseBuilder` is the Functional one; the other six live
 in `com.rmsftc.fsm.cases`:
 

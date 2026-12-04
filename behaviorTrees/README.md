@@ -150,7 +150,7 @@ Call `reset()` before reusing a tree when its state should return to never-ticke
 
 `Blackboard` and `Logger` live in FTCUtils
 (`com.rmsftc.utils.blackboard`, `com.rmsftc.utils.logger`) and are shared
-with `fsm` and `cmdlib`. `Blackboard` is typed shared state for tree
+with `fsm` and `cmd1`. `Blackboard` is typed shared state for tree
 nodes. It accepts both string and enum keys:
 
 ```kotlin

@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The `cmdlib` module is renamed to `cmd1` (JitPack artifact
+  `com.github.shlok-k720.BehaviorArchitectures:cmd1`). The Kotlin/Java
+  package is unchanged (`com.rmsftc.cmdlib`), so no source changes are
+  needed to consume it — only the Gradle project/artifact name.
+
+### Added
+
+- New empty `cmd2` module, reserved for the second command framework.
+
 ## [0.2.4] - 2026-11-24
 
 ### Fixed

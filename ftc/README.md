@@ -1,6 +1,6 @@
 # FTC integration (`ftc`)
 
-The Android/FTC-facing module: it depends on `behaviorTrees`, `cmdlib`,
+The Android/FTC-facing module: it depends on `behaviorTrees`, `cmd1`,
 `fsm`, and `util`, and compiles against the FTC SDK. This is the module
 robot code depends on.
 

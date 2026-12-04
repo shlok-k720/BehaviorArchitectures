@@ -20,5 +20,6 @@ rootProject.name = "BehaviorArchitectures"
 
 include(":ftc")
 include(":behaviorTrees")
-include(":cmdlib")
+include(":cmd1")
+include(":cmd2")
 include(":fsm")
