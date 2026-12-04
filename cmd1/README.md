@@ -20,18 +20,18 @@ built by JitPack.
 
 ## Layout
 
-- `com.rmsftc.cmdlib.cmd` — the base: `Command`, `ICommand`, the
+- `com.rmsftc.cmd1.cmd` — the base: `Command`, `ICommand`, the
   `Commands` factories, and the leaf commands (`Functional`, `Instant`,
   `Run`, `StartEnd`, `Print`, `Wait`, `WaitUntil`).
-- `com.rmsftc.cmdlib.cmd.groups` — `Sequential`, `Parallel`, `ParallelRace`,
+- `com.rmsftc.cmd1.cmd.groups` — `Sequential`, `Parallel`, `ParallelRace`,
   `ParallelDeadline`.
-- `com.rmsftc.cmdlib.cmd.selectors` — `Conditional`, `Select`, `Branch`,
+- `com.rmsftc.cmd1.cmd.selectors` — `Conditional`, `Select`, `Branch`,
   `Match`, `Deferred`.
-- `com.rmsftc.cmdlib.cmd.decorators` — single-child wrappers: `WrapperCommand`,
+- `com.rmsftc.cmd1.cmd.decorators` — single-child wrappers: `WrapperCommand`,
   `FinallyDo`, `InterruptBehavior`, `RunsWhenDisabled`, `Named`, `Repeat`.
-- `com.rmsftc.cmdlib.cmd.forking` — `ProxyCommand`, `ScheduleCommand`.
-- `com.rmsftc.cmdlib.scheduler` — the `Scheduler` and `IScheduler`.
-- `com.rmsftc.cmdlib.trigger` — `Trigger` and `DebounceType`.
+- `com.rmsftc.cmd1.cmd.forking` — `ProxyCommand`, `ScheduleCommand`.
+- `com.rmsftc.cmd1.scheduler` — the `Scheduler` and `IScheduler`.
+- `com.rmsftc.cmd1.trigger` — `Trigger` and `DebounceType`.
 
 ## The model
 
@@ -137,5 +137,5 @@ no-op until a `LogSystem` is attached — see `util`.
 
 ```bash
 ./gradlew :cmd1:test
-./gradlew :cmd1:test --tests com.rmsftc.cmdlib.UnitTestAll
+./gradlew :cmd1:test --tests com.rmsftc.cmd1.UnitTestAll
 ```
