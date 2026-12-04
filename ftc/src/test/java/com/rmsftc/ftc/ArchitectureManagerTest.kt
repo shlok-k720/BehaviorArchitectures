@@ -1,10 +1,10 @@
 package com.rmsftc.ftc
 
 import com.rmsftc.bttree.NodeStatus
-import com.rmsftc.cmdlib.EndCondition
-import com.rmsftc.cmdlib.Status
-import com.rmsftc.cmdlib.cmd.Command
-import com.rmsftc.cmdlib.cmd.Commands
+import com.rmsftc.cmd1.EndCondition
+import com.rmsftc.cmd1.Status
+import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.fsm.State
 import com.rmsftc.ftc.fsm.TestCase
 import com.rmsftc.utils.blackboard.Blackboard

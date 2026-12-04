@@ -1,7 +1,7 @@
 package com.rmsftc.ftc
 
-import com.rmsftc.cmdlib.InterruptionBehavior
-import com.rmsftc.cmdlib.cmd.Commands
+import com.rmsftc.cmd1.InterruptionBehavior
+import com.rmsftc.cmd1.cmd.Commands
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame

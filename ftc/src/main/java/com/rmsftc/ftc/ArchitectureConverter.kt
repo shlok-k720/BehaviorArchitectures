@@ -3,10 +3,10 @@ package com.rmsftc.ftc
 import com.rmsftc.bttree.BehaviorNode
 import com.rmsftc.bttree.NodeStatus
 import com.rmsftc.bttree.nodes.ActionNode
-import com.rmsftc.cmdlib.EndCondition
-import com.rmsftc.cmdlib.Status
-import com.rmsftc.cmdlib.cmd.Command
-import com.rmsftc.cmdlib.cmd.ICommand
+import com.rmsftc.cmd1.EndCondition
+import com.rmsftc.cmd1.Status
+import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.fsm.Case
 import com.rmsftc.fsm.State
 import com.rmsftc.fsm.StateMachine
