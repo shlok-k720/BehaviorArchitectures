@@ -22,6 +22,12 @@ dependencies {
     // Kotlin types may appear in the public API, so the stdlib must be
     // visible to consumers too. kotlin("stdlib") follows the plugin version.
     api(kotlin("stdlib"))
+
+    testImplementation(libs.junit.jupiter)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 publishing {

@@ -13,7 +13,7 @@ import java.util.Arrays;
 import java.util.function.Consumer;
 
 public abstract class Mechanism implements Token {
-    private Command defaultCommand = () -> true;
+    private Command defaultCommand = instant(() -> {});
 
     public Command getDefaultCommand() {
         return defaultCommand;
