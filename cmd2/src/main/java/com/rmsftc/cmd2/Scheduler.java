@@ -1,6 +1,12 @@
 package com.rmsftc.cmd2;
 
+
+import com.rmsftc.cmd2.command.Command;
+
+import java.util.ArrayDeque;
+
 public class Scheduler {
+    private ArrayDeque<Command> commands;
 
     private static Scheduler instance;
     public static Scheduler getInstance() {
@@ -11,6 +17,6 @@ public class Scheduler {
     }
 
     private Scheduler() {
-
+        commands = new ArrayDeque<>();
     }
 }
