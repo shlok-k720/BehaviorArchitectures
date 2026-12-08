@@ -4,6 +4,6 @@ interface Token {
     fun stopAll() {}
     fun isEnabled(): Boolean = true
 
-    fun getName(): String = javaClass.simpleName
+    fun getName(): String
 
 }
