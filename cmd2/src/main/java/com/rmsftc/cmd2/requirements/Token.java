@@ -7,5 +7,7 @@ public interface Token {
         return () -> name;
     }
 
-
+    default boolean sameAs(Token other) {
+        return this.getName().equals(other.getName());
+    }
 }
