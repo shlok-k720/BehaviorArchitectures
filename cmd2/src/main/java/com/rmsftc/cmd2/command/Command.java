@@ -19,11 +19,19 @@ public interface Command {
 
     Set<Token> getRequirements();
 
-    Priority priority();
+    default Priority priority() {
+        return Priority.defaultPriority();
+    }
 
-    BlockedBehavior getBlockedBehavior();
-    ConflictBehavior getConflictBehavior();
-    InterruptionBehavior getInterruptionBehavior();
+    default InterruptionBehavior getInterruptionBehavior() {
+        return InterruptionBehavior.CANCEL_SELF;
+    }
+    default ConflictBehavior getConflictBehavior() {
+        return ConflictBehavior.OVERRIDE;
+    }
+    default BlockedBehavior getBlockedBehavior() {
+        return BlockedBehavior.CANCEL;
+    }
 
     static CommandBuilder builder() {
         return new CommandBuilder();

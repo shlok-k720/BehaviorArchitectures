@@ -14,4 +14,8 @@ public interface Scheduler {
     void execute();
 
     CommandLifecycle getLifecycle(Command command);
+
+    static Scheduler getInstance() {
+        return InstanceHolder.getSchedulerInstance();
+    }
 }

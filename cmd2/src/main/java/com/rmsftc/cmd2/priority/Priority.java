@@ -12,4 +12,12 @@ public class Priority {
     }
 
     //conflict methods here
+
+    public static Priority defaultPriority() {
+        return new Priority(0);
+    }
+
+    public int compareTo(Priority priority) {
+        return 0;
+    }
 }

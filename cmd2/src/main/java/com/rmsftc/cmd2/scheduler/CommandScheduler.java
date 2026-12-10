@@ -1,0 +1,124 @@
+package com.rmsftc.cmd2.scheduler;
+
+import com.rmsftc.cmd2.behavior.BlockedBehavior;
+import com.rmsftc.cmd2.behavior.CommandLifecycle;
+import com.rmsftc.cmd2.behavior.EndCondition;
+import com.rmsftc.cmd2.behavior.InterruptionBehavior;
+import com.rmsftc.cmd2.behavior.ScheduleResult;
+import com.rmsftc.cmd2.command.Command;
+import com.rmsftc.cmd2.requirements.Token;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+public class CommandScheduler implements Scheduler {
+
+    private final List<CommandEntry> entries = new ArrayList<>();
+
+
+    @Override
+    public ScheduleResult schedule(Command command) {
+        if (entryFor(command) != null) return ScheduleResult.ALREADY_RUNNING;
+        if (conflictsFor(command).isEmpty()) {
+            entries.add(new CommandEntry(command, CommandLifecycle.RUNNING));
+            return ScheduleResult.SCHEDULED;
+        }
+
+        Set<Command> conflicts = conflictsFor(command);
+        if (conflicts.stream().anyMatch(c->c.getInterruptionBehavior()== InterruptionBehavior.CANCEL_INCOMING)) return ScheduleResult.REJECTED;
+        if (conflicts.stream().anyMatch(c->c.priority().compareTo(command.priority())>0)) {
+            Set<Command> higherPriorityConflicts = conflicts.stream().filter(c->c.priority().compareTo(command.priority())>0).collect(java.util.stream.Collectors.toSet());
+            if (higherPriorityConflicts.stream().anyMatch(c->c.getBlockedBehavior()== BlockedBehavior.QUEUE)) { entries.add(new CommandEntry(command, CommandLifecycle.QUEUED)); return ScheduleResult.QUEUED; }
+            if (higherPriorityConflicts.stream().anyMatch(c->c.getBlockedBehavior()== BlockedBehavior.CANCEL)) return ScheduleResult.REJECTED;
+        }
+
+        for (Command c : conflicts) {
+            switch (c.getConflictBehavior()) {
+                case OVERRIDE:
+                    switch (c.getInterruptionBehavior()) {
+                        case CANCEL_SELF:
+                            finish(entryFor(c), EndCondition.INTERRUPTED);
+                            break;
+                        case SUSPEND_SELF:
+                            entryFor(c).lifecycle = CommandLifecycle.SUSPENDED;
+                            c.end(EndCondition.SUSPENDED);
+                            break;
+                    }
+                    break;
+                case CANCEL:
+                    return ScheduleResult.REJECTED;
+                case QUEUE:
+                    entries.add(new CommandEntry(command, CommandLifecycle.QUEUED));
+                    return ScheduleResult.QUEUED;
+            }
+        }
+        entries.add(new CommandEntry(command, CommandLifecycle.RUNNING));
+        return null;
+    }
+
+    @Override
+    public void cancel(Command command) {
+        CommandEntry entry = entryFor(command);
+        if (entry != null) {
+            entries.remove(entry);
+        }
+    }
+
+    @Override
+    public void cancelAll() {
+        for (CommandEntry entry : new ArrayList<>(entries)) {
+            cancel(entry.command);
+        }
+    }
+
+    @Override
+    public void execute() {
+        entries.stream().filter(entry -> entry.lifecycle == CommandLifecycle.QUEUED || entry.lifecycle == CommandLifecycle.SUSPENDED).filter(c->conflictsFor(c.command).isEmpty()).forEach(c->c.lifecycle=CommandLifecycle.RUNNING);
+        for (CommandEntry entry: entries) {
+            if (entry.lifecycle != CommandLifecycle.RUNNING) continue;
+            if (!entry.initialized) {
+                entry.command.initialize();
+                entry.initialized = true;
+            }
+            entry.command.execute();
+            if (entry.command.done() && entries.contains(entry)) {
+                finish(entry, EndCondition.NATURALLY);
+            }
+        }
+    }
+
+    @Override
+    public CommandLifecycle getLifecycle(Command command) {
+        return null;
+    }
+
+    private CommandEntry entryFor(Command command) {
+        for (CommandEntry e : entries) {
+            if (e.command == command) return e;
+        }
+        return null;
+    }
+
+    private Set<Command> conflictsFor(Command command) {
+        return entries.stream().filter(
+                commandEntry -> commandEntry.command.getRequirements().stream().anyMatch(
+                        token -> command.getRequirements().contains(token)
+                )
+        ).filter(entry -> entry.lifecycle==CommandLifecycle.RUNNING).map(commandEntry -> commandEntry.command).collect(java.util.stream.Collectors.toSet());
+    }
+
+    private void finish(CommandEntry entry, EndCondition endCondition) {
+        entries.remove(entry);
+        entry.command.end(endCondition);
+    }
+
+
+    public Command ownerOf(Token token) {
+        return entries.stream()
+                .filter(entry -> entry.command.getRequirements().contains(token))
+                .findFirst()
+                .map(entry -> entry.command)
+                .orElse(null);
+    }
+}

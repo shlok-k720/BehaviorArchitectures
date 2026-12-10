@@ -18,7 +18,7 @@ public class CommandBuilder {
     private BooleanSupplier isFinished = () -> true;
     private Consumer<EndCondition> end = end -> {};
     private Set<Token> requirements = new HashSet<>();
-    private Priority priority = new Priority(0);
+    private Priority priority = Priority.defaultPriority();
     private InterruptionBehavior interruptionBehavior = InterruptionBehavior.CANCEL_SELF;
     private BlockedBehavior blockedBehavior = BlockedBehavior.CANCEL;
     private ConflictBehavior conflictBehavior = ConflictBehavior.OVERRIDE;
