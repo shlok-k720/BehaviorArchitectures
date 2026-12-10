@@ -26,7 +26,8 @@ class Trigger(
 ): BooleanSupplier {
     private class Binding(
         val onRising: Runnable?,
-        val onFalling: Runnable?
+        val onFalling: Runnable?,
+        val onLevel: Runnable? = null
     )
 
     private var previous: Boolean = condition.asBoolean
@@ -47,9 +48,9 @@ class Trigger(
         return this
     }
 
-    /** Schedules [command] while the condition is true, cancelling it when
+    /** Schedules [command] when the condition goes true, cancelling it when
      * it goes false. If the command ends on its own while the condition is
-     * still true, it restarts (WPILib v2 semantics). */
+     * still true, it does not restart; use [whileTrueContinuous] for that. */
     fun whileTrue(command: ICommand): Trigger {
         addBinding(
             Binding(
@@ -115,6 +116,19 @@ class Trigger(
     /** Schedules [command] when the condition is true (same as [onTrue]). */
     fun ifTrue(command: ICommand): Trigger = onTrue(command)
 
+    /**
+     * Schedules [command] on every poll while the condition is true
+     * (level-triggered, SolversLib's `whileTrueContinuous`). Scheduling an
+     * already-running command does nothing, so the effect is: the command
+     * starts when the condition is true, and if it finishes while the
+     * condition is still true it starts again on the next poll. It is not
+     * cancelled when the condition goes false.
+     */
+    fun whileTrueContinuous(command: ICommand): Trigger {
+        addBinding(Binding(null, null, Runnable { scheduler.schedule(command) }))
+        return this
+    }
+
     /** A trigger that is true when both this and [other] are true. */
     fun and(other: Trigger): Trigger =
         Trigger(BooleanSupplier { condition.asBoolean && other.condition.asBoolean }, scheduler, clock)
@@ -126,6 +140,53 @@ class Trigger(
     /** A trigger that is true when this one is false. */
     fun negate(): Trigger =
         Trigger(BooleanSupplier { !condition.asBoolean }, scheduler, clock)
+
+    /**
+     * A trigger that becomes true once the condition has gone false → true
+     * [requiredPresses] times within [windowMs] milliseconds of the first
+     * press (WPILib's `EdgeCounterFilter`; for example a double-press).
+     * Presses that arrive after the window expires start a new count. The
+     * output stays true while the condition stays true after the final
+     * press, then goes false when the condition does, ready for the next
+     * sequence.
+     *
+     * Stateful: edges are counted when the trigger is polled, so bind it
+     * (or poll it) once per loop for the count to be accurate.
+     */
+    fun multiPress(requiredPresses: Int, windowMs: Long): Trigger {
+        require(requiredPresses > 0) {
+            "requiredPresses must be > 0, was $requiredPresses"
+        }
+        require(windowMs >= 0) { "windowMs must be >= 0, was $windowMs" }
+        val windowNanos = windowMs * 1_000_000L
+        var previousInput = condition.asBoolean
+        var pressCount = 0
+        var firstPressNanos = 0L
+        var output = false
+        val counted = BooleanSupplier {
+            val now = clock.nowNanos()
+            val input = condition.asBoolean
+            if (pressCount > 0 && now - firstPressNanos > windowNanos) {
+                pressCount = 0
+            }
+            if (input && !previousInput) {
+                if (pressCount == 0) {
+                    firstPressNanos = now
+                }
+                pressCount++
+                if (pressCount >= requiredPresses) {
+                    pressCount = 0
+                    output = true
+                }
+            }
+            if (!input) {
+                output = false
+            }
+            previousInput = input
+            output
+        }
+        return Trigger(counted, scheduler, clock)
+    }
 
     /**
      * A trigger whose output only changes after the input has been stable
@@ -185,6 +246,9 @@ class Trigger(
         }
         if (falling) {
             bindings.forEach { it.onFalling?.run() }
+        }
+        if (now) {
+            bindings.forEach { it.onLevel?.run() }
         }
     }
 

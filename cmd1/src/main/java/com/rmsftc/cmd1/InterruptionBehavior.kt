@@ -11,5 +11,11 @@ enum class InterruptionBehavior {
     CANCEL_SELF,
 
     /** The incoming command is rejected and the running command keeps going. */
-    CANCEL_INCOMING
+    CANCEL_INCOMING,
+
+    /** The running command is suspended: it ends with
+     * [EndCondition.SUSPENDED], releases its tokens, and resumes
+     * automatically (without `start()` running again) once its
+     * requirements are free. The incoming command is scheduled. */
+    SUSPEND_SELF
 }

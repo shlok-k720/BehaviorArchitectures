@@ -28,6 +28,7 @@ class BranchCommand(
         val allRequirements = LinkedHashSet<Any>()
         var maxPriority = 0
         var anyCancelSelf = false
+        var anySuspendSelf = false
         var allRunWhenDisabled = true
         for (child in branches.values) {
             allRequirements.addAll(child.requirements)
@@ -35,15 +36,20 @@ class BranchCommand(
             if (child.interruptionBehavior == InterruptionBehavior.CANCEL_SELF) {
                 anyCancelSelf = true
             }
+            if (child.interruptionBehavior == InterruptionBehavior.SUSPEND_SELF) {
+                anySuspendSelf = true
+            }
             if (!child.runsWhenDisabled) {
                 allRunWhenDisabled = false
             }
         }
         addRequirements(*allRequirements.toTypedArray())
         priority = maxPriority
-        interruptionBehavior =
-            if (anyCancelSelf) InterruptionBehavior.CANCEL_SELF
-            else InterruptionBehavior.CANCEL_INCOMING
+        interruptionBehavior = when {
+            anyCancelSelf -> InterruptionBehavior.CANCEL_SELF
+            anySuspendSelf -> InterruptionBehavior.SUSPEND_SELF
+            else -> InterruptionBehavior.CANCEL_INCOMING
+        }
         runsWhenDisabled = allRunWhenDisabled
     }
 
@@ -65,8 +71,10 @@ class BranchCommand(
     override fun status(): Status = lastStatus
 
     override fun end(endCondition: EndCondition) {
-        if (endCondition == EndCondition.INTERRUPTED) {
-            chosen?.invalidate()
+        when (endCondition) {
+            EndCondition.INTERRUPTED -> chosen?.invalidate()
+            EndCondition.SUSPENDED -> chosen?.suspend()
+            EndCondition.NATURALLY -> {}
         }
     }
 }

@@ -26,6 +26,7 @@ class SequentialCommandGroup(vararg commands: ICommand) : Command() {
         val allRequirements = LinkedHashSet<Any>()
         var maxPriority = 0
         var anyCancelSelf = false
+        var anySuspendSelf = false
         var allRunWhenDisabled = true
         for (child in commands) {
             allRequirements.addAll(child.requirements)
@@ -33,15 +34,20 @@ class SequentialCommandGroup(vararg commands: ICommand) : Command() {
             if (child.interruptionBehavior == InterruptionBehavior.CANCEL_SELF) {
                 anyCancelSelf = true
             }
+            if (child.interruptionBehavior == InterruptionBehavior.SUSPEND_SELF) {
+                anySuspendSelf = true
+            }
             if (!child.runsWhenDisabled) {
                 allRunWhenDisabled = false
             }
         }
         addRequirements(*allRequirements.toTypedArray())
         priority = maxPriority
-        interruptionBehavior =
-            if (anyCancelSelf) InterruptionBehavior.CANCEL_SELF
-            else InterruptionBehavior.CANCEL_INCOMING
+        interruptionBehavior = when {
+            anyCancelSelf -> InterruptionBehavior.CANCEL_SELF
+            anySuspendSelf -> InterruptionBehavior.SUSPEND_SELF
+            else -> InterruptionBehavior.CANCEL_INCOMING
+        }
         runsWhenDisabled = allRunWhenDisabled
     }
 
@@ -68,8 +74,14 @@ class SequentialCommandGroup(vararg commands: ICommand) : Command() {
     override fun status(): Status = Status.of(currentIndex < children.size)
 
     override fun end(endCondition: EndCondition) {
-        if (endCondition == EndCondition.INTERRUPTED && currentIndex < children.size) {
-            children[currentIndex].invalidate()
+        if (currentIndex >= children.size) {
+            return
+        }
+        when (endCondition) {
+            EndCondition.INTERRUPTED -> children[currentIndex].invalidate()
+            // currentIndex is kept, so the sequence resumes mid-child.
+            EndCondition.SUSPENDED -> children[currentIndex].suspend()
+            EndCondition.NATURALLY -> {}
         }
     }
 }

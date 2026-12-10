@@ -19,15 +19,27 @@ class WaitCommand @JvmOverloads constructor(
     private val durationNanos: Long = durationMillis * 1_000_000L
 
     private var startNanos: Long = 0
+    private var suspendedAtNanos: Long = 0
 
     override fun start() {
         startNanos = clock.nowNanos()
+        suspendedAtNanos = 0
     }
 
-    override fun loop() {}
+    override fun loop() {
+        if (suspendedAtNanos != 0L) {
+            // Time spent suspended does not count toward the wait.
+            startNanos += clock.nowNanos() - suspendedAtNanos
+            suspendedAtNanos = 0
+        }
+    }
 
     override fun status(): Status =
         Status.of(clock.nowNanos() - startNanos < durationNanos)
 
-    override fun end(condition: EndCondition) {}
+    override fun end(condition: EndCondition) {
+        if (condition == EndCondition.SUSPENDED) {
+            suspendedAtNanos = clock.nowNanos()
+        }
+    }
 }

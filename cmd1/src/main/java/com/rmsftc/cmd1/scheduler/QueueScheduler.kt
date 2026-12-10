@@ -16,17 +16,24 @@ import java.util.Queue
  * head command runs) and no default commands or triggers. Useful for
  * strictly sequential autonomous routines; use [Scheduler] for parallel
  * work.
+ *
+ * Because only one command runs at a time, nothing here ever conflicts, so
+ * commands are never suspended by this scheduler; the suspended set exists
+ * only so [isScheduled]/[cancel]/[cancelAll] treat a command suspended
+ * elsewhere consistently. [cancelAll] ends suspended commands as
+ * interrupted (unlike Ivy, which drops them silently).
  */
 class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : IScheduler {
 
     private val commandQueue: Queue<ICommand> = ArrayDeque()
+    private val suspended: ArrayDeque<ICommand> = ArrayDeque()
 
     /** The shared [Blackboard]: attached to every command this scheduler runs. */
     fun blackboard(): Blackboard = blackboard
 
     override fun schedule(command: ICommand): ScheduleResult {
         ComposedCommands.requireSchedulable(command)
-        if (commandQueue.contains(command)) {
+        if (commandQueue.contains(command) || suspended.contains(command)) {
             return ScheduleResult.ALREADY_RUNNING
         }
         (command as? Command)?.attachBlackboard(blackboard)
@@ -36,6 +43,10 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
     }
 
     override fun execute() {
+        if (commandQueue.isEmpty() && suspended.isNotEmpty()) {
+            // Resume the oldest suspended command at the head of the queue.
+            commandQueue.add(suspended.removeFirst())
+        }
         val command = commandQueue.firstOrNull() ?: return
         val status = command.execute()
         if (!status.isRunning()) {
@@ -47,7 +58,7 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
     override fun cancel(command: ICommand) {
         // invalidate() is a no-op on a command that never started, so this
         // is safe for queued commands too.
-        val wasQueued = commandQueue.remove(command)
+        val wasQueued = commandQueue.remove(command) || suspended.remove(command)
         command.invalidate()
         if (wasQueued) {
             Logger.log(Captions.CMD_CANCELLED, "name=${command.name}")
@@ -56,7 +67,13 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
 
     override fun cancelAll() {
         commandQueue.toList().forEach { cancel(it) }
+        suspended.toList().forEach { cancel(it) }
     }
 
-    override fun isScheduled(command: ICommand): Boolean = commandQueue.contains(command)
+    override fun isScheduled(command: ICommand): Boolean =
+        commandQueue.contains(command) || suspended.contains(command)
+
+    /** All commands currently suspended (snapshot). Always empty in
+     * practice: this scheduler never suspends commands. */
+    fun suspendedCommands(): List<ICommand> = suspended.toList()
 }

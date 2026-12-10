@@ -13,6 +13,10 @@ import com.rmsftc.cmd1.scheduler.IScheduler
  * scheduled unit, so it can be cancelled independently and its requirements
  * are enforced by the scheduler. If the inner command cannot be scheduled
  * at all, the proxy finishes immediately.
+ *
+ * Suspension is not supported through a proxy: if this command is
+ * suspended, the inner command is cancelled (as if interrupted) and this
+ * command finishes when it resumes.
  */
 class ProxyCommand(
     private val inner: ICommand,
@@ -25,6 +29,7 @@ class ProxyCommand(
         priority = inner.priority
         interruptionBehavior = inner.interruptionBehavior
         blockedBehavior = inner.blockedBehavior
+        conflictBehavior = inner.conflictBehavior
         runsWhenDisabled = inner.runsWhenDisabled
     }
 
@@ -40,7 +45,7 @@ class ProxyCommand(
         Status.of(scheduledOk && scheduler.isScheduled(inner))
 
     override fun end(endCondition: EndCondition) {
-        if (endCondition == EndCondition.INTERRUPTED && scheduler.isScheduled(inner)) {
+        if (endCondition != EndCondition.NATURALLY && scheduler.isScheduled(inner)) {
             scheduler.cancel(inner)
         }
     }

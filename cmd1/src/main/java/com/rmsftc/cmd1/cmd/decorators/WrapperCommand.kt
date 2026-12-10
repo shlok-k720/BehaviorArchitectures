@@ -24,6 +24,7 @@ abstract class WrapperCommand(protected val wrapped: ICommand) : Command() {
         priority = wrapped.priority
         interruptionBehavior = wrapped.interruptionBehavior
         blockedBehavior = wrapped.blockedBehavior
+        conflictBehavior = wrapped.conflictBehavior
         runsWhenDisabled = wrapped.runsWhenDisabled
         name = wrapped.name
     }
@@ -40,6 +41,12 @@ abstract class WrapperCommand(protected val wrapped: ICommand) : Command() {
     /** Aborts the wrapped command (a no-op if it never started). */
     override fun invalidate() {
         wrapped.invalidate()
+    }
+
+    /** Suspends the wrapped command; resuming executes it again without
+     * restarting it. */
+    override fun suspend() {
+        wrapped.suspend()
     }
 
     override fun start() {

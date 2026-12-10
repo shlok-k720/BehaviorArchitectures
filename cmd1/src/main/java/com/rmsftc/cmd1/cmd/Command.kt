@@ -1,13 +1,18 @@
 package com.rmsftc.cmd1.cmd
 
 import com.rmsftc.cmd1.BlockedBehavior
+import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.Status
+import com.rmsftc.cmd1.cmd.decorators.CallbackCommand
+import com.rmsftc.cmd1.cmd.decorators.ConflictBehaviorCommand
 import com.rmsftc.cmd1.cmd.decorators.FinallyDoCommand
 import com.rmsftc.cmd1.cmd.decorators.InterruptBehaviorCommand
 import com.rmsftc.cmd1.cmd.decorators.NamedCommand
+import com.rmsftc.cmd1.cmd.decorators.PerpetualCommand
 import com.rmsftc.cmd1.cmd.decorators.RepeatCommand
+import com.rmsftc.cmd1.cmd.decorators.RetryCommand
 import com.rmsftc.cmd1.cmd.decorators.RunsWhenDisabledCommand
 import com.rmsftc.cmd1.cmd.forking.ProxyCommand
 import com.rmsftc.cmd1.cmd.groups.ParallelCommandGroup
@@ -36,6 +41,7 @@ import java.util.function.Consumer
  */
 abstract class Command : ICommand {
     private var isStarted = false
+    private var isSuspended = false
     private var board: Blackboard = Blackboard()
     private val requirementSet = LinkedHashSet<Any>()
 
@@ -44,6 +50,7 @@ abstract class Command : ICommand {
     override var priority: Int = 0
     override var interruptionBehavior: InterruptionBehavior = InterruptionBehavior.CANCEL_SELF
     override var blockedBehavior: BlockedBehavior = BlockedBehavior.CANCEL
+    override var conflictBehavior: ConflictBehavior = ConflictBehavior.OVERRIDE
     override var runsWhenDisabled: Boolean = false
     override var name: String = javaClass.simpleName
 
@@ -69,7 +76,11 @@ abstract class Command : ICommand {
 
     override fun execute(): Status {
         if (!isStarted) {
-            start()
+            // Resuming from suspension continues without start() again.
+            if (!isSuspended) {
+                start()
+            }
+            isSuspended = false
             isStarted = true
         }
         loop()
@@ -99,9 +110,25 @@ abstract class Command : ICommand {
      * override this to abort their children first.
      */
     override fun invalidate() {
-        if (isStarted) {
+        if (isStarted || isSuspended) {
             end(EndCondition.INTERRUPTED)
             isStarted = false
+            isSuspended = false
+        }
+    }
+
+    /**
+     * Suspends this command: runs [end] with [EndCondition.SUSPENDED] and
+     * keeps its state, so the next [execute] goes straight to [loop]
+     * without [start] running again. A no-op if it never started.
+     * Composites override [end] to forward the suspension to their
+     * unfinished children.
+     */
+    override fun suspend() {
+        if (isStarted) {
+            end(EndCondition.SUSPENDED)
+            isStarted = false
+            isSuspended = true
         }
     }
 
@@ -156,6 +183,53 @@ abstract class Command : ICommand {
      * until it is interrupted. */
     fun repeatedly(): Command = RepeatCommand(this)
 
+    /** Restarts this command from the beginning every time it finishes,
+     * [times] times in total, then finishes. [times] must be > 0. */
+    fun repeatedly(times: Int): Command = RepeatCommand(this, times)
+
+    /** Restarts this command from the beginning every time it finishes,
+     * until [until] is true after a cycle finishes. */
+    fun repeatedly(until: BooleanSupplier): Command = RepeatCommand(this, until)
+
+    /** Runs this command and never finishes, even after this command would
+     * have finished on its own; its `loop()` keeps running until this
+     * command is interrupted. */
+    fun perpetually(): Command = PerpetualCommand(this)
+
+    /** Runs this command, then checks [successCondition]: if it is false,
+     * runs this command again, up to [maxRetries] extra attempts. Running
+     * out of retries finishes normally. */
+    fun retryUntil(successCondition: BooleanSupplier, maxRetries: Int): Command =
+        RetryCommand(this, successCondition, maxRetries)
+
+    /** Like [retryUntil], but retries run [retryCommand] instead of this
+     * command. Both commands are consumed by the result. */
+    fun retryWith(
+        retryCommand: ICommand,
+        successCondition: BooleanSupplier,
+        maxRetries: Int
+    ): Command = RetryCommand(this, retryCommand, successCondition, maxRetries)
+
+    /** Runs this command, and runs [action] once on the first tick
+     * [condition] is true while it runs. More callbacks can be chained on
+     * the returned command with its own `when` methods. */
+    open fun `when`(condition: BooleanSupplier, action: Runnable): CallbackCommand =
+        CallbackCommand(this).`when`(condition, action)
+
+    /** Runs this command, and schedules [command] once on the first tick
+     * [condition] is true while it runs. More callbacks can be chained on
+     * the returned command with its own `when` methods. */
+    open fun `when`(condition: BooleanSupplier, command: ICommand): CallbackCommand =
+        CallbackCommand(this).`when`(condition, command)
+
+    /** Waits [millis] milliseconds, then runs this command. */
+    fun afterTime(millis: Long): Command =
+        SequentialCommandGroup(WaitCommand(millis), this)
+
+    /** Runs this command, then waits [millis] milliseconds. */
+    fun thenWait(millis: Long): Command =
+        SequentialCommandGroup(this, WaitCommand(millis))
+
     /** Schedules this command through the scheduler instead of running it
      * inline (for use inside groups); ends when the scheduled command ends. */
     fun asProxy(): Command = asProxy(IScheduler.instance)
@@ -178,6 +252,11 @@ abstract class Command : ICommand {
      * conflicts with it. */
     fun withInterruptBehavior(behavior: InterruptionBehavior): Command =
         InterruptBehaviorCommand(this, behavior)
+
+    /** Changes what happens when this command needs a token held by a
+     * running command at the same priority. */
+    fun withConflictBehavior(behavior: ConflictBehavior): Command =
+        ConflictBehaviorCommand(this, behavior)
 
     /** Whether this command may run while the OpMode is inactive. */
     fun ignoringDisable(ignore: Boolean): Command = RunsWhenDisabledCommand(this, ignore)

@@ -1,5 +1,6 @@
 package com.rmsftc.cmd1.cmd.decorators
 
+import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.Status
@@ -62,5 +63,16 @@ class NamedCommand(
 ) : WrapperCommand(wrapped) {
     init {
         name = newName
+    }
+}
+
+/** Overrides what happens when the wrapped command needs a token held by a
+ * running command at the same priority. */
+class ConflictBehaviorCommand(
+    wrapped: ICommand,
+    behavior: ConflictBehavior
+) : WrapperCommand(wrapped) {
+    init {
+        conflictBehavior = behavior
     }
 }

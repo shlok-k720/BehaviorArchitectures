@@ -21,4 +21,12 @@ interface SchedulerEventListener {
 
     /** A command was explicitly cancelled through [Scheduler.cancel]. */
     fun onCancelled(command: ICommand) {}
+
+    /** A running command was suspended after losing a requirement conflict
+     * (its interruption behavior is
+     * [com.rmsftc.cmd1.InterruptionBehavior.SUSPEND_SELF]). */
+    fun onSuspended(command: ICommand) {}
+
+    /** A suspended command resumed because its requirements freed up. */
+    fun onResumed(command: ICommand) {}
 }

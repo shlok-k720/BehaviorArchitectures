@@ -1,6 +1,7 @@
 package com.rmsftc.cmd1.cmd
 
 import com.rmsftc.cmd1.BlockedBehavior
+import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.ScheduleResult
 import com.rmsftc.cmd1.Status
@@ -22,6 +23,18 @@ interface ICommand {
     /** Aborts this command. Must be safe to call on a command that never
      * started (in that case it must do nothing, and must not call `end()`). */
     fun invalidate()
+
+    /**
+     * Suspends this command after it loses a requirement conflict (only
+     * called when its [interruptionBehavior] is
+     * [InterruptionBehavior.SUSPEND_SELF]). The scheduler stops executing
+     * it and resumes it later; execution must continue where it left off,
+     * without restarting. The default does nothing, which is correct for
+     * lightweight implementations whose [execute] can simply pause.
+     * [Command] overrides this to run `end(SUSPENDED)` and skip `start()`
+     * on resume.
+     */
+    fun suspend() {}
 
     /** The requirement tokens this command needs (Ivy-style untyped
      * tokens: any object — usually a string naming a mechanism, or the
@@ -45,6 +58,13 @@ interface ICommand {
      * Defaults to [BlockedBehavior.CANCEL] (dropped). */
     val blockedBehavior: BlockedBehavior
         get() = BlockedBehavior.CANCEL
+
+    /** What happens to *this* command when it needs a token held by a
+     * running command at the same priority. Defaults to
+     * [ConflictBehavior.OVERRIDE] (take over), the behavior from before
+     * this setting existed. */
+    val conflictBehavior: ConflictBehavior
+        get() = ConflictBehavior.OVERRIDE
 
     /** Whether this command may run while the OpMode is inactive. Defaults
      * to false. */
