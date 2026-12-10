@@ -1,5 +1,7 @@
 package com.rmsftc.cmd2.priority;
 
+import com.rmsftc.cmd2.behavior.InterruptionBehavior;
+
 public class Priority {
     private final int value;
 
@@ -17,7 +19,7 @@ public class Priority {
         return new Priority(0);
     }
 
-    public int compareTo(Priority priority) {
-        return 0;
+    public int compareTo(Priority other) {
+        return Integer.compare(this.value, other.value);
     }
 }

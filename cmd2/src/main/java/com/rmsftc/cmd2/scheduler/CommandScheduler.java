@@ -28,13 +28,13 @@ public class CommandScheduler implements Scheduler {
         Set<Command> conflicts = conflictsFor(command);
         if (conflicts.stream().anyMatch(c->c.getInterruptionBehavior()== InterruptionBehavior.CANCEL_INCOMING)) return ScheduleResult.REJECTED;
         if (conflicts.stream().anyMatch(c->c.priority().compareTo(command.priority())>0)) {
-            Set<Command> higherPriorityConflicts = conflicts.stream().filter(c->c.priority().compareTo(command.priority())>0).collect(java.util.stream.Collectors.toSet());
-            if (higherPriorityConflicts.stream().anyMatch(c->c.getBlockedBehavior()== BlockedBehavior.QUEUE)) { entries.add(new CommandEntry(command, CommandLifecycle.QUEUED)); return ScheduleResult.QUEUED; }
-            if (higherPriorityConflicts.stream().anyMatch(c->c.getBlockedBehavior()== BlockedBehavior.CANCEL)) return ScheduleResult.REJECTED;
+            //Set<Command> higherPriorityConflicts = conflicts.stream().filter(c->c.priority().compareTo(command.priority())>0).collect(java.util.stream.Collectors.toSet());
+           if (command.getBlockedBehavior() == BlockedBehavior.QUEUE) { entries.add(new CommandEntry(command, CommandLifecycle.QUEUED)); return ScheduleResult.QUEUED; }
+           if (command.getBlockedBehavior() == BlockedBehavior.CANCEL) return ScheduleResult.REJECTED;
         }
 
         for (Command c : conflicts) {
-            switch (c.getConflictBehavior()) {
+            switch (command.getConflictBehavior()) {
                 case OVERRIDE:
                     switch (c.getInterruptionBehavior()) {
                         case CANCEL_SELF:
@@ -54,14 +54,14 @@ public class CommandScheduler implements Scheduler {
             }
         }
         entries.add(new CommandEntry(command, CommandLifecycle.RUNNING));
-        return null;
+        return ScheduleResult.SCHEDULED;
     }
 
     @Override
     public void cancel(Command command) {
         CommandEntry entry = entryFor(command);
         if (entry != null) {
-            entries.remove(entry);
+            finish(entry, EndCondition.INTERRUPTED);
         }
     }
 
@@ -75,7 +75,7 @@ public class CommandScheduler implements Scheduler {
     @Override
     public void execute() {
         entries.stream().filter(entry -> entry.lifecycle == CommandLifecycle.QUEUED || entry.lifecycle == CommandLifecycle.SUSPENDED).filter(c->conflictsFor(c.command).isEmpty()).forEach(c->c.lifecycle=CommandLifecycle.RUNNING);
-        for (CommandEntry entry: entries) {
+        for (CommandEntry entry: new ArrayList<>(entries)) {
             if (entry.lifecycle != CommandLifecycle.RUNNING) continue;
             if (!entry.initialized) {
                 entry.command.initialize();
@@ -90,12 +90,13 @@ public class CommandScheduler implements Scheduler {
 
     @Override
     public CommandLifecycle getLifecycle(Command command) {
-        return null;
+        CommandEntry entry = entryFor(command);
+        return entry != null ? entry.lifecycle : null;
     }
 
     private CommandEntry entryFor(Command command) {
         for (CommandEntry e : entries) {
-            if (e.command == command) return e;
+            if (e.command == command && e.lifecycle==CommandLifecycle.RUNNING) return e;
         }
         return null;
     }
