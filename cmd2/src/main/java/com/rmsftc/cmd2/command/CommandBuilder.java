@@ -1,6 +1,9 @@
 package com.rmsftc.cmd2.command;
 
+import com.rmsftc.cmd2.behavior.BlockedBehavior;
+import com.rmsftc.cmd2.behavior.ConflictBehavior;
 import com.rmsftc.cmd2.behavior.EndCondition;
+import com.rmsftc.cmd2.behavior.InterruptionBehavior;
 import com.rmsftc.cmd2.priority.Priority;
 import com.rmsftc.cmd2.requirements.Token;
 
@@ -16,8 +19,9 @@ public class CommandBuilder {
     private Consumer<EndCondition> end = end -> {};
     private Set<Token> requirements = new HashSet<>();
     private Priority priority = new Priority(0);
-
-
+    private InterruptionBehavior interruptionBehavior = InterruptionBehavior.CANCEL_SELF;
+    private BlockedBehavior blockedBehavior = BlockedBehavior.CANCEL;
+    private ConflictBehavior conflictBehavior = ConflictBehavior.OVERRIDE;
 
     public CommandBuilder() {}
 
@@ -56,7 +60,32 @@ public class CommandBuilder {
         return this;
     }
 
+    public CommandBuilder interruptionBehavior(InterruptionBehavior behavior) {
+        this.interruptionBehavior = behavior;
+        return this;
+    }
+
+    public CommandBuilder blockedBehavior(BlockedBehavior behavior) {
+        this.blockedBehavior = behavior;
+        return this;
+    }
+
+    public CommandBuilder conflictBehavior(ConflictBehavior behavior) {
+        this.conflictBehavior = behavior;
+        return this;
+    }
+
     public Command build() {
+        String name = this.name;
+        Runnable initialize = this.initialize;
+        Runnable execute = this.execute;
+        BooleanSupplier isFinished = this.isFinished;
+        Consumer<EndCondition> end = this.end;
+        Set<Token> requirements = this.requirements;
+        Priority priority = this.priority;
+        BlockedBehavior blockedBehavior = this.blockedBehavior;
+        ConflictBehavior conflictBehavior = this.conflictBehavior;
+        InterruptionBehavior interruptionBehavior = this.interruptionBehavior;
         return new Command() {
             @Override
             public String getName() {
@@ -91,6 +120,21 @@ public class CommandBuilder {
             @Override
             public Priority priority() {
                 return priority;
+            }
+
+            @Override
+            public BlockedBehavior getBlockedBehavior() {
+                return blockedBehavior;
+            }
+
+            @Override
+            public ConflictBehavior getConflictBehavior() {
+                return conflictBehavior;
+            }
+
+            @Override
+            public InterruptionBehavior getInterruptionBehavior() {
+                return interruptionBehavior;
             }
         };
     }

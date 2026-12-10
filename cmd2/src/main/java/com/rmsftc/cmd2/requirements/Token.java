@@ -1,13 +1,31 @@
 package com.rmsftc.cmd2.requirements;
 
-public interface Token {
-    String getName();
+import java.util.function.Supplier;
 
-    static Token of(String name) {
-        return () -> name;
+public abstract class Token implements Supplier<String> {
+    abstract String getName();
+
+    @Override
+    public final String get() {
+        return getName();
     }
 
-    default boolean sameAs(Token other) {
-        return this.getName().equals(other.getName());
+    static Token of(String name) {
+        return new Token() {
+            @Override
+            String getName() {
+                return name;
+            }
+        };
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof Token && getName().equals(((Token) other).getName());
+    }
+
+    @Override
+    public int hashCode() {
+        return getName().hashCode();
     }
 }

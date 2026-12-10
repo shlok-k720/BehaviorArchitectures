@@ -1,4 +1,4 @@
 package com.rmsftc.cmd2.requirements;
 
-public interface Subsystem {
+public abstract class Subsystem extends Token {
 }
