@@ -2,6 +2,7 @@ package com.rmsftc.cmd1.cmd
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.Status
+import com.rmsftc.cmd1.cmd.forking.AwaitCommand
 import com.rmsftc.cmd1.cmd.forking.ProxyCommand
 import com.rmsftc.cmd1.cmd.groups.ParallelCommandGroup
 import com.rmsftc.cmd1.cmd.groups.ParallelDeadlineGroup
@@ -12,6 +13,7 @@ import com.rmsftc.cmd1.cmd.selectors.ConditionalCommand
 import com.rmsftc.cmd1.cmd.selectors.DeferredCommand
 import com.rmsftc.cmd1.cmd.selectors.MatchCommand
 import com.rmsftc.cmd1.cmd.selectors.SelectCommand
+import com.rmsftc.cmd1.scheduler.IScheduler
 import java.util.EnumMap
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
@@ -81,6 +83,32 @@ object Commands {
     /** Finishes as soon as [condition] becomes true. */
     @JvmStatic
     fun waitUntil(condition: BooleanSupplier): Command = WaitUntilCommand(condition)
+
+    /**
+     * A command that never finishes on its own and holds no requirements;
+     * [callback] runs when it ends. Since it never finishes naturally, in
+     * practice that means when it is interrupted or cancelled (Ivy's
+     * `onInterrupt`).
+     */
+    @JvmStatic
+    fun onInterrupt(callback: Runnable): Command =
+        FunctionalCommand(
+            statusSupplier = Supplier { Status.RUNNING },
+            onEnd = Consumer { _: EndCondition -> callback.run() }
+        )
+
+    /**
+     * Schedules [command] on the default scheduler and finishes when it is
+     * no longer scheduled. Claims none of [command]'s requirements, and
+     * interrupting the returned command does not cancel [command].
+     */
+    @JvmStatic
+    fun await(command: ICommand): Command = AwaitCommand(command)
+
+    /** Like [await], but on [scheduler] instead of the default scheduler. */
+    @JvmStatic
+    fun await(command: ICommand, scheduler: IScheduler): Command =
+        AwaitCommand(command, scheduler)
 
     /** Runs [onTrue] or [onFalse], chosen once at start. */
     @JvmStatic

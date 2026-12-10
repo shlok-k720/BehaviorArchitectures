@@ -11,5 +11,11 @@ enum class EndCondition {
 
     /** The command was cancelled, lost a requirement conflict, or its parent
      * group/command was interrupted. */
-    INTERRUPTED
+    INTERRUPTED,
+
+    /** The command lost a requirement conflict but asked to be suspended
+     * ([InterruptionBehavior.SUSPEND_SELF]) instead of ended. It keeps its
+     * state and resumes automatically when its requirements are free,
+     * without `start()` running again. */
+    SUSPENDED
 }

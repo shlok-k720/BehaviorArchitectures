@@ -37,6 +37,7 @@ class ParallelCommandGroup(vararg commands: ICommand) : Command() {
         val allRequirements = LinkedHashSet<Any>()
         var maxPriority = 0
         var anyCancelSelf = false
+        var anySuspendSelf = false
         var allRunWhenDisabled = true
         for (child in commands) {
             allRequirements.addAll(child.requirements)
@@ -44,15 +45,20 @@ class ParallelCommandGroup(vararg commands: ICommand) : Command() {
             if (child.interruptionBehavior == InterruptionBehavior.CANCEL_SELF) {
                 anyCancelSelf = true
             }
+            if (child.interruptionBehavior == InterruptionBehavior.SUSPEND_SELF) {
+                anySuspendSelf = true
+            }
             if (!child.runsWhenDisabled) {
                 allRunWhenDisabled = false
             }
         }
         addRequirements(*allRequirements.toTypedArray())
         priority = maxPriority
-        interruptionBehavior =
-            if (anyCancelSelf) InterruptionBehavior.CANCEL_SELF
-            else InterruptionBehavior.CANCEL_INCOMING
+        interruptionBehavior = when {
+            anyCancelSelf -> InterruptionBehavior.CANCEL_SELF
+            anySuspendSelf -> InterruptionBehavior.SUSPEND_SELF
+            else -> InterruptionBehavior.CANCEL_INCOMING
+        }
         runsWhenDisabled = allRunWhenDisabled
     }
 
@@ -80,10 +86,12 @@ class ParallelCommandGroup(vararg commands: ICommand) : Command() {
     override fun status(): Status = Status.of(finished.any { !it })
 
     override fun end(endCondition: EndCondition) {
-        if (endCondition == EndCondition.INTERRUPTED) {
-            for (i in children.indices) {
-                if (!finished[i]) {
-                    children[i].invalidate()
+        for (i in children.indices) {
+            if (!finished[i]) {
+                when (endCondition) {
+                    EndCondition.INTERRUPTED -> children[i].invalidate()
+                    EndCondition.SUSPENDED -> children[i].suspend()
+                    EndCondition.NATURALLY -> {}
                 }
             }
         }

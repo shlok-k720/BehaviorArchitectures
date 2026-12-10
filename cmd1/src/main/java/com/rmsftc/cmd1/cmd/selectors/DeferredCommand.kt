@@ -54,8 +54,10 @@ class DeferredCommand(
     override fun status(): Status = lastStatus
 
     override fun end(endCondition: EndCondition) {
-        if (endCondition == EndCondition.INTERRUPTED) {
-            inner?.invalidate()
+        when (endCondition) {
+            EndCondition.INTERRUPTED -> inner?.invalidate()
+            EndCondition.SUSPENDED -> inner?.suspend()
+            EndCondition.NATURALLY -> {}
         }
     }
 }

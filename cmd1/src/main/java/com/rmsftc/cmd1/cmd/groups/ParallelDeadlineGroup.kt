@@ -25,6 +25,7 @@ class ParallelDeadlineGroup(
         val allRequirements = LinkedHashSet<Any>()
         var maxPriority = 0
         var anyCancelSelf = false
+        var anySuspendSelf = false
         var allRunWhenDisabled = true
         for (child in children) {
             allRequirements.addAll(child.requirements)
@@ -32,15 +33,20 @@ class ParallelDeadlineGroup(
             if (child.interruptionBehavior == InterruptionBehavior.CANCEL_SELF) {
                 anyCancelSelf = true
             }
+            if (child.interruptionBehavior == InterruptionBehavior.SUSPEND_SELF) {
+                anySuspendSelf = true
+            }
             if (!child.runsWhenDisabled) {
                 allRunWhenDisabled = false
             }
         }
         addRequirements(*allRequirements.toTypedArray())
         priority = maxPriority
-        interruptionBehavior =
-            if (anyCancelSelf) InterruptionBehavior.CANCEL_SELF
-            else InterruptionBehavior.CANCEL_INCOMING
+        interruptionBehavior = when {
+            anyCancelSelf -> InterruptionBehavior.CANCEL_SELF
+            anySuspendSelf -> InterruptionBehavior.SUSPEND_SELF
+            else -> InterruptionBehavior.CANCEL_INCOMING
+        }
         runsWhenDisabled = allRunWhenDisabled
     }
 
@@ -70,7 +76,11 @@ class ParallelDeadlineGroup(
     override fun end(endCondition: EndCondition) {
         for (i in children.indices) {
             if (!finished[i]) {
-                children[i].invalidate()
+                if (endCondition == EndCondition.SUSPENDED) {
+                    children[i].suspend()
+                } else {
+                    children[i].invalidate()
+                }
             }
         }
     }

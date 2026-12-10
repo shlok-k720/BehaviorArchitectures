@@ -27,10 +27,15 @@ class ConditionalCommand(
         val allRequirements = onTrue.requirements + onFalse.requirements
         addRequirements(*allRequirements.toTypedArray())
         priority = maxOf(onTrue.priority, onFalse.priority)
-        interruptionBehavior =
-            if (onTrue.interruptionBehavior == InterruptionBehavior.CANCEL_SELF ||
-                onFalse.interruptionBehavior == InterruptionBehavior.CANCEL_SELF
-            ) InterruptionBehavior.CANCEL_SELF else InterruptionBehavior.CANCEL_INCOMING
+        interruptionBehavior = when {
+            onTrue.interruptionBehavior == InterruptionBehavior.CANCEL_SELF ||
+                onFalse.interruptionBehavior == InterruptionBehavior.CANCEL_SELF ->
+                InterruptionBehavior.CANCEL_SELF
+            onTrue.interruptionBehavior == InterruptionBehavior.SUSPEND_SELF ||
+                onFalse.interruptionBehavior == InterruptionBehavior.SUSPEND_SELF ->
+                InterruptionBehavior.SUSPEND_SELF
+            else -> InterruptionBehavior.CANCEL_INCOMING
+        }
         runsWhenDisabled = onTrue.runsWhenDisabled && onFalse.runsWhenDisabled
     }
 
@@ -52,8 +57,10 @@ class ConditionalCommand(
     override fun status(): Status = lastStatus
 
     override fun end(endCondition: EndCondition) {
-        if (endCondition == EndCondition.INTERRUPTED) {
-            chosen?.invalidate()
+        when (endCondition) {
+            EndCondition.INTERRUPTED -> chosen?.invalidate()
+            EndCondition.SUSPENDED -> chosen?.suspend()
+            EndCondition.NATURALLY -> {}
         }
     }
 }
