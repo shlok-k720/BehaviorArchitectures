@@ -91,12 +91,12 @@ public class CommandScheduler implements Scheduler {
     @Override
     public CommandLifecycle getLifecycle(Command command) {
         CommandEntry entry = entryFor(command);
-        return entry != null ? entry.lifecycle : null;
+        return entry != null ? entry.lifecycle : CommandLifecycle.FINISHED;
     }
 
     private CommandEntry entryFor(Command command) {
         for (CommandEntry e : entries) {
-            if (e.command == command && e.lifecycle==CommandLifecycle.RUNNING) return e;
+            if (e.command == command) return e;
         }
         return null;
     }
@@ -111,6 +111,7 @@ public class CommandScheduler implements Scheduler {
 
     private void finish(CommandEntry entry, EndCondition endCondition) {
         entries.remove(entry);
+        if (entry.lifecycle==CommandLifecycle.QUEUED) return;
         entry.command.end(endCondition);
     }
 
