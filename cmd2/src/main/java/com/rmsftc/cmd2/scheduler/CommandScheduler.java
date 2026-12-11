@@ -77,6 +77,7 @@ public class CommandScheduler implements Scheduler {
         entries.stream().filter(entry -> entry.lifecycle == CommandLifecycle.QUEUED || entry.lifecycle == CommandLifecycle.SUSPENDED).filter(c->conflictsFor(c.command).isEmpty()).forEach(c->c.lifecycle=CommandLifecycle.RUNNING);
         for (CommandEntry entry: new ArrayList<>(entries)) {
             if (entry.lifecycle != CommandLifecycle.RUNNING) continue;
+            if (!entries.contains(entry)) continue;
             if (!entry.initialized) {
                 entry.command.initialize();
                 entry.initialized = true;
