@@ -27,6 +27,11 @@ public final class VerbRegistry {
         return this;
     }
 
+    /** All registered verb names, for editors/checkers. */
+    public java.util.Set<String> verbs() {
+        return java.util.Collections.unmodifiableSet(verbs.keySet());
+    }
+
     public boolean has(String verb) {
         return verbs.containsKey(verb);
     }

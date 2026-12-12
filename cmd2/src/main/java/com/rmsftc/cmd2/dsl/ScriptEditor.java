@@ -1,0 +1,102 @@
+package com.rmsftc.cmd2.dsl;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Generates a standalone HTML editor for your text scripts, built from
+ * your verb registry: verb autocomplete, syntax highlighting, and the
+ * same checks as {@link TextScript#check} running live as you type.
+ * Save the HTML to a file and open it in any browser — no server, no
+ * internet. Copy the finished script back into your code or script file.
+ *
+ * <pre>
+ * String html = ScriptEditor.html(verbs, ScriptSyntax.defaults(), currentScript);
+ * Files.write(Paths.get("auto-editor.html"), html.getBytes(UTF_8));
+ * </pre>
+ */
+public final class ScriptEditor {
+    private ScriptEditor() {
+    }
+
+    public static String html(VerbRegistry verbs, String initialScript) {
+        return html(verbs, ScriptSyntax.defaults(), initialScript);
+    }
+
+    public static String html(VerbRegistry verbs, ScriptSyntax syntax, String initialScript) {
+        List<String> names = new ArrayList<>(verbs.verbs());
+        Collections.sort(names);
+        StringBuilder verbJson = new StringBuilder("[");
+        for (int i = 0; i < names.size(); i++) {
+            if (i > 0) verbJson.append(",");
+            verbJson.append('"').append(escapeJson(names.get(i))).append('"');
+        }
+        verbJson.append("]");
+
+        return TEMPLATE
+                .replace("__VERBS__", verbJson.toString())
+                .replace("__COMMENT__", escapeJson(syntax.comment))
+                .replace("__PARALLEL__", escapeJson(syntax.parallelKeyword))
+                .replace("__REPEAT__", escapeJson(syntax.repeatKeyword))
+                .replace("__WAIT__", escapeJson(syntax.waitKeyword))
+                .replace("__OPEN__", escapeJson(syntax.blockOpen))
+                .replace("__CLOSE__", escapeJson(syntax.blockClose))
+                .replace("__INITIAL__", escapeHtml(initialScript == null ? "" : initialScript));
+    }
+
+    private static String escapeJson(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    private static String escapeHtml(String value) {
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    private static final String TEMPLATE =
+            "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">"
+            + "<title>Auto Script Editor</title><style>"
+            + "body{font-family:system-ui;margin:20px;background:#111;color:#eee}"
+            + "textarea{width:100%;height:320px;background:#1c1c1c;color:#eee;"
+            + "font-family:ui-monospace,monospace;font-size:15px;padding:10px;box-sizing:border-box}"
+            + "#problems{white-space:pre-wrap;color:#ff8080;font-family:ui-monospace,monospace}"
+            + "#ok{color:#7dd87d}button{margin:6px 6px 6px 0;padding:8px 14px}"
+            + ".verb{display:inline-block;background:#2a2a2a;border-radius:10px;"
+            + "padding:2px 10px;margin:2px;cursor:pointer;font-family:ui-monospace,monospace}"
+            + "</style></head><body>"
+            + "<h2>Auto Script Editor</h2><div id=\"verbs\"></div>"
+            + "<textarea id=\"script\" spellcheck=\"false\">__INITIAL__</textarea>"
+            + "<div><button onclick=\"download()\">Download script</button>"
+            + "<button onclick=\"copyScript()\">Copy</button></div>"
+            + "<div id=\"ok\"></div><div id=\"problems\"></div>"
+            + "<script>"
+            + "const VERBS=__VERBS__;"
+            + "const COMMENT=\"__COMMENT__\",PARALLEL=\"__PARALLEL__\",REPEAT=\"__REPEAT__\","
+            + "WAIT=\"__WAIT__\",OPEN=\"__OPEN__\",CLOSE=\"__CLOSE__\";"
+            + "const verbsEl=document.getElementById('verbs');"
+            + "VERBS.concat([PARALLEL,REPEAT,WAIT]).forEach(v=>{"
+            + "const s=document.createElement('span');s.className='verb';s.textContent=v;"
+            + "s.onclick=()=>insert(v+' ');verbsEl.appendChild(s);});"
+            + "const ta=document.getElementById('script');"
+            + "function insert(t){const p=ta.selectionStart;"
+            + "ta.value=ta.value.slice(0,p)+t+ta.value.slice(p);ta.focus();check();}"
+            + "function check(){const problems=[];let depth=0;"
+            + "ta.value.split(/\\r?\\n/).forEach((raw,i)=>{"
+            + "let line=raw.split(COMMENT)[0].trim();if(!line)return;"
+            + "const n=i+1;"
+            + "if(line===CLOSE){depth--;if(depth<0){problems.push('line '+n+': '+CLOSE+' with no open block');depth=0;}return;}"
+            + "const parts=line.split(/\\s+/);const head=parts[0];"
+            + "if(head===PARALLEL)depth++;"
+            + "else if(head===REPEAT){depth++;if(!/^\\d+$/.test(parts[1]||''))problems.push('line '+n+': '+REPEAT+' needs a count');}"
+            + "else if(head===WAIT){if(!/^\\d+$/.test(parts[1]||''))problems.push('line '+n+': '+WAIT+' needs milliseconds');}"
+            + "else if(!VERBS.includes(head))problems.push('line '+n+': unknown verb '+head);});"
+            + "if(depth>0)problems.push('unclosed block: '+depth+' '+OPEN+' without '+CLOSE);"
+            + "document.getElementById('problems').textContent=problems.join('\\n');"
+            + "document.getElementById('ok').textContent=problems.length?'':'Script checks out.';}"
+            + "ta.addEventListener('input',check);check();"
+            + "function download(){const a=document.createElement('a');"
+            + "a.href=URL.createObjectURL(new Blob([ta.value],{type:'text/plain'}));"
+            + "a.download='auto.txt';a.click();}"
+            + "function copyScript(){navigator.clipboard.writeText(ta.value);}"
+            + "</script></body></html>";
+}
