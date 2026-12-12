@@ -51,7 +51,7 @@ import java.util.function.BooleanSupplier;
  * Commands built in {@link #build} with {@code manager.commands(...)} are
  * scheduled immediately and start running on the first loop tick.
  */
-public class ArchitecturalOpMode extends LinearOpMode {
+public abstract class ArchitecturalOpMode extends LinearOpMode {
 
     /** The manager this OpMode runs: one shared blackboard, one scheduler, one loop call. */
     protected final ArchitectureManager manager = new ArchitectureManager();
@@ -90,10 +90,9 @@ public class ArchitecturalOpMode extends LinearOpMode {
     /**
      * Build the architectures (trees, machines, commands) on {@code manager}.
      * Called once from {@link #runOpMode}, after {@link #onInit} and before
-     * {@code waitForStart()}. The default does nothing.
+     * {@code waitForStart()}.
      */
-    protected void build(ArchitectureManager manager) {
-    }
+    protected abstract void build(ArchitectureManager manager);
 
     /**
      * Extra work once per loop, after {@link ArchitectureManager#tickAll}.
