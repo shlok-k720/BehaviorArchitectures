@@ -2,10 +2,13 @@ package com.rmsftc.cmd2.scheduler;
 
 import com.rmsftc.cmd2.behavior.BlockedBehavior;
 import com.rmsftc.cmd2.behavior.CommandLifecycle;
+import com.rmsftc.cmd2.behavior.ConflictBehavior;
 import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.behavior.InterruptionBehavior;
 import com.rmsftc.cmd2.behavior.ScheduleResult;
 import com.rmsftc.cmd2.command.Command;
+import com.rmsftc.cmd2.command.CommandBase;
+import com.rmsftc.cmd2.priority.Priority;
 import com.rmsftc.cmd2.requirements.Token;
 
 import java.util.ArrayList;
@@ -26,17 +29,16 @@ public class CommandScheduler implements Scheduler {
         }
 
         Set<Command> conflicts = conflictsFor(command);
-        if (conflicts.stream().anyMatch(c->c.getInterruptionBehavior()== InterruptionBehavior.CANCEL_INCOMING)) return ScheduleResult.REJECTED;
-        if (conflicts.stream().anyMatch(c->c.priority().compareTo(command.priority())>0)) {
-            //Set<Command> higherPriorityConflicts = conflicts.stream().filter(c->c.priority().compareTo(command.priority())>0).collect(java.util.stream.Collectors.toSet());
-           if (command.getBlockedBehavior() == BlockedBehavior.QUEUE) { entries.add(new CommandEntry(command, CommandLifecycle.QUEUED)); return ScheduleResult.QUEUED; }
-           if (command.getBlockedBehavior() == BlockedBehavior.CANCEL) return ScheduleResult.REJECTED;
+        if (conflicts.stream().anyMatch(c->interruptionBehaviorOf(c)== InterruptionBehavior.CANCEL_INCOMING)) return ScheduleResult.REJECTED;
+        if (conflicts.stream().anyMatch(c->priorityOf(c).compareTo(priorityOf(command))>0)) {
+           if (blockedBehaviorOf(command) == BlockedBehavior.QUEUE) { entries.add(new CommandEntry(command, CommandLifecycle.QUEUED)); return ScheduleResult.QUEUED; }
+           if (blockedBehaviorOf(command) == BlockedBehavior.CANCEL) return ScheduleResult.REJECTED;
         }
 
         for (Command c : conflicts) {
-            switch (command.getConflictBehavior()) {
+            switch (conflictBehaviorOf(command)) {
                 case OVERRIDE:
-                    switch (c.getInterruptionBehavior()) {
+                    switch (interruptionBehaviorOf(c)) {
                         case CANCEL_SELF:
                             finish(entryFor(c), EndCondition.INTERRUPTED);
                             break;
@@ -104,10 +106,42 @@ public class CommandScheduler implements Scheduler {
 
     private Set<Command> conflictsFor(Command command) {
         return entries.stream().filter(
-                commandEntry -> commandEntry.command.getRequirements().stream().anyMatch(
-                        token -> command.getRequirements().contains(token)
+                commandEntry -> commandEntry.command != command && requirementsOf(commandEntry.command).stream().anyMatch(
+                        token -> requirementsOf(command).contains(token)
                 )
         ).filter(entry -> entry.lifecycle==CommandLifecycle.RUNNING).map(commandEntry -> commandEntry.command).collect(java.util.stream.Collectors.toSet());
+    }
+
+    // Command is only a lifecycle; metadata lives on CommandBase. A bare
+    // Command implementation gets no requirements and default behavior.
+    private static Set<Token> requirementsOf(Command command) {
+        return command instanceof CommandBase
+                ? ((CommandBase) command).getRequirements()
+                : java.util.Collections.emptySet();
+    }
+
+    private static Priority priorityOf(Command command) {
+        return command instanceof CommandBase
+                ? ((CommandBase) command).priority()
+                : Priority.defaultPriority();
+    }
+
+    private static InterruptionBehavior interruptionBehaviorOf(Command command) {
+        return command instanceof CommandBase
+                ? ((CommandBase) command).getInterruptionBehavior()
+                : InterruptionBehavior.CANCEL_SELF;
+    }
+
+    private static ConflictBehavior conflictBehaviorOf(Command command) {
+        return command instanceof CommandBase
+                ? ((CommandBase) command).getConflictBehavior()
+                : ConflictBehavior.OVERRIDE;
+    }
+
+    private static BlockedBehavior blockedBehaviorOf(Command command) {
+        return command instanceof CommandBase
+                ? ((CommandBase) command).getBlockedBehavior()
+                : BlockedBehavior.CANCEL;
     }
 
     private void finish(CommandEntry entry, EndCondition endCondition) {
@@ -119,7 +153,8 @@ public class CommandScheduler implements Scheduler {
 
     public Command ownerOf(Token token) {
         return entries.stream()
-                .filter(entry -> entry.command.getRequirements().contains(token))
+                .filter(entry -> entry.lifecycle == CommandLifecycle.RUNNING)
+                .filter(entry -> requirementsOf(entry.command).contains(token))
                 .findFirst()
                 .map(entry -> entry.command)
                 .orElse(null);

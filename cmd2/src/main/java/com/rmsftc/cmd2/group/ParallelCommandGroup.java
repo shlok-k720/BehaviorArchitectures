@@ -1,0 +1,52 @@
+package com.rmsftc.cmd2.group;
+
+import com.rmsftc.cmd2.command.Command;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Runs all children at the same time. Finishes when every child has. */
+public class ParallelCommandGroup extends CommandGroupBase {
+    private final List<Command> suspendedChildren = new ArrayList<>();
+
+    public ParallelCommandGroup(Command... children) {
+        super("Parallel", children);
+    }
+
+    protected ParallelCommandGroup(String name, Command... children) {
+        super(name, children);
+    }
+
+    @Override
+    public void initialize() {
+        suspendedChildren.clear();
+        for (Command child : children) {
+            initializeChild(child);
+        }
+    }
+
+    @Override
+    public void execute() {
+        if (!suspendedChildren.isEmpty()) {
+            resumeChildren(new ArrayList<>(suspendedChildren));
+            suspendedChildren.clear();
+        }
+        for (Command child : snapshotRunningChildren()) {
+            executeChild(child);
+        }
+    }
+
+    @Override
+    public boolean done() {
+        return runningChildCount() == 0 && suspendedChildren.isEmpty();
+    }
+
+    @Override
+    public void end(com.rmsftc.cmd2.behavior.EndCondition endCondition) {
+        if (endCondition == com.rmsftc.cmd2.behavior.EndCondition.SUSPENDED) {
+            suspendedChildren.clear();
+            suspendedChildren.addAll(snapshotRunningChildren());
+        }
+        super.end(endCondition);
+    }
+}

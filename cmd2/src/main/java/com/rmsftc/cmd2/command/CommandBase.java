@@ -1,11 +1,52 @@
 package com.rmsftc.cmd2.command;
 
+import com.rmsftc.cmd2.behavior.BlockedBehavior;
+import com.rmsftc.cmd2.behavior.CommandLifecycle;
+import com.rmsftc.cmd2.behavior.ConflictBehavior;
+import com.rmsftc.cmd2.behavior.EndCondition;
+import com.rmsftc.cmd2.behavior.InterruptionBehavior;
+import com.rmsftc.cmd2.behavior.ScheduleResult;
+import com.rmsftc.cmd2.group.ParallelCommandGroup;
+import com.rmsftc.cmd2.group.ParallelDeadlineGroup;
+import com.rmsftc.cmd2.group.ParallelRaceGroup;
+import com.rmsftc.cmd2.group.SequentialCommandGroup;
+import com.rmsftc.cmd2.priority.Priority;
+import com.rmsftc.cmd2.requirements.Token;
+import com.rmsftc.cmd2.scheduler.Scheduler;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+/**
+ * The full-featured command base class, modeled on SolversLib's
+ * CommandBase. {@link Command} itself is only a name and a lifecycle;
+ * everything else lives here: requirements, priority, conflict behavior,
+ * scheduling helpers, and decorators ({@link #andThen}, {@link #alongWith},
+ * {@link #withTimeout}, and friends).
+ *
+ * <p>Extend this, call {@link #addRequirements} in your constructor, and
+ * override the lifecycle methods you need. Defaults: no requirements,
+ * priority 0, interruption {@link InterruptionBehavior#CANCEL_SELF},
+ * conflict {@link ConflictBehavior#OVERRIDE}, blocked
+ * {@link BlockedBehavior#CANCEL} — the same behavior as cmd1/WPILib.
+ */
 public abstract class CommandBase implements Command {
     protected final String name;
-
+    private final Set<Token> requirements = new HashSet<>();
+    private Priority priority = Priority.defaultPriority();
+    private InterruptionBehavior interruptionBehavior = InterruptionBehavior.CANCEL_SELF;
+    private ConflictBehavior conflictBehavior = ConflictBehavior.OVERRIDE;
+    private BlockedBehavior blockedBehavior = BlockedBehavior.CANCEL;
 
     public CommandBase(String name) {
         this.name = name;
+    }
+
+    public CommandBase() {
+        this("Command");
     }
 
     @Override
@@ -13,7 +54,203 @@ public abstract class CommandBase implements Command {
         return name;
     }
 
+    // Lifecycle defaults: override what you need.
 
+    @Override
+    public void initialize() {
+    }
 
+    @Override
+    public void execute() {
+    }
 
+    @Override
+    public boolean done() {
+        return false;
+    }
+
+    @Override
+    public void end(EndCondition endCondition) {
+    }
+
+    // Requirements and behavior metadata (read by the scheduler).
+
+    /** Declares tokens this command needs exclusive access to while running. */
+    public final void addRequirements(Token... tokens) {
+        Collections.addAll(requirements, tokens);
+    }
+
+    public Set<Token> getRequirements() {
+        return Collections.unmodifiableSet(requirements);
+    }
+
+    public Priority priority() {
+        return priority;
+    }
+
+    public InterruptionBehavior getInterruptionBehavior() {
+        return interruptionBehavior;
+    }
+
+    public ConflictBehavior getConflictBehavior() {
+        return conflictBehavior;
+    }
+
+    public BlockedBehavior getBlockedBehavior() {
+        return blockedBehavior;
+    }
+
+    // Fluent configuration. Each returns this command for chaining.
+
+    public CommandBase withPriority(int priority) {
+        this.priority = new Priority(priority);
+        return this;
+    }
+
+    public CommandBase withInterruptionBehavior(InterruptionBehavior behavior) {
+        this.interruptionBehavior = behavior;
+        return this;
+    }
+
+    public CommandBase withConflictBehavior(ConflictBehavior behavior) {
+        this.conflictBehavior = behavior;
+        return this;
+    }
+
+    public CommandBase withBlockedBehavior(BlockedBehavior behavior) {
+        this.blockedBehavior = behavior;
+        return this;
+    }
+
+    // Scheduling helpers, via the shared scheduler instance.
+
+    /** Schedules this command on the shared scheduler. */
+    public ScheduleResult schedule() {
+        return Scheduler.getInstance().schedule(this);
+    }
+
+    /** Cancels this command if it is scheduled. */
+    public void cancel() {
+        Scheduler.getInstance().cancel(this);
+    }
+
+    public boolean isScheduled() {
+        CommandLifecycle lifecycle = Scheduler.getInstance().getLifecycle(this);
+        return lifecycle != CommandLifecycle.FINISHED;
+    }
+
+    // Decorators. Each returns a new command wrapping this one; the
+    // wrapped instance then belongs to the wrapper and must not be
+    // scheduled separately.
+
+    /** Runs this command, then the others, one at a time. */
+    public CommandBase andThen(Command... next) {
+        Command[] all = new Command[next.length + 1];
+        all[0] = this;
+        System.arraycopy(next, 0, all, 1, next.length);
+        return new SequentialCommandGroup(all);
+    }
+
+    /** Runs this command and the others at the same time; finishes when all do. */
+    public CommandBase alongWith(Command... others) {
+        Command[] all = new Command[others.length + 1];
+        all[0] = this;
+        System.arraycopy(others, 0, all, 1, others.length);
+        return new ParallelCommandGroup(all);
+    }
+
+    /** Runs this command and the others at the same time; finishes when the first does. */
+    public CommandBase raceWith(Command... others) {
+        Command[] all = new Command[others.length + 1];
+        all[0] = this;
+        System.arraycopy(others, 0, all, 1, others.length);
+        return new ParallelRaceGroup(all);
+    }
+
+    /** Runs this command and the others; finishes when this command does. */
+    public CommandBase withDeadline(Command... others) {
+        return new ParallelDeadlineGroup(this, others);
+    }
+
+    /** Runs this command and the others; finishes when {@code deadline} does. */
+    public CommandBase deadlineWith(Command deadline) {
+        return new ParallelDeadlineGroup(deadline, this);
+    }
+
+    /** Interrupts this command if it runs longer than {@code timeoutMs}. */
+    public CommandBase withTimeout(long timeoutMs) {
+        return raceWith(new WaitCommand(timeoutMs));
+    }
+
+    /** Interrupts this command as soon as {@code condition} becomes true. */
+    public CommandBase until(BooleanSupplier condition) {
+        return raceWith(new WaitUntilCommand(condition));
+    }
+
+    /** Runs this command only while {@code condition} stays true. */
+    public CommandBase onlyWhile(BooleanSupplier condition) {
+        return raceWith(new WaitUntilCommand(() -> !condition.getAsBoolean()));
+    }
+
+    /** Restarts this command every time it finishes, forever. */
+    public CommandBase repeatedly() {
+        CommandBase self = this;
+        return new CommandBase(name + " (repeated)") {
+            @Override
+            public void initialize() {
+                self.initialize();
+            }
+
+            @Override
+            public void execute() {
+                self.execute();
+                if (self.done()) {
+                    self.end(EndCondition.NATURALLY);
+                    self.initialize();
+                }
+            }
+
+            @Override
+            public boolean done() {
+                return false;
+            }
+
+            @Override
+            public void end(EndCondition endCondition) {
+                self.end(endCondition);
+            }
+        }.withRequirementsOf(self);
+    }
+
+    /** Runs {@code action} when this command ends, however it ends. */
+    public CommandBase finallyDo(Consumer<EndCondition> action) {
+        CommandBase self = this;
+        return new CommandBase(name + " (finally)") {
+            @Override
+            public void initialize() {
+                self.initialize();
+            }
+
+            @Override
+            public void execute() {
+                self.execute();
+            }
+
+            @Override
+            public boolean done() {
+                return self.done();
+            }
+
+            @Override
+            public void end(EndCondition endCondition) {
+                self.end(endCondition);
+                action.accept(endCondition);
+            }
+        }.withRequirementsOf(self);
+    }
+
+    protected CommandBase withRequirementsOf(CommandBase other) {
+        addRequirements(other.getRequirements().toArray(new Token[0]));
+        return this;
+    }
 }

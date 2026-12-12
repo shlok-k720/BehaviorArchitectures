@@ -75,23 +75,12 @@ public class CommandBuilder {
         return this;
     }
 
-    public Command build() {
-        String name = this.name;
+    public CommandBase build() {
         Runnable initialize = this.initialize;
         Runnable execute = this.execute;
         BooleanSupplier isFinished = this.isFinished;
         Consumer<EndCondition> end = this.end;
-        Set<Token> requirements = this.requirements;
-        Priority priority = this.priority;
-        BlockedBehavior blockedBehavior = this.blockedBehavior;
-        ConflictBehavior conflictBehavior = this.conflictBehavior;
-        InterruptionBehavior interruptionBehavior = this.interruptionBehavior;
-        return new Command() {
-            @Override
-            public String getName() {
-                return name;
-            }
-
+        CommandBase command = new CommandBase(name) {
             @Override
             public void initialize() {
                 initialize.run();
@@ -109,33 +98,14 @@ public class CommandBuilder {
 
             @Override
             public void end(EndCondition endCondition) {
-               end.accept(endCondition);
-            }
-
-            @Override
-            public Set<Token> getRequirements() {
-                return requirements;
-            }
-
-            @Override
-            public Priority priority() {
-                return priority;
-            }
-
-            @Override
-            public BlockedBehavior getBlockedBehavior() {
-                return blockedBehavior;
-            }
-
-            @Override
-            public ConflictBehavior getConflictBehavior() {
-                return conflictBehavior;
-            }
-
-            @Override
-            public InterruptionBehavior getInterruptionBehavior() {
-                return interruptionBehavior;
+                end.accept(endCondition);
             }
         };
+        command.addRequirements(requirements.toArray(new Token[0]));
+        command.withPriority(priority.getValue());
+        command.withInterruptionBehavior(interruptionBehavior);
+        command.withConflictBehavior(conflictBehavior);
+        command.withBlockedBehavior(blockedBehavior);
+        return command;
     }
 }

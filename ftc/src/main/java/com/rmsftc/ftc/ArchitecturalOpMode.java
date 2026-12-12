@@ -29,17 +29,24 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
  * the hooks instead of overriding it:
  * <ul>
  *   <li>{@link #onInit} — hardware setup, once, before {@link #build}.</li>
- *   <li>{@link #onStart} — once, after {@link #waitForStart()} and before the first loop iteration.</li>
  *   <li>{@link #build} — build trees, machines, and commands on the manager,
  *       once, after {@link #onInit} and before {@link #waitForStart()}.</li>
+ *   <li>{@link #onInitLoop} — extra work repeated while waiting for start,
+ *       after {@link #build}. Telemetry is updated automatically after it.
+ *       Nothing on the manager ticks during init.</li>
+ *   <li>{@link #onStart} — once, after {@link #waitForStart()} and before
+ *       the first loop iteration.</li>
  *   <li>{@link #onLoop} — extra work once per loop, after the manager ticks
  *       everything. Telemetry is updated automatically after it.</li>
- *   <li>{@link #onStop} — cleanup when the OpMode stops.</li>
+ *   <li>{@link #onStop} — cleanup when the OpMode stops. The base class
+ *       aborts every managed tree/machine and cancels every scheduled
+ *       command before calling it, so overrides do not need to call
+ *       {@code super.onStop()}.</li>
  * </ul>
  *
  * The manager's scheduler is not gated on OpMode state here: nothing runs
- * before {@code start()} because {@code tickAll()} only runs inside the
- * loop, and {@link #onStop} invalidates everything when the OpMode ends.
+ * before start because {@code tickAll()} only runs inside the loop, and
+ * everything is invalidated before {@link #onStop} when the OpMode ends.
  * Commands built in {@link #build} with {@code manager.commands(...)} are
  * scheduled immediately and start running on the first loop tick.
  */
@@ -60,7 +67,22 @@ public class ArchitecturalOpMode extends LinearOpMode {
     protected void onInit() {
     }
 
-    /** Called once from {@link #runOpMode}, after {@link #waitForStart()} and before {@link #onLoop()} */
+    /**
+     * Extra work repeated while the OpMode is in init, waiting for start.
+     * Called from {@link #runOpMode} after {@link #build}, in a
+     * {@code while (opModeInInit())} loop. Telemetry is updated
+     * automatically after each call. Nothing on the manager ticks during
+     * init, so this is for things like showing sensor readings or a
+     * configuration menu before the match. The default does nothing.
+     */
+    protected void onInitLoop() {
+    }
+
+    /**
+     * Called once from {@link #runOpMode}, after {@link #waitForStart()}
+     * and before the first loop iteration ({@link ArchitectureManager#startAll}
+     * and {@link #onLoop}). The default does nothing.
+     */
     protected void onStart() {
     }
 
@@ -84,14 +106,29 @@ public class ArchitecturalOpMode extends LinearOpMode {
     public final void runOpMode() {
         onInit();
         build(manager);
+        runInitLoop(this::opModeInInit);
         waitForStart();
         runLoop(this::opModeIsActive);
     }
 
     /**
-     * The loop half of {@link #runOpMode}: starts everything, ticks until
-     * {@code active} goes false, then stops. Split out (package-private)
-     * so unit tests can drive the lifecycle without a real OpMode start.
+     * The init half of {@link #runOpMode}: calls {@link #onInitLoop} and
+     * updates telemetry until {@code inInit} goes false (start or stop
+     * pressed). Split out (package-private) so unit tests can drive it
+     * without a real OpMode.
+     */
+    void runInitLoop(java.util.function.BooleanSupplier inInit) {
+        while (inInit.getAsBoolean()) {
+            onInitLoop();
+            telemetry.update();
+        }
+    }
+
+    /**
+     * The loop half of {@link #runOpMode}: calls {@link #onStart}, starts
+     * everything, ticks until {@code active} goes false, then stops (see
+     * {@link #runStop}). Split out (package-private) so unit tests can
+     * drive the lifecycle without a real OpMode start.
      */
     void runLoop(java.util.function.BooleanSupplier active) {
         onStart();
@@ -104,13 +141,21 @@ public class ArchitecturalOpMode extends LinearOpMode {
         runStop();
     }
 
+    /**
+     * Stops everything: aborts every managed tree and machine, cancels
+     * every scheduled command, then calls {@link #onStop}. Called at the
+     * end of {@link #runLoop}.
+     */
     void runStop() {
         manager.invalidateAll();
         onStop();
     }
 
     /**
-     * Called when the OpMode stops - for cleanup
+     * Cleanup when the OpMode stops. Called once, after the base class has
+     * already aborted every managed tree/machine and cancelled every
+     * scheduled command — overrides do not need to call
+     * {@code super.onStop()}. The default does nothing.
      */
     protected void onStop() {
     }

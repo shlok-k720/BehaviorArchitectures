@@ -1,0 +1,44 @@
+package com.rmsftc.cmd2.group;
+
+import com.rmsftc.cmd2.behavior.EndCondition;
+import com.rmsftc.cmd2.command.Command;
+
+/** Runs children one at a time, in order. Finishes when the last one does. */
+public class SequentialCommandGroup extends CommandGroupBase {
+    private int index = -1;
+
+    public SequentialCommandGroup(Command... children) {
+        super("Sequential", children);
+    }
+
+    @Override
+    public void initialize() {
+        index = -1;
+        advance();
+    }
+
+    private void advance() {
+        index++;
+        if (index < children.size()) {
+            initializeChild(children.get(index));
+        }
+    }
+
+    @Override
+    public void execute() {
+        if (index >= children.size()) return;
+        if (!isChildRunning(children.get(index))) {
+            // Resumed after suspend: the child was ended with SUSPENDED and
+            // untracked; re-track it without re-initializing.
+            resumeChildren(java.util.Collections.singletonList(children.get(index)));
+        }
+        if (executeChild(children.get(index))) {
+            advance();
+        }
+    }
+
+    @Override
+    public boolean done() {
+        return index >= children.size();
+    }
+}

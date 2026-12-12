@@ -3,17 +3,17 @@ package com.rmsftc.cmd2.requirements;
 import java.util.function.Supplier;
 
 public abstract class Token implements Supplier<String> {
-    abstract String getName();
+    public abstract String getName();
 
     @Override
     public final String get() {
         return getName();
     }
 
-    static Token of(String name) {
+    public static Token of(String name) {
         return new Token() {
             @Override
-            String getName() {
+            public String getName() {
                 return name;
             }
         };

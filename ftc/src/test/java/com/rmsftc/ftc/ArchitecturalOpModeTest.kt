@@ -39,6 +39,14 @@ private class TestOpMode : ArchitecturalOpMode() {
         }
     }
 
+    override fun onInitLoop() {
+        events.add("initLoop")
+    }
+
+    override fun onStart() {
+        events.add("start")
+    }
+
     override fun onLoop() {
         events.add("loop")
         if (interruptAfterFirstLoop && events.count { it == "loop" } == 1) {
@@ -48,14 +56,16 @@ private class TestOpMode : ArchitecturalOpMode() {
 
     override fun onStop() {
         events.add("stop")
-        super.onStop()
     }
 
     /** Drives the runOpMode lifecycle without a real OpMode start: init,
-     * build, then [ticks] loops (stopping early if stop is requested). */
-    fun runForTest(ticks: Int) {
+     * build, [initTicks] init loops, then [ticks] loops (stopping early
+     * if stop is requested). */
+    fun runForTest(ticks: Int, initTicks: Int = 2) {
         onInit()
         build(manager)
+        var initLeft = initTicks
+        runInitLoop { initLeft-- > 0 }
         var left = ticks
         runLoop { left-- > 0 && !isStopRequested() }
     }
@@ -70,12 +80,12 @@ class ArchitecturalOpModeTest {
         opMode.runForTest(3)
 
 
-        assertEquals(listOf("init", "build", "loop", "loop", "loop", "stop"), opMode.events)
+        assertEquals(listOf("init", "build", "initLoop", "initLoop", "start", "loop", "loop", "loop", "stop"), opMode.events)
         assertEquals(3, opMode.treeTicks)
         assertEquals(1, opMode.commandRuns)
         assertEquals(3, opMode.stuckCase!!.ticks)
-        assertEquals(3, (opMode.telemetry as RecordingTelemetry).updateCalls)
-        // onStop invalidated the machine: it finished and its case was exited.
+        assertEquals(5, (opMode.telemetry as RecordingTelemetry).updateCalls)
+        // runStop invalidated the machine before onStop: it finished and its case was exited.
         assertTrue(opMode.machine!!.isFinished())
         assertEquals(1, opMode.stuckCase!!.transitions)
     }
@@ -88,7 +98,7 @@ class ArchitecturalOpModeTest {
         opMode.runForTest(100)
 
 
-        assertEquals(listOf("init", "build", "loop", "stop"), opMode.events)
+        assertEquals(listOf("init", "build", "initLoop", "initLoop", "start", "loop", "stop"), opMode.events)
         assertEquals(1, opMode.treeTicks)
         assertTrue(opMode.machine!!.isFinished())
     }

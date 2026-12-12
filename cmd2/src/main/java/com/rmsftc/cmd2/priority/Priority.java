@@ -1,7 +1,10 @@
 package com.rmsftc.cmd2.priority;
 
-import com.rmsftc.cmd2.behavior.InterruptionBehavior;
-
+/**
+ * How important a command is when it conflicts with a running command.
+ * Bigger value wins: a command blocked by a higher-priority holder follows
+ * its BlockedBehavior instead of overriding. Default is 0.
+ */
 public class Priority {
     private final int value;
 
@@ -12,8 +15,6 @@ public class Priority {
     public int getValue() {
         return value;
     }
-
-    //conflict methods here
 
     public static Priority defaultPriority() {
         return new Priority(0);
