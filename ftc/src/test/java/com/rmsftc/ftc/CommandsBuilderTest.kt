@@ -22,7 +22,7 @@ class CommandsBuilderTest {
 
     @Test
     fun `single step is returned as-is`() {
-        val step = Commands.runOnce(Runnable { })
+        val step = Streams.runOnce(Runnable { })
         val built = CommandsBuilder().command(step).build()
         assertSame(step, built)
     }
@@ -145,7 +145,7 @@ class CommandsBuilderTest {
         var otherEnded = false
 
         val cmd = CommandsBuilder()
-            .deadline(Commands.runOnce(Runnable { })) {
+            .deadline(Streams.runOnce(Runnable { })) {
                 startEnd(Runnable { otherStarted = true }, Runnable { otherEnded = true })
             }
             .build()

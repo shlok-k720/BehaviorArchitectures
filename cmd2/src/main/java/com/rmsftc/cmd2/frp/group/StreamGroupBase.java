@@ -10,7 +10,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import com.rmsftc.cmd2.frp.Stream;
-import com.rmsftc.cmd2.scheduler.ComposedCommands;
+import com.rmsftc.cmd2.scheduler.ComposedStreams;
 
 /**
  * Base class for command groups: a command made of child commands.
@@ -33,7 +33,7 @@ public abstract class StreamGroupBase extends Stream<Boolean> {
         // group value is its done state; see compute() in subclasses
         this.children = new ArrayList<>(Arrays.asList(children));
         for (Command child : this.children) {
-            ComposedCommands.markComposed(child, name);
+            ComposedStreams.markComposed(child, name);
             addRequirements(child.getRequirements().toArray(new Token[0]));
         }
     }

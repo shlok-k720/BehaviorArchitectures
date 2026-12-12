@@ -5,7 +5,7 @@ internal object InstanceHolder {
     var schedulerInstance: Scheduler? = null
         get() {
             if (field == null) {
-                field = CommandScheduler()
+                field = StreamScheduler()
             }
             return field
         }

@@ -2,7 +2,7 @@ package com.rmsftc.cmd2.frp;
 
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.behavior.EndCondition;
-import com.rmsftc.cmd2.scheduler.ComposedCommands;
+import com.rmsftc.cmd2.scheduler.ComposedStreams;
 
 import java.util.Map;
 import java.util.function.Supplier;
@@ -22,7 +22,7 @@ public class SelectStream<K> extends Stream<Boolean> {
         this.selector = selector;
         this.options = options;
         for (Command option : options.values()) {
-            ComposedCommands.markComposed(option, getName());
+            ComposedStreams.markComposed(option, getName());
             addRequirements(option.getRequirements()
                     .toArray(new Token[0]));
         }

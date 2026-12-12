@@ -20,8 +20,8 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import com.rmsftc.cmd2.frp.Stream;
-import com.rmsftc.cmd2.scheduler.ComposedCommands;
-import com.rmsftc.cmd2.scheduler.ComposedCommands;
+import com.rmsftc.cmd2.frp.Streams;
+import com.rmsftc.cmd2.scheduler.ComposedStreams;
 import com.rmsftc.cmd2.frp.WaitStream;
 import com.rmsftc.cmd2.frp.WaitUntilStream;
 import com.rmsftc.cmd2.frp.ProxyStream;
@@ -220,7 +220,7 @@ public abstract class CommandBase implements Command {
     /** Restarts this command every time it finishes, forever. */
     public CommandBase repeatedly() {
         CommandBase self = this;
-        ComposedCommands.markComposed(self, name + " (repeated)");
+        ComposedStreams.markComposed(self, name + " (repeated)");
         return new CommandBase(name + " (repeated)") {
             @Override
             public void initialize() {
@@ -251,7 +251,7 @@ public abstract class CommandBase implements Command {
     /** Runs {@code action} when this command ends, however it ends. */
     public CommandBase finallyDo(Consumer<EndCondition> action) {
         CommandBase self = this;
-        ComposedCommands.markComposed(self, name + " (finally)");
+        ComposedStreams.markComposed(self, name + " (finally)");
         return new CommandBase(name + " (finally)") {
             @Override
             public void initialize() {
@@ -287,17 +287,17 @@ public abstract class CommandBase implements Command {
 
     /** Runs {@code action} once before this command initializes. */
     public Stream<Boolean> beforeStarting(Runnable action) {
-        return Commands.runOnce(action).andThen(this);
+        return Streams.runOnce(action).andThen(this);
     }
 
     /** Runs this command only if the condition holds at initialize. */
     public Stream<Boolean> onlyIf(BooleanSupplier condition) {
-        return Commands.either(this, Commands.none(), condition);
+        return Streams.either(this, Streams.none(), condition);
     }
 
     /** Runs this command only if the condition does not hold at initialize. */
     public Stream<Boolean> unless(BooleanSupplier condition) {
-        return Commands.either(Commands.none(), this, condition);
+        return Streams.either(Streams.none(), this, condition);
     }
 
     protected CommandBase withRequirementsOf(CommandBase other) {

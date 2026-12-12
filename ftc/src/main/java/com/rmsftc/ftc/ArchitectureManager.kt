@@ -66,7 +66,7 @@ import java.util.function.Supplier
  * val machine = manager.stateMachine {
  *     case("intake") { onExecute { if (full) transitionTo("shoot") } }
  * }
- * manager.schedule(Commands.runOnce({ shooter.fire() }, "shooter"))
+ * manager.schedule(Streams.runOnce({ shooter.fire() }, "shooter"))
  * // in start(): manager.startAll()
  * // in the loop: manager.tickAll()
  * ```
@@ -992,7 +992,7 @@ fun stateMachine(init: StateMachines.KotlinBuilder.() -> Unit): StateMachine =
  *
  * Every step method returns this builder, so calls chain. The step methods
  * take the same arguments as the [Commands] factories of the same name, so
- * `runOnce(action, tokens)` here is `Commands.runOnce(action, tokens)` as a
+ * `runOnce(action, tokens)` here is `Streams.runOnce(action, tokens)` as a
  * step. Nested groups ([sequence], [parallel], [race], [deadline]) take a
  * block that builds their steps with another [CommandsBuilder].
  *
@@ -1008,7 +1008,7 @@ class CommandsBuilder {
 
     /** Runs [action] once, then finishes. */
     fun runOnce(action: Runnable, vararg tokens: Any): CommandsBuilder {
-        steps.add(Commands.runOnce(action, *tokens))
+        steps.add(Streams.runOnce(action, *tokens))
         return this
     }
 
@@ -1138,7 +1138,7 @@ class CommandsBuilder {
     }
 
     /**
-     * Builds the command: no steps becomes [Commands.none]; one step is
+     * Builds the command: no steps becomes [Streams.none]; one step is
      * returned as-is (wrapped in a one-command group only if it is a bare
      * [ICommand], not a [Command]); several steps become a
      * [SequentialStreamGroup]. The [priority] and [interruptBehavior] set
@@ -1146,7 +1146,7 @@ class CommandsBuilder {
      */
     fun build(): Command {
         val built: Command = when (steps.size) {
-            0 -> Commands.none()
+            0 -> Streams.none()
             1 -> {
                 val only = steps.single()
                 if (only is Command) only else SequentialStreamGroup(only)
