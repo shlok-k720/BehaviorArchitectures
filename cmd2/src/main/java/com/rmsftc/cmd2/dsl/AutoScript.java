@@ -38,6 +38,16 @@ public class AutoScript {
         return this;
     }
 
+    /**
+     * A step from your own verb registry — the same verbs text scripts
+     * use, so code scripts and text scripts share one vocabulary:
+     * {@code script.verb(verbs, "drive", "2000").verb(verbs, "score")}.
+     */
+    public AutoScript verb(VerbRegistry verbs, String name, String... args) {
+        steps.add(verbs.create(name, args));
+        return this;
+    }
+
     public AutoScript parallel(Consumer<AutoScript> block) {
         AutoScript inner = new AutoScript();
         block.accept(inner);
