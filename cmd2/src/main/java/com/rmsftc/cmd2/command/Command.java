@@ -49,6 +49,27 @@ public interface Command {
     default void end(EndCondition endCondition) {
     }
 
+    /** Subsystems/tokens this command claims. Empty for a bare lambda. */
+    default java.util.Set<com.rmsftc.cmd2.requirements.Token> getRequirements() {
+        return java.util.Collections.emptySet();
+    }
+
+    default com.rmsftc.cmd2.priority.Priority priority() {
+        return com.rmsftc.cmd2.priority.Priority.defaultPriority();
+    }
+
+    default com.rmsftc.cmd2.behavior.InterruptionBehavior getInterruptionBehavior() {
+        return com.rmsftc.cmd2.behavior.InterruptionBehavior.CANCEL_SELF;
+    }
+
+    default com.rmsftc.cmd2.behavior.ConflictBehavior getConflictBehavior() {
+        return com.rmsftc.cmd2.behavior.ConflictBehavior.OVERRIDE;
+    }
+
+    default com.rmsftc.cmd2.behavior.BlockedBehavior getBlockedBehavior() {
+        return com.rmsftc.cmd2.behavior.BlockedBehavior.CANCEL;
+    }
+
     static CommandBuilder builder() {
         return new CommandBuilder();
     }

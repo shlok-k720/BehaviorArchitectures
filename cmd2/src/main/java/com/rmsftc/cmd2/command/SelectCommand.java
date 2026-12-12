@@ -21,10 +21,8 @@ public class SelectCommand<K> extends com.rmsftc.cmd2.frp.Stream<Boolean> {
         this.options = options;
         for (Command option : options.values()) {
             ComposedCommands.markComposed(option, getName());
-            if (option instanceof CommandBase) {
-                addRequirements(((CommandBase) option).getRequirements()
-                        .toArray(new com.rmsftc.cmd2.requirements.Token[0]));
-            }
+            addRequirements(option.getRequirements()
+                    .toArray(new com.rmsftc.cmd2.requirements.Token[0]));
         }
     }
 

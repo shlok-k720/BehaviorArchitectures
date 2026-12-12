@@ -32,9 +32,7 @@ public abstract class CommandGroupBase extends com.rmsftc.cmd2.frp.Stream<Boolea
         this.children = new ArrayList<>(Arrays.asList(children));
         for (Command child : this.children) {
             com.rmsftc.cmd2.scheduler.ComposedCommands.markComposed(child, name);
-            if (child instanceof CommandBase) {
-                addRequirements(((CommandBase) child).getRequirements().toArray(new Token[0]));
-            }
+            addRequirements(child.getRequirements().toArray(new Token[0]));
         }
     }
 
