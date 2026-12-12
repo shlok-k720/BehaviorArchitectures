@@ -2,6 +2,7 @@ package com.rmsftc.cmd2.requirements;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.frp.Streams;
+import com.rmsftc.cmd2.scheduler.Scheduler;
 import java.util.function.Supplier;
 
 /**
@@ -32,12 +33,15 @@ public abstract class Subsystem extends Token {
 
     /**
      * Sets the command that runs whenever nothing else requires this
-     * subsystem. The scheduler discovers subsystems automatically from
-     * scheduled commands' requirements — no registration call needed.
+     * subsystem. Setting it registers the subsystem with the scheduler,
+     * so the default starts on its own — do not also schedule it.
      * The default command must require this subsystem.
      */
     public void setDefaultCommand(Command command) {
         this.defaultCommand = command;
+        // Register so the default starts on its own next tick — no need
+        // to also schedule it by hand.
+        Scheduler.getInstance().registerSubsystem(this);
     }
 
     public Command getDefaultCommand() {

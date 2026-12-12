@@ -33,6 +33,11 @@ public class StreamScheduler implements Scheduler {
         triggers.add(trigger);
     }
 
+    @Override
+    public void registerSubsystem(Subsystem subsystem) {
+        subsystems.add(subsystem);
+    }
+
     /** Subsystems discovered so far from scheduled commands' requirements. */
     public Set<Subsystem> getSubsystems() {
         return Collections.unmodifiableSet(subsystems);
