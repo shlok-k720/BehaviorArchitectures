@@ -1,7 +1,7 @@
 package com.rmsftc.ftc;
 
-import com.rmsftc.actors.ActorRef;
-import com.rmsftc.actors.Actors;
+import com.rmsftc.actors.core.ActorRef;
+import com.rmsftc.actors.core.Actors;
 import com.rmsftc.cmd2.command.Commands;
 import com.rmsftc.cmd2.frp.Stream;
 
