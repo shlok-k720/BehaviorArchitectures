@@ -54,6 +54,11 @@ public class CommandBuilder {
         return this;
     }
 
+    public CommandBuilder requiring(Token... requirements) {
+        this.requirements = new java.util.HashSet<>(java.util.Arrays.asList(requirements));
+        return this;
+    }
+
     public CommandBuilder requiring(Set<Token> requirements) {
         this.requirements = requirements;
         return this;
