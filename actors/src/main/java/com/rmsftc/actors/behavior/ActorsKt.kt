@@ -23,3 +23,13 @@ inline fun <M, reified T : M> Behavior<M>.on(
 
 fun <M> Behavior<M>.otherwise(handler: Behavior.Context<M>.(M) -> Unit): Behavior<M> =
     otherwise { ctx, msg -> ctx.handler(msg) }
+
+/** Switch state with a handler table: `become { on<Stop> { } }`. */
+fun <M> Behavior.Context<M>.become(build: Behavior<M>.() -> Unit) {
+    become(Behavior.create<M>().apply(build))
+}
+
+/** Switch state, remembering the previous behavior for unbecome(). */
+fun <M> Behavior.Context<M>.becomeStacked(build: Behavior<M>.() -> Unit) {
+    becomeStacked(Behavior.create<M>().apply(build))
+}
