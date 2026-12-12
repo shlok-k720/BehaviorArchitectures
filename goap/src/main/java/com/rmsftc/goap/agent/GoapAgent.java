@@ -19,7 +19,7 @@ import java.util.function.Supplier;
  * agent.tick();
  * </pre>
  */
-public final class GoapAgent {
+public final class GoapAgent implements IGoapAgent {
     private final Supplier<WorldState> sense;
     private final List<GoapGoal> goals;
     private GoapGoal activeGoal;

@@ -150,4 +150,44 @@ public class Trigger {
             return System.currentTimeMillis() - since[0] >= millis;
         });
     }
+
+    /** Each falling edge toggles: schedule if not running, cancel if running. */
+    public Trigger toggleOnFalse(Command command) {
+        return bind((current, rising, falling) -> {
+            if (!falling) return;
+            Scheduler scheduler = Scheduler.getInstance();
+            if (scheduler.getLifecycle(command) == CommandLifecycle.FINISHED) {
+                scheduler.schedule(command);
+            } else {
+                scheduler.cancel(command);
+            }
+        });
+    }
+
+    /** Schedules a fresh command every tick while true (level-triggered). */
+    public Trigger whileTrueContinuous(Supplier<Command> supplier) {
+        return bind((current, rising, falling) -> {
+            if (current) Scheduler.getInstance().schedule(supplier.get());
+        });
+    }
+
+    /** Schedules after {@code presses} rising edges within {@code windowMs}. */
+    public Trigger multiPress(int presses, long windowMs, Command command) {
+        long[] firstAt = {-1};
+        int[] count = {0};
+        return bind((current, rising, falling) -> {
+            if (!rising) return;
+            long now = System.currentTimeMillis();
+            if (firstAt[0] < 0 || now - firstAt[0] > windowMs) {
+                firstAt[0] = now;
+                count[0] = 0;
+            }
+            count[0]++;
+            if (count[0] >= presses) {
+                count[0] = 0;
+                firstAt[0] = -1;
+                Scheduler.getInstance().schedule(command);
+            }
+        });
+    }
 }
