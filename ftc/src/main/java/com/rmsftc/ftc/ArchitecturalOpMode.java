@@ -29,13 +29,12 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
  * the hooks instead of overriding it:
  * <ul>
  *   <li>{@link #onInit} — hardware setup, once, before {@link #build}.</li>
+ *   <li>{@link #onStart} — once, after {@link #waitForStart()} and before the first loop iteration.</li>
  *   <li>{@link #build} — build trees, machines, and commands on the manager,
- *       once, after {@link #onInit} and before {@code waitForStart()}.</li>
+ *       once, after {@link #onInit} and before {@link #waitForStart()}.</li>
  *   <li>{@link #onLoop} — extra work once per loop, after the manager ticks
  *       everything. Telemetry is updated automatically after it.</li>
- *   <li>{@link #onStop} — cleanup when the OpMode stops; the base
- *       implementation aborts every managed tree/machine and cancels every
- *       scheduled command, so overrides must call {@code super.onStop()}.</li>
+ *   <li>{@link #onStop} — cleanup when the OpMode stops.</li>
  * </ul>
  *
  * The manager's scheduler is not gated on OpMode state here: nothing runs
