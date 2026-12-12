@@ -23,6 +23,10 @@ public final class Fact<T> {
         return new Fact<>(name, defaultValue);
     }
 
+    public static <T> Fact<T> of(Enum<?> name, T defaultValue) {
+        return new Fact<>(name.name(), defaultValue);
+    }
+
     public String getName() {
         return name;
     }
