@@ -17,7 +17,7 @@ import com.rmsftc.actors.core.Actors
 fun <M> actor(name: String, build: Behavior<M>.() -> Unit): ActorRef<M> =
     Actors.spawn(name) { behavior -> behavior.build() }
 
-inline fun <M, reified T : M> Behavior<M>.on(
+inline fun <M, reified T : M> Behavior<M>.onMessage(
     crossinline handler: Behavior.Context<M>.(T) -> Unit
 ): Behavior<M> = on(T::class.java) { ctx, msg -> ctx.handler(msg) }
 
