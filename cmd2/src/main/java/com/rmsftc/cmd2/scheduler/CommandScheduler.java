@@ -9,7 +9,9 @@ import com.rmsftc.cmd2.behavior.ScheduleResult;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.command.CommandBase;
 import com.rmsftc.cmd2.priority.Priority;
+import com.rmsftc.cmd2.requirements.Subsystem;
 import com.rmsftc.cmd2.requirements.Token;
+import com.rmsftc.cmd2.trigger.Trigger;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,10 +20,28 @@ import java.util.Set;
 public class CommandScheduler implements Scheduler {
 
     private final List<CommandEntry> entries = new ArrayList<>();
+    private final List<Trigger> triggers = new ArrayList<>();
+    private final Set<Subsystem> subsystems = new java.util.HashSet<>();
+
+    @Override
+    public void addTrigger(Trigger trigger) {
+        triggers.add(trigger);
+    }
+
+    /** Subsystems discovered so far from scheduled commands' requirements. */
+    public Set<Subsystem> getSubsystems() {
+        return java.util.Collections.unmodifiableSet(subsystems);
+    }
 
 
     @Override
     public ScheduleResult schedule(Command command) {
+        ComposedCommands.requireSchedulable(command);
+        for (Token token : requirementsOf(command)) {
+            if (token instanceof Subsystem) {
+                subsystems.add((Subsystem) token);
+            }
+        }
         if (entryFor(command) != null) return ScheduleResult.ALREADY_RUNNING;
         if (conflictsFor(command).isEmpty()) {
             entries.add(new CommandEntry(command, CommandLifecycle.RUNNING));
@@ -76,6 +96,13 @@ public class CommandScheduler implements Scheduler {
 
     @Override
     public void execute() {
+        for (Trigger trigger : new ArrayList<>(triggers)) {
+            trigger.poll();
+        }
+        for (Subsystem subsystem : subsystems) {
+            subsystem.periodic();
+        }
+        queueDefaultCommands();
         entries.stream().filter(entry -> entry.lifecycle == CommandLifecycle.QUEUED || entry.lifecycle == CommandLifecycle.SUSPENDED).filter(c->conflictsFor(c.command).isEmpty()).forEach(c->c.lifecycle=CommandLifecycle.RUNNING);
         for (CommandEntry entry: new ArrayList<>(entries)) {
             if (entry.lifecycle != CommandLifecycle.RUNNING) continue;
@@ -95,6 +122,18 @@ public class CommandScheduler implements Scheduler {
     public CommandLifecycle getLifecycle(Command command) {
         CommandEntry entry = entryFor(command);
         return entry != null ? entry.lifecycle : CommandLifecycle.FINISHED;
+    }
+
+    private void queueDefaultCommands() {
+        for (Subsystem subsystem : subsystems) {
+            Command defaultCommand = subsystem.getDefaultCommand();
+            if (defaultCommand == null || entryFor(defaultCommand) != null) continue;
+            boolean busy = entries.stream()
+                    .anyMatch(entry -> requirementsOf(entry.command).contains(subsystem));
+            if (!busy) {
+                schedule(defaultCommand);
+            }
+        }
     }
 
     private CommandEntry entryFor(Command command) {

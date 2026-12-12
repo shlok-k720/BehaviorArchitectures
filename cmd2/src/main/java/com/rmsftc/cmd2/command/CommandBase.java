@@ -156,6 +156,7 @@ public abstract class CommandBase implements Command {
 
     /** Runs this command, then the others, one at a time. */
     public CommandBase andThen(Command... next) {
+        // children are marked composed by the group constructor
         Command[] all = new Command[next.length + 1];
         all[0] = this;
         System.arraycopy(next, 0, all, 1, next.length);
@@ -206,6 +207,7 @@ public abstract class CommandBase implements Command {
     /** Restarts this command every time it finishes, forever. */
     public CommandBase repeatedly() {
         CommandBase self = this;
+        com.rmsftc.cmd2.scheduler.ComposedCommands.markComposed(self, name + " (repeated)");
         return new CommandBase(name + " (repeated)") {
             @Override
             public void initialize() {
@@ -236,6 +238,7 @@ public abstract class CommandBase implements Command {
     /** Runs {@code action} when this command ends, however it ends. */
     public CommandBase finallyDo(Consumer<EndCondition> action) {
         CommandBase self = this;
+        com.rmsftc.cmd2.scheduler.ComposedCommands.markComposed(self, name + " (finally)");
         return new CommandBase(name + " (finally)") {
             @Override
             public void initialize() {
@@ -258,6 +261,30 @@ public abstract class CommandBase implements Command {
                 action.accept(endCondition);
             }
         }.withRequirementsOf(self);
+    }
+
+    /**
+     * Wraps this command in a proxy: the proxy claims no requirements, so
+     * this command can run inside a group without the group claiming its
+     * tokens. This command is not marked composed.
+     */
+    public CommandBase asProxy() {
+        return new ProxyCommand(this);
+    }
+
+    /** Runs {@code action} once before this command initializes. */
+    public CommandBase beforeStarting(Runnable action) {
+        return Commands.runOnce(action).andThen(this);
+    }
+
+    /** Runs this command only if the condition holds at initialize. */
+    public CommandBase onlyIf(BooleanSupplier condition) {
+        return Commands.either(this, Commands.none(), condition);
+    }
+
+    /** Runs this command only if the condition does not hold at initialize. */
+    public CommandBase unless(BooleanSupplier condition) {
+        return Commands.either(Commands.none(), this, condition);
     }
 
     protected CommandBase withRequirementsOf(CommandBase other) {

@@ -15,6 +15,7 @@ package com.rmsftc.cmd2.requirements;
  */
 public abstract class Subsystem extends Token {
     private final String name;
+    private com.rmsftc.cmd2.command.Command defaultCommand;
 
     protected Subsystem(String name) {
         this.name = name;
@@ -23,5 +24,23 @@ public abstract class Subsystem extends Token {
     @Override
     public final String getName() {
         return name;
+    }
+
+    /**
+     * Sets the command that runs whenever nothing else requires this
+     * subsystem. The scheduler discovers subsystems automatically from
+     * scheduled commands' requirements — no registration call needed.
+     * The default command must require this subsystem.
+     */
+    public void setDefaultCommand(com.rmsftc.cmd2.command.Command command) {
+        this.defaultCommand = command;
+    }
+
+    public com.rmsftc.cmd2.command.Command getDefaultCommand() {
+        return defaultCommand;
+    }
+
+    /** Called by the scheduler every tick once this subsystem is known. */
+    public void periodic() {
     }
 }

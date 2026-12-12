@@ -15,6 +15,8 @@ public interface Scheduler {
 
     CommandLifecycle getLifecycle(Command command);
 
+    void addTrigger(com.rmsftc.cmd2.trigger.Trigger trigger);
+
     static Scheduler getInstance() {
         return InstanceHolder.getSchedulerInstance();
     }

@@ -30,6 +30,7 @@ public abstract class CommandGroupBase extends CommandBase {
         super(name);
         this.children = new ArrayList<>(Arrays.asList(children));
         for (Command child : this.children) {
+            com.rmsftc.cmd2.scheduler.ComposedCommands.markComposed(child, name);
             if (child instanceof CommandBase) {
                 addRequirements(((CommandBase) child).getRequirements().toArray(new Token[0]));
             }
