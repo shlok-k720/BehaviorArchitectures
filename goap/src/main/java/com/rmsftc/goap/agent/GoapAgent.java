@@ -77,7 +77,7 @@ public final class GoapAgent implements IGoapAgent {
             activeGoal = selected;
         }
         if (current == null) {
-            plan = planner.plan(world, activeGoal.getState(), actions);
+            plan = planner.plan(world, activeGoal.getState(), actions, activeGoal.getMaxCost());
             replans++;
             Log.log("goap", "goal " + activeGoal.getName() + " plan " + plan);
             if (!plan.isEmpty()) {

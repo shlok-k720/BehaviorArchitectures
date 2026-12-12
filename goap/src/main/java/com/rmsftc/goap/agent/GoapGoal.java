@@ -10,12 +10,14 @@ public final class GoapGoal {
     private final WorldState state;
     private final double priority;
     private final BooleanSupplier activeWhen;
+    private final double maxCost;
 
     private GoapGoal(Builder builder) {
         this.name = builder.name;
         this.state = builder.state;
         this.priority = builder.priority;
         this.activeWhen = builder.activeWhen;
+        this.maxCost = builder.maxCost;
     }
 
     public static Builder named(String name, WorldState state) {
@@ -34,6 +36,11 @@ public final class GoapGoal {
         return priority;
     }
 
+    /** Plans costing more than this are rejected. Infinity = no cap. */
+    public double getMaxCost() {
+        return maxCost;
+    }
+
     public boolean isActive() {
         return activeWhen.getAsBoolean();
     }
@@ -47,6 +54,7 @@ public final class GoapGoal {
         private final WorldState state;
         private double priority = 1;
         private BooleanSupplier activeWhen = () -> true;
+        private double maxCost = Double.POSITIVE_INFINITY;
 
         private Builder(String name, WorldState state) {
             this.name = name;
@@ -60,6 +68,16 @@ public final class GoapGoal {
 
         public Builder activeWhen(BooleanSupplier activeWhen) {
             this.activeWhen = activeWhen;
+            return this;
+        }
+
+        /**
+         * Reject plans whose total cost exceeds this. When cost is
+         * measured time in seconds, maxCost(30) means "only plans that
+         * fit in a 30-second autonomous".
+         */
+        public Builder maxCost(double maxCost) {
+            this.maxCost = maxCost;
             return this;
         }
 

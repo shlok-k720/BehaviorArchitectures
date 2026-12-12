@@ -16,6 +16,12 @@ public final class AStarPlanner implements IPlanner {
     @Override
     public List<GoapAction> plan(WorldState start, WorldState goal,
                                  List<GoapAction> actions) {
+        return plan(start, goal, actions, Double.POSITIVE_INFINITY);
+    }
+
+    @Override
+    public List<GoapAction> plan(WorldState start, WorldState goal,
+                                 List<GoapAction> actions, double maxCost) {
         if (start.satisfies(goal)) {
             return Collections.emptyList();
         }
@@ -33,6 +39,7 @@ public final class AStarPlanner implements IPlanner {
                 if (!action.canRun(current.state)) continue;
                 WorldState next = action.applyEffects(current.state);
                 double cost = current.cost + action.getCost(current.state);
+                if (cost > maxCost) continue;
                 if (cost < best.getOrDefault(next, Double.MAX_VALUE)) {
                     best.put(next, cost);
                     open.add(new Node(next, current, action, cost));
