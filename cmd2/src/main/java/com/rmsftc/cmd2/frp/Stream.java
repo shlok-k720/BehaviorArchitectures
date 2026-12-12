@@ -91,6 +91,7 @@ public abstract class Stream<T> extends CommandBase {
         if (computedAtTick != now) {
             value = compute();
             computedAtTick = now;
+            notifySubscribers(value);
         }
         return value;
     }
@@ -109,7 +110,10 @@ public abstract class Stream<T> extends CommandBase {
 
     @Override
     protected void loop() {
-        T current = get();
+        get();
+    }
+
+    private void notifySubscribers(T current) {
         if (!hasNotified || !Objects.equals(current, lastNotified)) {
             lastNotified = current;
             hasNotified = true;

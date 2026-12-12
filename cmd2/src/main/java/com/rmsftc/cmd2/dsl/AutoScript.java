@@ -3,6 +3,9 @@ package com.rmsftc.cmd2.dsl;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.command.CommandBase;
 import com.rmsftc.cmd2.frp.group.ParallelStreamGroup;
+import com.rmsftc.cmd2.frp.Streams;
+import com.rmsftc.cmd2.frp.group.ParallelDeadlineStreamGroup;
+import com.rmsftc.cmd2.frp.group.ParallelRaceStreamGroup;
 import com.rmsftc.cmd2.frp.group.SequentialStreamGroup;
 
 import java.util.ArrayList;
@@ -55,6 +58,54 @@ public class AutoScript {
         block.accept(inner);
         Stream<Boolean> body = new SequentialStreamGroup(inner.steps.toArray(new Command[0]));
         steps.add(body.withTimeout(millis));
+        return this;
+    }
+
+    public AutoScript race(Consumer<AutoScript> block) {
+        AutoScript inner = new AutoScript();
+        block.accept(inner);
+        steps.add(new ParallelRaceStreamGroup(inner.steps.toArray(new Command[0])));
+        return this;
+    }
+
+    public AutoScript deadline(Command deadline, Consumer<AutoScript> block) {
+        AutoScript inner = new AutoScript();
+        block.accept(inner);
+        steps.add(new ParallelDeadlineStreamGroup(deadline,
+                inner.steps.toArray(new Command[0])));
+        return this;
+    }
+
+    public AutoScript either(BooleanSupplier condition,
+                             Consumer<AutoScript> onTrue,
+                             Consumer<AutoScript> onFalse) {
+        AutoScript trueBranch = new AutoScript();
+        onTrue.accept(trueBranch);
+        AutoScript falseBranch = new AutoScript();
+        onFalse.accept(falseBranch);
+        steps.add(Streams.either(trueBranch.build(), falseBranch.build(), condition));
+        return this;
+    }
+
+    public AutoScript repeatTimes(int times, Consumer<AutoScript> block) {
+        for (int i = 0; i < times; i++) {
+            block.accept(this);
+        }
+        return this;
+    }
+
+    public AutoScript waitMs(long millis) {
+        steps.add(Streams.waitMs(millis));
+        return this;
+    }
+
+    public AutoScript waitUntil(BooleanSupplier condition) {
+        steps.add(Streams.waitUntil(condition));
+        return this;
+    }
+
+    public AutoScript runOnce(Runnable action) {
+        steps.add(Streams.runOnce(action));
         return this;
     }
 

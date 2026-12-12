@@ -218,62 +218,38 @@ public abstract class CommandBase implements Command {
     }
 
     /** Restarts this command every time it finishes, forever. */
-    public CommandBase repeatedly() {
+    public Stream<Boolean> repeatedly() {
         CommandBase self = this;
         ComposedStreams.markComposed(self, name + " (repeated)");
-        return new CommandBase(name + " (repeated)") {
-            @Override
-            public void initialize() {
-                self.initialize();
-            }
-
-            @Override
-            protected void loop() {
-                self.execute();
-                if (self.done()) {
-                    self.end(EndCondition.NATURALLY);
-                    self.initialize();
-                }
-            }
-
-            @Override
-            public boolean done() {
-                return false;
-            }
-
-            @Override
-            public void end(EndCondition endCondition) {
-                self.end(endCondition);
-            }
-        }.withRequirementsOf(self);
+        Stream<Boolean> stream = Stream.lifecycle(name + " (repeated)",
+                self::initialize,
+                () -> {
+                    self.execute();
+                    if (self.done()) {
+                        self.end(EndCondition.NATURALLY);
+                        self.initialize();
+                    }
+                },
+                () -> false,
+                self::end);
+        stream.addRequirements(self.getRequirements().toArray(new Token[0]));
+        return stream;
     }
 
     /** Runs {@code action} when this command ends, however it ends. */
-    public CommandBase finallyDo(Consumer<EndCondition> action) {
+    public Stream<Boolean> finallyDo(Consumer<EndCondition> action) {
         CommandBase self = this;
         ComposedStreams.markComposed(self, name + " (finally)");
-        return new CommandBase(name + " (finally)") {
-            @Override
-            public void initialize() {
-                self.initialize();
-            }
-
-            @Override
-            protected void loop() {
-                self.execute();
-            }
-
-            @Override
-            public boolean done() {
-                return self.done();
-            }
-
-            @Override
-            public void end(EndCondition endCondition) {
-                self.end(endCondition);
-                action.accept(endCondition);
-            }
-        }.withRequirementsOf(self);
+        Stream<Boolean> stream = Stream.lifecycle(name + " (finally)",
+                self::initialize,
+                self::execute,
+                self::done,
+                condition -> {
+                    self.end(condition);
+                    action.accept(condition);
+                });
+        stream.addRequirements(self.getRequirements().toArray(new Token[0]));
+        return stream;
     }
 
     /**

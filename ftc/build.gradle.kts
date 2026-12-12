@@ -52,6 +52,7 @@ dependencies {
     api(project(":cmd2"))
     api(project(":dataflow"))
     api(project(":actors"))
+    api(project(":goap"))
     api(libs.ftcutils.ftc)
 
     // Kotlin types appear in the public API, so the stdlib must reach consumers.
