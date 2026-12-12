@@ -25,6 +25,15 @@ public final class Actors {
         return SYSTEM;
     }
 
+    /**
+     * Spawns an actor from a behavior table — no subclass needed:
+     * {@code Actors.spawn("intake", b -> b.on(Run.class, (ctx, msg) -> ...))}.
+     */
+    public static <M> ActorRef<M> spawn(String name,
+                                        java.util.function.Consumer<com.rmsftc.actors.behavior.Behavior<M>> behavior) {
+        return spawn(com.rmsftc.actors.behavior.FunctionalActor.of(name, behavior));
+    }
+
     public static <M> ActorRef<M> spawn(Actor<M> actor) {
         return SYSTEM.spawn(actor);
     }
