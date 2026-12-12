@@ -93,7 +93,7 @@ class ArchitectureConverterTest {
         var ran = false
         val done = TestCase(State.of("done"))
         val machine = StateMachine(
-            ArchitectureConverter.toCase(Streams.runOnce(Runnable { ran = true }), State.of("run")),
+            ArchitectureConverter.toCase(Commands.runOnce(Runnable { ran = true }), State.of("run")),
             done
         )
 
@@ -151,7 +151,7 @@ class ArchitectureConverterTest {
     fun `command as node reports success when the command finishes`() {
         val board = Blackboard()
         var ran = false
-        val node = ArchitectureConverter.toNode(Streams.runOnce(Runnable { ran = true }), board)
+        val node = ArchitectureConverter.toNode(Commands.runOnce(Runnable { ran = true }), board)
         val tree = Trees.KotlinBuilder.rootTree(board) { node(node) }
 
         assertEquals(NodeStatus.SUCCESS, tree.tick())

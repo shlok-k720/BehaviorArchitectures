@@ -68,7 +68,7 @@ class ArchitectureManagerTest {
         manager.stateMachine {
             add(counting)
         }
-        manager.schedule(Streams.runOnce(Runnable { commandRuns++ }))
+        manager.schedule(Commands.runOnce(Runnable { commandRuns++ }))
         manager.startAll()
 
         manager.tickAll()
