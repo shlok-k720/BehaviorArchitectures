@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 import com.rmsftc.utils.Clock
 
 /**
@@ -34,8 +33,8 @@ class WaitCommand @JvmOverloads constructor(
         }
     }
 
-    override fun status(): Status =
-        Status.of(clock.nowNanos() - startNanos < durationNanos)
+    override fun isRunning(): Boolean =
+        (clock.nowNanos() - startNanos < durationNanos)
 
     override fun end(condition: EndCondition) {
         if (condition == EndCondition.SUSPENDED) {

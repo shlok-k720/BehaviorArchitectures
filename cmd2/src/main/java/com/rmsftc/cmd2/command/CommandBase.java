@@ -39,7 +39,7 @@ import com.rmsftc.cmd2.scheduler.ComposedCommands;
  * {@link BlockedBehavior#CANCEL} — the same behavior as cmd1/WPILib.
  */
 public abstract class CommandBase implements Command {
-    protected final String name;
+    protected String name;
     private final Set<Token> requirements = new HashSet<>();
     private Priority priority = Priority.defaultPriority();
     private InterruptionBehavior interruptionBehavior = InterruptionBehavior.CANCEL_SELF;
@@ -57,6 +57,11 @@ public abstract class CommandBase implements Command {
     @Override
     public String getName() {
         return name;
+    }
+
+    public CommandBase withName(String name) {
+        this.name = name;
+        return this;
     }
 
     // Lifecycle defaults: override what you need.

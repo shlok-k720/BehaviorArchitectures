@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 
 /**
  * Runs [onStart] once when it starts and [onEnd] once when it ends, and
@@ -24,7 +23,7 @@ class StartEndCommand(
 
     override fun loop() {}
 
-    override fun status(): Status = Status.RUNNING
+    override fun isRunning(): Boolean = true
 
     override fun end(endCondition: EndCondition) {
         onEnd.run()

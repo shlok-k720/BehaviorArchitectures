@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd.forking
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.cmd1.scheduler.IScheduler
@@ -22,7 +21,7 @@ class ScheduleCommand(
 
     override fun loop() {}
 
-    override fun status(): Status = Status.FINISHED
+    override fun isRunning(): Boolean = false
 
     override fun end(endCondition: EndCondition) {}
 }

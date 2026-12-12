@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd.decorators
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.cmd1.scheduler.ComposedCommands
@@ -42,7 +41,7 @@ class PerpetualCommand(private val child: ICommand) : Command() {
 
     /** Drives the child directly; this command's own lifecycle is bypassed
      * so the child is never restarted after finishing. */
-    override fun execute(): Status {
+    override fun execute(): Boolean {
         childSuspended = false
         val command = child as? Command
         if (command != null) {
@@ -54,7 +53,7 @@ class PerpetualCommand(private val child: ICommand) : Command() {
         } else {
             child.execute()
         }
-        return Status.RUNNING
+        return true
     }
 
     /** Suspends the child; resuming keeps calling its `loop()` without
@@ -91,7 +90,7 @@ class PerpetualCommand(private val child: ICommand) : Command() {
 
     override fun loop() {}
 
-    override fun status(): Status = Status.RUNNING
+    override fun isRunning(): Boolean = true
 
     override fun end(endCondition: EndCondition) {}
 }

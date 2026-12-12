@@ -7,12 +7,12 @@ import com.rmsftc.utils.math.units.basic.TimeUnit
 
 /**
  * A scripted command for tests (the `TestBehaviorNode` of cmd1): returns
- * the given statuses in order, one per tick, then [Status.FINISHED] forever
+ * the given statuses in order, one per tick, then [false] forever
  * (or repeats the last result when [repeatLast] is true). Records lifecycle
  * calls so tests can assert start/loop/end counts and the end reason.
  */
 class TestCommand(
-    private val results: List<Status>,
+    private val results: List<Boolean>,
     private val repeatLast: Boolean = false,
     vararg tokens: Any
 ) : Command() {
@@ -39,11 +39,11 @@ class TestCommand(
         loops++
     }
 
-    override fun status(): Status {
+    override fun isRunning(): Boolean {
         if (index < results.size) {
             return results[index++]
         }
-        return if (repeatLast && results.isNotEmpty()) results.last() else Status.FINISHED
+        return if (repeatLast && results.isNotEmpty()) results.last() else false
     }
 
     override fun end(endCondition: EndCondition) {
@@ -70,7 +70,7 @@ class RunForeverCommand(vararg tokens: Any) : Command() {
         loops++
     }
 
-    override fun status(): Status = Status.RUNNING
+    override fun isRunning(): Boolean = true
 
     override fun end(endCondition: EndCondition) {
         ends++

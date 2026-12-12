@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd.decorators
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.scheduler.ComposedCommands
@@ -73,8 +72,8 @@ class RepeatCommand private constructor(
         }
         // A finished child's lifecycle has reset, so executing it again on
         // the next tick restarts it from the beginning.
-        val status = child.execute()
-        if (status.isRunning()) {
+        val running = child.execute()
+        if (running) {
             return
         }
         cyclesDone++
@@ -83,7 +82,7 @@ class RepeatCommand private constructor(
             (times != null && cyclesDone >= times)
     }
 
-    override fun status(): Status = Status.of(!finished)
+    override fun isRunning(): Boolean = (!finished)
 
     override fun end(endCondition: EndCondition) {
         when (endCondition) {

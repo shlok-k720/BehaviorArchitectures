@@ -37,7 +37,7 @@ class NewCommandsTest {
         }
 
         override fun loop() {}
-        override fun status(): Status = Status.FINISHED
+        override fun isRunning(): Boolean = false
         override fun end(endCondition: EndCondition) {
             ends++
         }
@@ -114,7 +114,7 @@ class NewCommandsTest {
     @Test
     fun `perpetual never finishes and does not restart the child`() {
         val s = Scheduler()
-        val child = TestCommand(listOf(Status.FINISHED))
+        val child = TestCommand(listOf(false))
         val perpetual = child.perpetually()
         s.schedule(perpetual)
         repeat(5) { s.execute() }
@@ -176,7 +176,7 @@ class NewCommandsTest {
     @Test
     fun `repeat times runs exactly that many cycles`() {
         val s = Scheduler()
-        val child = TestCommand(listOf(Status.FINISHED))
+        val child = TestCommand(listOf(false))
         val repeat = child.repeatedly(3)
         s.schedule(repeat)
         runUntilDone(s, repeat)
@@ -187,7 +187,7 @@ class NewCommandsTest {
     @Test
     fun `repeat until stops after a cycle once the condition is true`() {
         val s = Scheduler()
-        val child = TestCommand(listOf(Status.FINISHED))
+        val child = TestCommand(listOf(false))
         val repeat = child.repeatedly(BooleanSupplier { child.starts >= 2 })
         s.schedule(repeat)
         runUntilDone(s, repeat)
@@ -198,7 +198,7 @@ class NewCommandsTest {
     @Test
     fun `repeat dynamic count is read at start`() {
         val s = Scheduler()
-        val child = TestCommand(listOf(Status.FINISHED))
+        val child = TestCommand(listOf(false))
         val repeat = RepeatCommand(child, IntSupplier { 2 })
         s.schedule(repeat)
         runUntilDone(s, repeat)
@@ -209,7 +209,7 @@ class NewCommandsTest {
     @Test
     fun `repeat dynamic count of zero finishes without running`() {
         val s = Scheduler()
-        val child = TestCommand(listOf(Status.FINISHED))
+        val child = TestCommand(listOf(false))
         val repeat = RepeatCommand(child, IntSupplier { 0 })
         s.schedule(repeat)
         s.execute()
@@ -219,7 +219,7 @@ class NewCommandsTest {
 
     @Test
     fun `repeat fixed times must be positive`() {
-        val child = TestCommand(listOf(Status.FINISHED))
+        val child = TestCommand(listOf(false))
         assertThrows(IllegalArgumentException::class.java) {
             child.repeatedly(0)
         }
@@ -431,7 +431,7 @@ class NewCommandsTest {
             loops++
         }
 
-        override fun status(): Status = Status.of(loops < finishAfterLoops)
+        override fun isRunning(): Boolean = (loops < finishAfterLoops)
         override fun end(endCondition: EndCondition) {
             endConditions.add(endCondition)
         }

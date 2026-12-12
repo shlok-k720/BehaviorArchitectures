@@ -23,7 +23,7 @@ class SchedulerTest {
     @Test
     fun `schedule runs a command to completion and removes it`() {
         val s = scheduler()
-        val cmd = TestCommand(listOf(Status.RUNNING, Status.FINISHED))
+        val cmd = TestCommand(listOf(true, false))
         assertEquals(ScheduleResult.SCHEDULED, s.schedule(cmd))
         s.execute()
         assertTrue(s.isScheduled(cmd))
@@ -117,7 +117,7 @@ class SchedulerTest {
     fun `a QUEUE blocked command is promoted when the holder finishes`() {
         val s = scheduler()
         val drive = "drive"
-        val holder = TestCommand(listOf(Status.RUNNING, Status.FINISHED), false, drive)
+        val holder = TestCommand(listOf(true, false), false, drive)
         holder.priority = 5
         val queued = RunForeverCommand(drive)
         queued.blockedBehavior = BlockedBehavior.QUEUE
@@ -139,7 +139,7 @@ class SchedulerTest {
         val drive = "drive"
         val holder = RunForeverCommand(drive)
         holder.priority = 5
-        val queued = TestCommand(listOf(Status.FINISHED), false, drive)
+        val queued = TestCommand(listOf(false), false, drive)
         queued.blockedBehavior = BlockedBehavior.QUEUE
         s.schedule(holder)
         s.schedule(queued)
@@ -258,7 +258,7 @@ class SchedulerTest {
     fun `QueueScheduler cancel drops a queued command without ending it`() {
         val s = QueueScheduler()
         val head = RunForeverCommand()
-        val queued = TestCommand(listOf(Status.FINISHED))
+        val queued = TestCommand(listOf(false))
         s.schedule(head)
         s.schedule(queued)
         s.cancel(queued)

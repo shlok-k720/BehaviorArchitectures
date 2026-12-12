@@ -28,7 +28,7 @@ private class TestOpMode : ArchitecturalOpMode() {
         manager.tree {
             action("count", tick = {
                 treeTicks++
-                NodeStatus.RUNNING
+                Nodetrue
             })
         }
         val stuck = TestCase(State.of("stuck"))

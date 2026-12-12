@@ -2,7 +2,6 @@ package com.rmsftc.cmd1.cmd.forking
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.ScheduleResult
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.cmd1.scheduler.IScheduler
@@ -41,8 +40,8 @@ class ProxyCommand(
 
     override fun loop() {}
 
-    override fun status(): Status =
-        Status.of(scheduledOk && scheduler.isScheduled(inner))
+    override fun isRunning(): Boolean =
+        (scheduledOk && scheduler.isScheduled(inner))
 
     override fun end(endCondition: EndCondition) {
         if (endCondition != EndCondition.NATURALLY && scheduler.isScheduled(inner)) {

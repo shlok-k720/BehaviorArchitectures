@@ -39,7 +39,7 @@ class JavaBuilderTest {
         val blackboard = Blackboard()
         var callbackValue: Any? = null
         JavaBuilder.rootTree(blackboard, Consumer { root ->
-            root.action("running", null, Supplier { NodeStatus.RUNNING }, null)
+            root.action("running", null, Supplier { Nodetrue }, null)
             root.onCallbackTriggered(
                 "callback branch",
                 "target",

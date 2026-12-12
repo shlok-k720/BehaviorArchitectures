@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 
 /**
  * Runs [toRun] over and over on its own background thread, once every
@@ -62,7 +61,7 @@ class NotifierCommand(
         }
     }
 
-    override fun status(): Status = Status.RUNNING
+    override fun isRunning(): Boolean = true
 
     override fun end(endCondition: EndCondition) {
         stopped = true

@@ -36,7 +36,7 @@ class KotlinBuilderTest {
         val blackboard = Blackboard()
         var callbackValue: Any? = null
         val tree = KotlinBuilder.rootTree(blackboard, Consumer { root ->
-            root.action("running", null, Supplier { NodeStatus.RUNNING }, null)
+            root.action("running", null, Supplier { Nodetrue }, null)
             root.onCallbackTriggered(
                 "callback branch",
                 "key",
@@ -45,7 +45,7 @@ class KotlinBuilderTest {
             )
         })
 
-        assertEquals(NodeStatus.RUNNING, tree.tick())
+        assertEquals(Nodetrue, tree.tick())
         blackboard.set("key", 9)
         assertEquals(9, callbackValue)
     }

@@ -17,7 +17,7 @@ import java.util.function.BooleanSupplier
 
 /** A command that records which board it runs with. */
 class BoardCommand(
-    private val results: List<Status> = listOf(Status.FINISHED),
+    private val results: List<Boolean> = listOf(false),
     vararg tokens: Any
 ) : Command() {
     var sawBoard: Blackboard? = null
@@ -37,11 +37,11 @@ class BoardCommand(
 
     override fun loop() {}
 
-    override fun status(): Status {
+    override fun isRunning(): Boolean {
         if (index < results.size) {
             return results[index++]
         }
-        return Status.FINISHED
+        return false
     }
 
     override fun end(endCondition: EndCondition) {}
@@ -114,7 +114,7 @@ class BlackboardAndLoggingTest {
         val holder = RunForeverCommand("arm")
         holder.name = "holder"
         s.schedule(holder)
-        val interrupter = BoardCommand(listOf(Status.FINISHED), "arm")
+        val interrupter = BoardCommand(listOf(false), "arm")
         interrupter.name = "interrupter"
         interrupter.priority = 10
         s.schedule(interrupter)

@@ -48,8 +48,8 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
             commandQueue.add(suspended.removeFirst())
         }
         val command = commandQueue.firstOrNull() ?: return
-        val status = command.execute()
-        if (!status.isRunning()) {
+        val running = command.execute()
+        if (!running) {
             commandQueue.remove()
             Logger.log(Captions.CMD_FINISHED, "name=${command.name}")
         }

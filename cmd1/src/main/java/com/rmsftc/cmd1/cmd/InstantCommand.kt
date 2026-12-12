@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 
 /**
  * Runs [action] once on start and finishes immediately (WPILib v2's
@@ -22,7 +21,7 @@ open class InstantCommand(
 
     override fun loop() {}
 
-    override fun status(): Status = Status.FINISHED
+    override fun isRunning(): Boolean = false
 
     override fun end(endCondition: EndCondition) {}
 }

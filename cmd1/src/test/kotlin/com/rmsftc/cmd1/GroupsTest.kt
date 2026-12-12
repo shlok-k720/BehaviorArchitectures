@@ -38,7 +38,7 @@ class GroupsTest {
     fun `sequential waits for a running child before advancing`() {
         val s = scheduler()
         val order = ArrayList<String>()
-        val slow = TestCommand(listOf(Status.RUNNING, Status.RUNNING, Status.FINISHED))
+        val slow = TestCommand(listOf(true, true, false))
         val after = Commands.runOnce(Runnable { order.add("after") })
         val group = SequentialCommandGroup(slow, after)
         s.schedule(group)
@@ -67,8 +67,8 @@ class GroupsTest {
     @Test
     fun `parallel ends when the last child ends`() {
         val s = scheduler()
-        val fast = TestCommand(listOf(Status.FINISHED))
-        val slow = TestCommand(listOf(Status.RUNNING, Status.RUNNING, Status.FINISHED))
+        val fast = TestCommand(listOf(false))
+        val slow = TestCommand(listOf(true, true, false))
         val group = ParallelCommandGroup(fast, slow)
         s.schedule(group)
         s.execute()
@@ -92,7 +92,7 @@ class GroupsTest {
     @Test
     fun `race ends when the first child ends and interrupts the loser`() {
         val s = scheduler()
-        val fast = TestCommand(listOf(Status.FINISHED))
+        val fast = TestCommand(listOf(false))
         val slow = RunForeverCommand()
         val group = ParallelRaceGroup(fast, slow)
         s.schedule(group)
@@ -107,7 +107,7 @@ class GroupsTest {
     @Test
     fun `deadline ends when the deadline ends and interrupts the others`() {
         val s = scheduler()
-        val deadline = TestCommand(listOf(Status.RUNNING, Status.FINISHED))
+        val deadline = TestCommand(listOf(true, false))
         val other = RunForeverCommand()
         val group = ParallelDeadlineGroup(deadline, other)
         s.schedule(group)
@@ -123,7 +123,7 @@ class GroupsTest {
     @Test
     fun `repeat restarts its child until interrupted`() {
         val s = scheduler()
-        val child = TestCommand(listOf(Status.FINISHED))
+        val child = TestCommand(listOf(false))
         val repeat = RepeatCommand(child)
         s.schedule(repeat)
         s.execute()
@@ -136,7 +136,7 @@ class GroupsTest {
         // The child finishes naturally every tick, so cancelling between
         // iterations leaves its last end NATURALLY. Interruption shows when
         // the child is mid-run at cancel time:
-        val running = TestCommand(listOf(Status.RUNNING), repeatLast = true)
+        val running = TestCommand(listOf(true), repeatLast = true)
         val repeatRunning = RepeatCommand(running)
         s.schedule(repeatRunning)
         s.execute()

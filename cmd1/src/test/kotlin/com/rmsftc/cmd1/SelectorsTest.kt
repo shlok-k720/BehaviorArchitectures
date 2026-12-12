@@ -38,7 +38,7 @@ class SelectorsTest {
         var selector = true
         val ran = ArrayList<String>()
         val cmd = Commands.either(
-            TestCommand(listOf(Status.RUNNING, Status.FINISHED)),
+            TestCommand(listOf(true, false)),
             Commands.runOnce(Runnable { ran.add("false") }),
             BooleanSupplier { selector }
         )
@@ -141,7 +141,7 @@ class SelectorsTest {
     @Test
     fun `proxy schedules its inner command and ends when it ends`() {
         val s = scheduler()
-        val inner = TestCommand(listOf(Status.RUNNING, Status.FINISHED))
+        val inner = TestCommand(listOf(true, false))
         val proxy = ProxyCommand(inner, s)
         s.schedule(proxy)
         s.execute()
@@ -187,7 +187,7 @@ class SelectorsTest {
     @Test
     fun `asProxy ends when the proxied command ends`() {
         val s = scheduler()
-        val inner = TestCommand(listOf(Status.FINISHED))
+        val inner = TestCommand(listOf(false))
         val proxy = inner.asProxy(s)
         s.schedule(proxy)
         s.execute()

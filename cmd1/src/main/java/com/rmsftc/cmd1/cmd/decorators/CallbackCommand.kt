@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd.decorators
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.cmd1.scheduler.ComposedCommands
@@ -34,7 +33,7 @@ class CallbackCommand(
     }
 
     private val callbacks = ArrayList<Callback>()
-    private var wrappedStatus: Status = Status.RUNNING
+    private var wrappedRunning: Boolean = true
 
     init {
         ComposedCommands.markComposed(wrapped, "CallbackCommand")
@@ -67,12 +66,12 @@ class CallbackCommand(
     }
 
     override fun start() {
-        wrappedStatus = Status.RUNNING
+        wrappedRunning = true
         callbacks.forEach { it.fired = false }
     }
 
     override fun loop() {
-        wrappedStatus = wrapped.execute()
+        wrappedRunning = wrapped.execute()
         for (callback in callbacks) {
             if (!callback.fired && callback.condition.asBoolean) {
                 callback.fired = true
@@ -81,7 +80,7 @@ class CallbackCommand(
         }
     }
 
-    override fun status(): Status = wrappedStatus
+    override fun isRunning(): Boolean = wrappedRunning
 
     override fun end(endCondition: EndCondition) {
         when (endCondition) {

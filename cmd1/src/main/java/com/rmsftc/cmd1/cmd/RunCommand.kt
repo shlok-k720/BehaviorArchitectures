@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 
 /**
  * Runs [action] on every tick and never finishes on its own (WPILib v2's
@@ -22,7 +21,7 @@ open class RunCommand(
         action.run()
     }
 
-    override fun status(): Status = Status.RUNNING
+    override fun isRunning(): Boolean = true
 
     override fun end(endCondition: EndCondition) {}
 }

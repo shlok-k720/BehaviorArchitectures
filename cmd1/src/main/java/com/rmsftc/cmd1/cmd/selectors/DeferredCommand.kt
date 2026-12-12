@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd.selectors
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.cmd.ICommand
@@ -20,7 +19,7 @@ class DeferredCommand(
     vararg tokens: Any
 ) : Command() {
     private var inner: ICommand? = null
-    private var lastStatus: Status = Status.RUNNING
+    private var lastRunning: Boolean = true
 
     init {
         addRequirements(*tokens)
@@ -44,14 +43,14 @@ class DeferredCommand(
         ComposedCommands.markComposed(built, "DeferredCommand")
         (built as? Command)?.attachBlackboard(blackboard())
         inner = built
-        lastStatus = Status.RUNNING
+        lastRunning = true
     }
 
     override fun loop() {
-        inner?.let { lastStatus = it.execute() }
+        inner?.let { lastRunning = it.execute() }
     }
 
-    override fun status(): Status = lastStatus
+    override fun isRunning(): Boolean = lastRunning
 
     override fun end(endCondition: EndCondition) {
         when (endCondition) {

@@ -4,7 +4,6 @@ import com.rmsftc.bttree.BehaviorNode
 import com.rmsftc.bttree.NodeStatus
 import com.rmsftc.bttree.nodes.ActionNode
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.fsm.Case
@@ -35,7 +34,7 @@ class StateMachineCommand(val machine: StateMachine, name: String = "StateMachin
         machine.update()
     }
 
-    override fun status(): Status = Status.of(!machine.isFinished())
+    override fun isRunning(): Boolean = (!machine.isFinished())
 
     override fun end(endCondition: EndCondition): Unit {
         if (endCondition == EndCondition.INTERRUPTED) {
@@ -54,7 +53,7 @@ class StateMachineCommand(val machine: StateMachine, name: String = "StateMachin
  * Do not also tick this tree somewhere else while the command is running.
  */
 class TreeCommand(val root: BehaviorNode, name: String = "TreeCommand") : Command() {
-    private var lastStatus: NodeStatus = NodeStatus.RUNNING
+    private var lastRunning: NodeStatus = Nodetrue
 
     init {
         this.name = name
@@ -65,10 +64,10 @@ class TreeCommand(val root: BehaviorNode, name: String = "TreeCommand") : Comman
     }
 
     override fun loop(): Unit {
-        lastStatus = root.tick()
+        lastRunning = root.tick()
     }
 
-    override fun status(): Status = Status.of(lastStatus == NodeStatus.RUNNING)
+    override fun isRunning(): Boolean = (lastRunning == Nodetrue)
 
     override fun end(endCondition: EndCondition): Unit {
         if (endCondition == EndCondition.INTERRUPTED) {
@@ -89,8 +88,8 @@ class TreeCommand(val root: BehaviorNode, name: String = "TreeCommand") : Comman
  */
 class CommandCase(state: State, val command: ICommand) : Case(state) {
     override fun onExecute() {
-        val status = command.execute()
-        if (!status.isRunning()) {
+        val running = command.execute()
+        if (!running) {
             transitionToNext()
         }
     }
@@ -112,8 +111,8 @@ class CommandCase(state: State, val command: ICommand) : Case(state) {
  */
 class TreeCase(state: State, val root: BehaviorNode) : Case(state) {
     override fun onExecute() {
-        val status = root.tick()
-        if (status != NodeStatus.RUNNING) {
+        val running = root.tick()
+        if (status != Nodetrue) {
             transitionToNext()
         }
     }
@@ -141,7 +140,7 @@ class CommandNode(
     blackboard,
     start = null,
     tick = Supplier {
-        if (command.execute().isRunning()) NodeStatus.RUNNING else NodeStatus.SUCCESS
+        if (command.execute()) Nodetrue else NodeStatus.SUCCESS
     },
     end = { command.invalidate() }
 )
@@ -165,7 +164,7 @@ class StateMachineNode(
     start = { machine.start() },
     tick = Supplier {
         machine.update()
-        if (machine.isFinished()) NodeStatus.SUCCESS else NodeStatus.RUNNING
+        if (machine.isFinished()) NodeStatus.SUCCESS else Nodetrue
     },
     end = { machine.stop() }
 )

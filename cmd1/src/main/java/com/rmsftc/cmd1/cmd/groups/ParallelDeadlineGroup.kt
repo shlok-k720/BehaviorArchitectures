@@ -2,7 +2,6 @@ package com.rmsftc.cmd1.cmd.groups
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.cmd.ICommand
@@ -63,15 +62,15 @@ class ParallelDeadlineGroup(
     override fun loop() {
         for (i in children.indices) {
             if (!finished[i]) {
-                val status = children[i].execute()
-                if (!status.isRunning()) {
+                val running = children[i].execute()
+                if (!running) {
                     finished[i] = true
                 }
             }
         }
     }
 
-    override fun status(): Status = Status.of(!finished[0])
+    override fun isRunning(): Boolean = (!finished[0])
 
     override fun end(endCondition: EndCondition) {
         for (i in children.indices) {

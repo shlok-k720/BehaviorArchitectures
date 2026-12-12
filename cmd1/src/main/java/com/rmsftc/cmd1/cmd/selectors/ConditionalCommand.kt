@@ -2,7 +2,6 @@ package com.rmsftc.cmd1.cmd.selectors
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.cmd.ICommand
@@ -20,7 +19,7 @@ class ConditionalCommand(
     private val condition: BooleanSupplier
 ) : Command() {
     private var chosen: ICommand? = null
-    private var lastStatus: Status = Status.RUNNING
+    private var lastRunning: Boolean = true
 
     init {
         ComposedCommands.markAllComposed(arrayOf(onTrue, onFalse), "ConditionalCommand")
@@ -47,14 +46,14 @@ class ConditionalCommand(
 
     override fun start() {
         chosen = if (condition.asBoolean) onTrue else onFalse
-        lastStatus = Status.RUNNING
+        lastRunning = true
     }
 
     override fun loop() {
-        chosen?.let { lastStatus = it.execute() }
+        chosen?.let { lastRunning = it.execute() }
     }
 
-    override fun status(): Status = lastStatus
+    override fun isRunning(): Boolean = lastRunning
 
     override fun end(endCondition: EndCondition) {
         when (endCondition) {

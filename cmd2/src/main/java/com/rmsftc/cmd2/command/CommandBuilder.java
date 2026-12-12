@@ -11,8 +11,11 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import com.rmsftc.cmd2.frp.Stream;
 
+/**
+ * Builds a plain {@link CommandBase} from lifecycle lambdas. For the FRP
+ * style, use {@link com.rmsftc.cmd2.frp.StreamBuilder} instead.
+ */
 public class CommandBuilder {
     private String name = "CommandBuilder";
     private Runnable initialize = () -> {}, execute = () -> {};
@@ -76,13 +79,32 @@ public class CommandBuilder {
         return this;
     }
 
-    public Stream<Boolean> build() {
+    public CommandBase build() {
         Runnable initialize = this.initialize;
         Runnable execute = this.execute;
         BooleanSupplier isFinished = this.isFinished;
         Consumer<EndCondition> end = this.end;
-        Stream<Boolean> command =
-                Stream.lifecycle(name, initialize, execute, isFinished, end);
+        CommandBase command = new CommandBase(name) {
+            @Override
+            public void initialize() {
+                initialize.run();
+            }
+
+            @Override
+            protected void loop() {
+                execute.run();
+            }
+
+            @Override
+            public boolean done() {
+                return isFinished.getAsBoolean();
+            }
+
+            @Override
+            public void end(EndCondition condition) {
+                end.accept(condition);
+            }
+        };
         command.addRequirements(requirements.toArray(new Token[0]));
         command.withPriority(priority.getValue());
         command.withInterruptionBehavior(interruptionBehavior);

@@ -2,7 +2,6 @@ package com.rmsftc.ftc
 
 import com.rmsftc.bttree.NodeStatus
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.fsm.State
@@ -23,7 +22,7 @@ private class BoardProbe : Command() {
         seen = blackboard()
     }
 
-    override fun status(): Status = Status.FINISHED
+    override fun isRunning(): Boolean = false
     override fun end(endCondition: EndCondition) {}
 }
 
@@ -62,7 +61,7 @@ class ArchitectureManagerTest {
         manager.tree {
             action("count", tick = {
                 treeTicks++
-                NodeStatus.RUNNING
+                Nodetrue
             })
         }
         val counting = TestCase(State.of("count"))

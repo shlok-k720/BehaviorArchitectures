@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.forking.AwaitCommand
 import com.rmsftc.cmd1.cmd.forking.ProxyCommand
 import com.rmsftc.cmd1.cmd.groups.ParallelCommandGroup
@@ -57,7 +56,7 @@ object Commands {
     fun runEnd(run: Runnable, end: Runnable, vararg tokens: Any): Command =
         FunctionalCommand(
             onLoop = run,
-            statusSupplier = Supplier { Status.RUNNING },
+            statusSupplier = Supplier { true },
             onEnd = Consumer { _: EndCondition -> end.run() },
             tokens = tokens
         )
@@ -68,7 +67,7 @@ object Commands {
         FunctionalCommand(
             onStart = start,
             onLoop = run,
-            statusSupplier = Supplier { Status.RUNNING },
+            statusSupplier = Supplier { true },
             tokens = tokens
         )
 
@@ -93,7 +92,7 @@ object Commands {
     @JvmStatic
     fun onInterrupt(callback: Runnable): Command =
         FunctionalCommand(
-            statusSupplier = Supplier { Status.RUNNING },
+            statusSupplier = Supplier { true },
             onEnd = Consumer { _: EndCondition -> callback.run() }
         )
 

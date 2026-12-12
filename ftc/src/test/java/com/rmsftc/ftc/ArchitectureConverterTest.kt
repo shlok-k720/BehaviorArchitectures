@@ -2,7 +2,6 @@ package com.rmsftc.ftc
 
 import com.rmsftc.bttree.NodeStatus
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.fsm.State
@@ -30,7 +29,7 @@ private class RecordingCommand(private val runsForever: Boolean = true) : Comman
         loops++
     }
 
-    override fun status(): Status = Status.of(runsForever)
+    override fun isRunning(): Boolean = (runsForever)
 
     override fun end(endCondition: EndCondition) {
         ends++
@@ -51,8 +50,8 @@ class ArchitectureConverterTest {
         val (machine, cases) = advancingMachine()
         val command = ArchitectureConverter.toCommand(machine)
 
-        assertTrue(command.execute().isRunning())
-        assertFalse(command.execute().isRunning())
+        assertTrue(command.execute())
+        assertFalse(command.execute())
         assertTrue(machine.isFinished())
         assertEquals(listOf(1, 1), cases.map { it.starts })
         assertEquals(listOf(1, 1), cases.map { it.transitions })
@@ -64,7 +63,7 @@ class ArchitectureConverterTest {
         val machine = StateMachine(stuck)
         val command = ArchitectureConverter.toCommand(machine)
 
-        assertTrue(command.execute().isRunning())
+        assertTrue(command.execute())
         command.invalidate()
         assertTrue(machine.isFinished())
         assertEquals(1, stuck.transitions)
@@ -75,7 +74,7 @@ class ArchitectureConverterTest {
         val only = TestCase(State.of("only")).apply { advanceOnExecute = true }
         val command = ArchitectureConverter.toCommand(only)
 
-        assertFalse(command.execute().isRunning())
+        assertFalse(command.execute())
         assertEquals(1, only.starts)
     }
 
@@ -130,7 +129,7 @@ class ArchitectureConverterTest {
         }
         val command = ArchitectureConverter.toCommand(tree)
 
-        assertFalse(command.execute().isRunning())
+        assertFalse(command.execute())
     }
 
     @Test
@@ -138,11 +137,11 @@ class ArchitectureConverterTest {
         val board = Blackboard()
         var ended = false
         val tree = Trees.KotlinBuilder.rootTree(board) {
-            action("running", tick = { NodeStatus.RUNNING }, end = { ended = true })
+            action("running", tick = { Nodetrue }, end = { ended = true })
         }
         val command = ArchitectureConverter.toCommand(tree)
 
-        assertTrue(command.execute().isRunning())
+        assertTrue(command.execute())
         command.invalidate()
         assertTrue(ended)
         assertEquals(NodeStatus.FAILURE, tree.status)
@@ -166,7 +165,7 @@ class ArchitectureConverterTest {
         val node = ArchitectureConverter.toNode(command, board)
         val tree = Trees.KotlinBuilder.rootTree(board) { node(node) }
 
-        assertEquals(NodeStatus.RUNNING, tree.tick())
+        assertEquals(Nodetrue, tree.tick())
         tree.invalidate()
         assertEquals(1, command.ends)
         assertEquals(EndCondition.INTERRUPTED, command.lastEnd)
@@ -196,7 +195,7 @@ class ArchitectureConverterTest {
         val node = ArchitectureConverter.toNode(machine, board)
         val tree = Trees.KotlinBuilder.rootTree(board) { node(node) }
 
-        assertEquals(NodeStatus.RUNNING, tree.tick())
+        assertEquals(Nodetrue, tree.tick())
         assertEquals(NodeStatus.SUCCESS, tree.tick())
         assertTrue(machine.isFinished())
     }

@@ -4,7 +4,6 @@ import com.rmsftc.cmd1.BlockedBehavior
 import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.decorators.CallbackCommand
 import com.rmsftc.cmd1.cmd.decorators.ConflictBehaviorCommand
 import com.rmsftc.cmd1.cmd.decorators.FinallyDoCommand
@@ -74,7 +73,7 @@ abstract class Command : ICommand {
         requirementSet.addAll(tokens)
     }
 
-    override fun execute(): Status {
+    override fun execute(): Boolean {
         if (!isStarted) {
             // Resuming from suspension continues without start() again.
             if (!isSuspended) {
@@ -84,12 +83,12 @@ abstract class Command : ICommand {
             isStarted = true
         }
         loop()
-        val status = status()
-        if (!status.isRunning()) {
+        val running = isRunning()
+        if (!running) {
             end(EndCondition.NATURALLY)
             isStarted = false
         }
-        return status
+        return running
     }
 
     /** Runs once when the command first starts. */
@@ -99,7 +98,7 @@ abstract class Command : ICommand {
     abstract fun loop()
 
     /** Reports whether the command is still running. */
-    abstract fun status(): Status
+    abstract fun isRunning(): Boolean
 
     /** Runs once when the command finishes or is aborted. */
     abstract fun end(endCondition: EndCondition)

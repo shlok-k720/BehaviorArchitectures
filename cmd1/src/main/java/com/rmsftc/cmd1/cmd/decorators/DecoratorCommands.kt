@@ -3,7 +3,6 @@ package com.rmsftc.cmd1.cmd.decorators
 import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.ICommand
 import java.util.function.Consumer
@@ -18,13 +17,13 @@ class FinallyDoCommand(
 ) : WrapperCommand(wrapped) {
     private var hookRan = false
 
-    override fun execute(): Status {
-        val status = wrapped.execute()
-        if (!status.isRunning() && !hookRan) {
+    override fun execute(): Boolean {
+        val running = wrapped.execute()
+        if (!running && !hookRan) {
             hookRan = true
             handler.accept(EndCondition.NATURALLY)
         }
-        return status
+        return running
     }
 
     override fun invalidate() {

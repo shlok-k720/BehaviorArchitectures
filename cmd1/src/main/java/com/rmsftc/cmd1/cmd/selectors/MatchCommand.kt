@@ -2,7 +2,6 @@ package com.rmsftc.cmd1.cmd.selectors
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.cmd.ICommand
@@ -20,7 +19,7 @@ class MatchCommand<T : Enum<T>>(
     private val selector: Supplier<T>
 ) : Command() {
     private var chosen: ICommand? = null
-    private var lastStatus: Status = Status.RUNNING
+    private var lastRunning: Boolean = true
 
     init {
         require(commands.isNotEmpty()) { "MatchCommand needs at least one command" }
@@ -63,14 +62,14 @@ class MatchCommand<T : Enum<T>>(
         val key = selector.get()
         chosen = commands[key]
             ?: throw IllegalStateException("MatchCommand: no command for '$key'")
-        lastStatus = Status.RUNNING
+        lastRunning = true
     }
 
     override fun loop() {
-        chosen?.let { lastStatus = it.execute() }
+        chosen?.let { lastRunning = it.execute() }
     }
 
-    override fun status(): Status = lastStatus
+    override fun isRunning(): Boolean = lastRunning
 
     override fun end(endCondition: EndCondition) {
         when (endCondition) {

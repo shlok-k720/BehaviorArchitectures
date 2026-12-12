@@ -2,7 +2,6 @@ package com.rmsftc.cmd1.cmd.decorators
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.cmd1.scheduler.ComposedCommands
@@ -84,8 +83,8 @@ class RetryCommand(
         if (finished) {
             return
         }
-        val status = current.execute()
-        if (status.isRunning()) {
+        val running = current.execute()
+        if (running) {
             currentRunning = true
             return
         }
@@ -99,7 +98,7 @@ class RetryCommand(
         }
     }
 
-    override fun status(): Status = Status.of(!finished)
+    override fun isRunning(): Boolean = (!finished)
 
     override fun end(endCondition: EndCondition) {
         // Only abort the current child if it is mid-attempt. Forwarding to a

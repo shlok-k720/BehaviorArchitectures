@@ -4,7 +4,6 @@ import com.rmsftc.cmd1.BlockedBehavior
 import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.ScheduleResult
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.scheduler.IScheduler
 
 /**
@@ -18,7 +17,7 @@ import com.rmsftc.cmd1.scheduler.IScheduler
  */
 interface ICommand {
     /** Runs one tick of this command and reports whether it is still running. */
-    fun execute(): Status
+    fun execute(): Boolean
 
     /** Aborts this command. Must be safe to call on a command that never
      * started (in that case it must do nothing, and must not call `end()`). */

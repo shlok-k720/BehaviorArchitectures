@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd.decorators
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.cmd.ICommand
@@ -36,7 +35,7 @@ abstract class WrapperCommand(protected val wrapped: ICommand) : Command() {
     }
 
     /** Drives the wrapped command directly, so its own lifecycle applies. */
-    override fun execute(): Status = wrapped.execute()
+    override fun execute(): Boolean = wrapped.execute()
 
     /** Aborts the wrapped command (a no-op if it never started). */
     override fun invalidate() {
@@ -57,8 +56,8 @@ abstract class WrapperCommand(protected val wrapped: ICommand) : Command() {
         (wrapped as? Command)?.loop()
     }
 
-    override fun status(): Status =
-        (wrapped as? Command)?.status() ?: Status.FINISHED
+    override fun isRunning(): Boolean =
+        (wrapped as? Command)?.isRunning() ?: false
 
     override fun end(endCondition: EndCondition) {
         (wrapped as? Command)?.end(endCondition)

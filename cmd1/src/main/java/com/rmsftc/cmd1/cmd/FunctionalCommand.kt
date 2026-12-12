@@ -1,7 +1,6 @@
 package com.rmsftc.cmd1.cmd
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.Status
 import java.util.function.Consumer
 import java.util.function.Supplier
 
@@ -19,7 +18,7 @@ import java.util.function.Supplier
 class FunctionalCommand(
     private val onStart: Runnable = Runnable {},
     private val onLoop: Runnable = Runnable {},
-    private val statusSupplier: Supplier<Status> = Supplier { Status.FINISHED },
+    private val statusSupplier: Supplier<Boolean> = Supplier { false },
     private val onEnd: Consumer<EndCondition> = Consumer { },
     vararg tokens: Any
 ) : Command() {
@@ -35,7 +34,7 @@ class FunctionalCommand(
         onLoop.run()
     }
 
-    override fun status(): Status = statusSupplier.get()
+    override fun isRunning(): Boolean = statusSupplier.get()
 
     override fun end(endCondition: EndCondition) {
         onEnd.accept(endCondition)

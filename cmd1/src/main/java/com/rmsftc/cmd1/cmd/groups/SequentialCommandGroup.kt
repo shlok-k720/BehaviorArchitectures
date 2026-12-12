@@ -2,7 +2,6 @@ package com.rmsftc.cmd1.cmd.groups
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.Status
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.cmd.ICommand
@@ -63,15 +62,15 @@ class SequentialCommandGroup(vararg commands: ICommand) : Command() {
 
     override fun loop() {
         while (currentIndex < children.size) {
-            val status = children[currentIndex].execute()
-            if (status.isRunning()) {
+            val running = children[currentIndex].execute()
+            if (running) {
                 break
             }
             currentIndex++
         }
     }
 
-    override fun status(): Status = Status.of(currentIndex < children.size)
+    override fun isRunning(): Boolean = (currentIndex < children.size)
 
     override fun end(endCondition: EndCondition) {
         if (currentIndex >= children.size) {
