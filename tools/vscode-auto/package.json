@@ -1,0 +1,25 @@
+{
+  "name": "behavior-architectures-auto",
+  "displayName": "BehaviorArchitectures Auto Script",
+  "description": "Syntax highlighting and snippets for .auto text scripts (BehaviorArchitectures DSL)",
+  "version": "0.1.0",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [{
+      "id": "ba-auto",
+      "aliases": ["BA Auto Script", "auto"],
+      "extensions": [".auto"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "ba-auto",
+      "scopeName": "source.ba-auto",
+      "path": "./syntaxes/ba-auto.tmLanguage.json"
+    }],
+    "snippets": [{
+      "language": "ba-auto",
+      "path": "./snippets/ba-auto.json"
+    }]
+  }
+}

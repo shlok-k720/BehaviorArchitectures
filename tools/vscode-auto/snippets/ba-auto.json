@@ -1,0 +1,17 @@
+{
+  "parallel block": {
+    "prefix": "parallel",
+    "body": ["parallel {", "\t$0", "}"],
+    "description": "Run steps together"
+  },
+  "repeat block": {
+    "prefix": "repeat",
+    "body": ["repeat ${1:3} {", "\t$0", "}"],
+    "description": "Repeat steps"
+  },
+  "wait": {
+    "prefix": "wait",
+    "body": ["wait ${1:500}"],
+    "description": "Wait milliseconds"
+  }
+}
