@@ -14,9 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GoapTest {
-    static final Fact<Boolean> HAS = Fact.of("hasPollen", false);
-    static final Fact<Boolean> AT_SPEED = Fact.of("atSpeed", false);
-    static final Fact<Integer> SCORED = Fact.of("scored", 0);
+    static final Fact<Boolean> HAS = Fact.of(false);
+    static final Fact<Boolean> AT_SPEED = Fact.of(false);
+    static final Fact<Integer> SCORED = Fact.of(0);
 
     @Test
     void plansAndExecutes() {
