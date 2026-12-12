@@ -180,4 +180,67 @@ public final class Streams {
     public static Stream<Boolean> proxy(Command command) {
         return new ProxyStream(command);
     }
+
+    // ---- decorators / selectors / forking (cmd1, WPILib, SolversLib, Ivy) ----
+
+    public static Stream<Boolean> retry(java.util.function.Supplier<Command> factory,
+                                        BooleanSupplier success, int maxRetries) {
+        return new com.rmsftc.cmd2.frp.decorators.RetryStream(factory, success, maxRetries);
+    }
+
+    public static Stream<Boolean> perpetual(Command command) {
+        return new com.rmsftc.cmd2.frp.decorators.PerpetualStream(command);
+    }
+
+    public static Stream<Boolean> repeat(java.util.function.Supplier<Command> factory, int times) {
+        return new com.rmsftc.cmd2.frp.decorators.RepeatStream(factory, times);
+    }
+
+    public static Stream<Boolean> repeatUntil(java.util.function.Supplier<Command> factory,
+                                              BooleanSupplier until) {
+        return new com.rmsftc.cmd2.frp.decorators.RepeatStream(factory, until);
+    }
+
+    public static Stream<Boolean> callback(Command command,
+                                           java.util.function.Consumer<com.rmsftc.cmd2.behavior.EndCondition> callback) {
+        return new com.rmsftc.cmd2.frp.decorators.CallbackStream(command, callback);
+    }
+
+    public static Stream<Boolean> conditional(Command onTrue, Command onFalse,
+                                              BooleanSupplier condition) {
+        return new com.rmsftc.cmd2.frp.selectors.ConditionalStream(onTrue, onFalse, condition);
+    }
+
+    public static Stream<Boolean> deferred(java.util.function.Supplier<Command> supplier) {
+        return new com.rmsftc.cmd2.frp.selectors.DeferredStream(supplier);
+    }
+
+    public static Stream<Boolean> schedule(Command command) {
+        return new com.rmsftc.cmd2.frp.forking.ScheduleStream(command);
+    }
+
+    public static Stream<Boolean> await(Command command) {
+        return new com.rmsftc.cmd2.frp.forking.AwaitStream(command);
+    }
+
+    /** Runs {@code action} on a daemon thread after a delay, then finishes. */
+    public static Stream<Boolean> notifier(long delayMs, Runnable action) {
+        return Stream.lifecycle("Notifier",
+                () -> {
+                    Thread thread = new Thread(() -> {
+                        try {
+                            Thread.sleep(delayMs);
+                        } catch (InterruptedException ignored) {
+                        }
+                        action.run();
+                    });
+                    thread.setDaemon(true);
+                    thread.start();
+                },
+                () -> {
+                },
+                () -> true,
+                condition -> {
+                });
+    }
 }
