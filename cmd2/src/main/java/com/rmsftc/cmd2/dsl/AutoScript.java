@@ -44,7 +44,7 @@ public class AutoScript {
     public AutoScript repeatUntil(BooleanSupplier done, Consumer<AutoScript> block) {
         AutoScript inner = new AutoScript();
         block.accept(inner);
-        CommandBase body = new SequentialCommandGroup(inner.steps.toArray(new Command[0]));
+        com.rmsftc.cmd2.frp.Stream<Boolean> body = new SequentialCommandGroup(inner.steps.toArray(new Command[0]));
         steps.add(body.repeatedly().until(done));
         return this;
     }
@@ -52,16 +52,16 @@ public class AutoScript {
     public AutoScript timeout(long millis, Consumer<AutoScript> block) {
         AutoScript inner = new AutoScript();
         block.accept(inner);
-        CommandBase body = new SequentialCommandGroup(inner.steps.toArray(new Command[0]));
+        com.rmsftc.cmd2.frp.Stream<Boolean> body = new SequentialCommandGroup(inner.steps.toArray(new Command[0]));
         steps.add(body.withTimeout(millis));
         return this;
     }
 
-    public CommandBase build() {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> build() {
         return new SequentialCommandGroup(steps.toArray(new Command[0]));
     }
 
-    public static CommandBase script(Consumer<AutoScript> block) {
+    public static com.rmsftc.cmd2.frp.Stream<Boolean> script(Consumer<AutoScript> block) {
         AutoScript script = new AutoScript();
         block.accept(script);
         return script.build();

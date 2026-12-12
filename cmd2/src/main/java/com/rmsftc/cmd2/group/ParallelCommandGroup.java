@@ -26,7 +26,7 @@ public class ParallelCommandGroup extends CommandGroupBase {
     }
 
     @Override
-    protected void loop() {
+    protected Boolean compute() {
         if (!suspendedChildren.isEmpty()) {
             resumeChildren(new ArrayList<>(suspendedChildren));
             suspendedChildren.clear();
@@ -34,6 +34,7 @@ public class ParallelCommandGroup extends CommandGroupBase {
         for (Command child : snapshotRunningChildren()) {
             executeChild(child);
         }
+        return done();
     }
 
     @Override

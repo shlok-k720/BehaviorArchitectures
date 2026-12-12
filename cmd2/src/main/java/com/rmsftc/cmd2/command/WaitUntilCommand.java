@@ -1,11 +1,11 @@
 package com.rmsftc.cmd2.command;
 
-import com.rmsftc.cmd2.behavior.EndCondition;
+import com.rmsftc.cmd2.frp.Stream;
 
 import java.util.function.BooleanSupplier;
 
-/** Finishes as soon as the condition becomes true. */
-public class WaitUntilCommand extends CommandBase {
+/** A stream that finishes as soon as the condition becomes true. */
+public class WaitUntilCommand extends Stream<Boolean> {
     private final BooleanSupplier condition;
 
     public WaitUntilCommand(BooleanSupplier condition) {
@@ -14,15 +14,12 @@ public class WaitUntilCommand extends CommandBase {
     }
 
     @Override
-    public void initialize() {
-    }
-
-    @Override
-    public boolean done() {
+    protected Boolean compute() {
         return condition.getAsBoolean();
     }
 
     @Override
-    public void end(EndCondition endCondition) {
+    public boolean done() {
+        return get();
     }
 }

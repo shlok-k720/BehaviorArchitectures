@@ -10,7 +10,7 @@ import java.util.function.Supplier;
  * Runs one of several commands, chosen by a key evaluated when this
  * command initializes. All candidates are composed into this command.
  */
-public class SelectCommand<K> extends CommandBase {
+public class SelectCommand<K> extends com.rmsftc.cmd2.frp.Stream<Boolean> {
     private final Supplier<K> selector;
     private final Map<K, Command> options;
     private Command chosen;
@@ -37,15 +37,14 @@ public class SelectCommand<K> extends CommandBase {
     }
 
     @Override
-    protected void loop() {
-        if (chosen != null) {
-            chosen.execute();
-        }
+    protected Boolean compute() {
+        if (chosen == null) return true;
+        return chosen.execute() || chosen.done();
     }
 
     @Override
     public boolean done() {
-        return chosen == null || chosen.done();
+        return get();
     }
 
     @Override

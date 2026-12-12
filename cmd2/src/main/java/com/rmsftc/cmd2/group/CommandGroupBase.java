@@ -22,12 +22,13 @@ import java.util.List;
  * child finished this tick), and {@link #endChild}. {@link #end} ends
  * every child that is still running.
  */
-public abstract class CommandGroupBase extends CommandBase {
+public abstract class CommandGroupBase extends com.rmsftc.cmd2.frp.Stream<Boolean> {
     protected final List<Command> children;
     private final List<Command> runningChildren = new ArrayList<>();
 
     protected CommandGroupBase(String name, Command... children) {
         super(name);
+        // group value is its done state; see compute() in subclasses
         this.children = new ArrayList<>(Arrays.asList(children));
         for (Command child : this.children) {
             com.rmsftc.cmd2.scheduler.ComposedCommands.markComposed(child, name);

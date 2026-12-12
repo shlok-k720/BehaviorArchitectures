@@ -1,134 +1,121 @@
 package com.rmsftc.cmd2.command;
 
+import com.rmsftc.cmd2.frp.Stream;
+import com.rmsftc.cmd2.frp.Streams;
 import com.rmsftc.cmd2.group.ParallelCommandGroup;
 import com.rmsftc.cmd2.group.ParallelDeadlineGroup;
 import com.rmsftc.cmd2.group.ParallelRaceGroup;
 import com.rmsftc.cmd2.group.SequentialCommandGroup;
 import com.rmsftc.cmd2.requirements.Token;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
-/** Factory methods for common commands, modeled on WPILib/SolversLib. */
+/**
+ * Factory methods for common stream commands. FRP is cmd2's main way of
+ * making commands, so everything here returns a {@link Stream} — which is
+ * a command, scheduled the same way. Plain {@link CommandBase} remains
+ * the fallback for lifecycle-shaped logic.
+ */
 public final class Commands {
     private Commands() {
     }
 
-    /** Runs {@code action} once, then finishes. */
-    public static CommandBase runOnce(Runnable action, Token... requirements) {
-        CommandBase command = new CommandBase("RunOnce") {
-            @Override
-            public void initialize() {
-                action.run();
-            }
+    /** A stream source as a command. */
+    public static <T> Stream<T> stream(Supplier<T> supplier, Token... requirements) {
+        return Streams.source(supplier).requiring(requirements);
+    }
 
-            @Override
-            public boolean done() {
-                return true;
-            }
-        };
+    /** Runs {@code action} once, then finishes. */
+    public static Stream<Boolean> runOnce(Runnable action, Token... requirements) {
+        Stream<Boolean> command = Stream.lifecycle("RunOnce", action, () -> {
+        }, () -> true, condition -> {
+        });
         command.addRequirements(requirements);
         return command;
     }
 
     /** Runs {@code action} every tick, forever (until interrupted). */
-    public static CommandBase run(Runnable action, Token... requirements) {
-        CommandBase command = new CommandBase("Run") {
-            @Override
-            protected void loop() {
-                action.run();
-            }
-        };
+    public static Stream<Boolean> run(Runnable action, Token... requirements) {
+        Stream<Boolean> command = Stream.lifecycle("Run", () -> {
+        }, action, () -> false, condition -> {
+        });
         command.addRequirements(requirements);
         return command;
     }
 
     /** Runs {@code start} once, then idles until interrupted; {@code end} on stop. */
-    public static CommandBase startEnd(Runnable start, Runnable end, Token... requirements) {
-        CommandBase command = new CommandBase("StartEnd") {
-            @Override
-            public void initialize() {
-                start.run();
-            }
-
-            @Override
-            public void end(com.rmsftc.cmd2.behavior.EndCondition condition) {
-                end.run();
-            }
-        };
+    public static Stream<Boolean> startEnd(Runnable start, Runnable end, Token... requirements) {
+        Stream<Boolean> command = Stream.lifecycle("StartEnd", start, () -> {
+        }, () -> false, condition -> end.run());
         command.addRequirements(requirements);
         return command;
     }
 
     /** Runs {@code action} every tick; {@code end} on stop. */
-    public static CommandBase runEnd(Runnable action, Runnable end, Token... requirements) {
-        CommandBase command = new CommandBase("RunEnd") {
-            @Override
-            protected void loop() {
-                action.run();
-            }
-
-            @Override
-            public void end(com.rmsftc.cmd2.behavior.EndCondition condition) {
-                end.run();
-            }
-        };
+    public static Stream<Boolean> runEnd(Runnable action, Runnable end, Token... requirements) {
+        Stream<Boolean> command = Stream.lifecycle("RunEnd", () -> {
+        }, action, () -> false, condition -> end.run());
         command.addRequirements(requirements);
         return command;
     }
 
-    public static CommandBase waitMs(long millis) {
+    public static Stream<Boolean> waitMs(long millis) {
         return new WaitCommand(millis);
     }
 
-    public static CommandBase waitUntil(BooleanSupplier condition) {
+    public static Stream<Boolean> waitUntil(BooleanSupplier condition) {
         return new WaitUntilCommand(condition);
     }
 
     /** Does nothing and finishes immediately. */
-    public static CommandBase none() {
+    public static Stream<Boolean> none() {
         return runOnce(() -> {
         });
     }
 
     /** Does nothing and never finishes. */
-    public static CommandBase idle(Token... requirements) {
-        CommandBase command = new CommandBase("Idle") {
-        };
+    public static Stream<Boolean> idle(Token... requirements) {
+        Stream<Boolean> command = Stream.lifecycle("Idle", () -> {
+        }, () -> {
+        }, () -> false, condition -> {
+        });
         command.addRequirements(requirements);
         return command;
     }
 
-    public static CommandBase print(String message) {
+    public static Stream<Boolean> print(String message) {
         return runOnce(() -> System.out.println(message));
     }
 
-    public static CommandBase sequence(Command... commands) {
+    public static Stream<Boolean> sequence(Command... commands) {
         return new SequentialCommandGroup(commands);
     }
 
-    public static CommandBase parallel(Command... commands) {
+    public static Stream<Boolean> parallel(Command... commands) {
         return new ParallelCommandGroup(commands);
     }
 
-    public static CommandBase race(Command... commands) {
+    public static Stream<Boolean> race(Command... commands) {
         return new ParallelRaceGroup(commands);
     }
 
-    public static CommandBase deadline(Command deadline, Command... others) {
+    public static Stream<Boolean> deadline(Command deadline, Command... others) {
         return new ParallelDeadlineGroup(deadline, others);
     }
 
     /** Runs {@code onTrue} if the condition holds at initialize, else {@code onFalse}. */
-    public static CommandBase either(Command onTrue, Command onFalse, BooleanSupplier condition) {
-        Map<Boolean, Command> options = new java.util.HashMap<>();
+    public static Stream<Boolean> either(Command onTrue, Command onFalse,
+                                         BooleanSupplier condition) {
+        Map<Boolean, Command> options = new HashMap<>();
         options.put(true, onTrue);
         options.put(false, onFalse);
         return new SelectCommand<>(condition::getAsBoolean, options);
     }
 
-    public static <K> CommandBase select(Supplier<K> selector, Map<K, Command> options) {
+    public static <K> Stream<Boolean> select(Supplier<K> selector, Map<K, Command> options) {
         return new SelectCommand<>(selector, options);
     }
 
@@ -137,41 +124,24 @@ public final class Commands {
      * initializes, then runs it. For decisions that depend on state at
      * start time, not build time.
      */
-    public static CommandBase defer(Supplier<Command> supplier) {
-        return new CommandBase("Defer") {
-            private Command inner;
-
-            @Override
-            public void initialize() {
-                inner = supplier.get();
-                if (inner != null) inner.initialize();
-            }
-
-            @Override
-            protected void loop() {
-                if (inner != null) inner.execute();
-            }
-
-            @Override
-            public boolean done() {
-                return inner == null || inner.done();
-            }
-
-            @Override
-            public void end(com.rmsftc.cmd2.behavior.EndCondition condition) {
-                if (inner != null) inner.end(condition);
-            }
-        };
-    }
-
-    /** A stream source as a command. FRP is cmd2's main authoring style. */
-    public static <T> com.rmsftc.cmd2.frp.Stream<T> stream(
-            java.util.function.Supplier<T> supplier, Token... requirements) {
-        return com.rmsftc.cmd2.frp.Streams.source(supplier).requiring(requirements);
+    public static Stream<Boolean> defer(Supplier<Command> supplier) {
+        Command[] inner = new Command[1];
+        return Stream.lifecycle("Defer",
+                () -> {
+                    inner[0] = supplier.get();
+                    if (inner[0] != null) inner[0].initialize();
+                },
+                () -> {
+                    if (inner[0] != null) inner[0].execute();
+                },
+                () -> inner[0] == null || inner[0].done(),
+                condition -> {
+                    if (inner[0] != null) inner[0].end(condition);
+                });
     }
 
     /** Schedules the command directly and waits for it. See {@link ProxyCommand}. */
-    public static CommandBase proxy(Command command) {
+    public static Stream<Boolean> proxy(Command command) {
         return new ProxyCommand(command);
     }
 }

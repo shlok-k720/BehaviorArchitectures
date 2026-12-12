@@ -11,9 +11,10 @@ import com.rmsftc.cmd2.behavior.EndCondition;
  * Command spinUp = () -&gt; shooter.atSpeed();
  * </pre>
  *
- * Everything else has a default. For requirements, priority, conflict
- * behavior, decorators, and scheduling helpers, extend {@link CommandBase}
- * instead of implementing this directly.
+ * Everything else has a default. In cmd2, most commands are streams
+ * ({@link com.rmsftc.cmd2.frp.Stream} extends {@link CommandBase}):
+ * FRP is the main authoring style, and plain commands are the fallback
+ * for lifecycle-shaped logic.
  */
 @FunctionalInterface
 public interface Command {

@@ -11,7 +11,7 @@ import com.rmsftc.cmd2.scheduler.Scheduler;
  * claiming the inner command's tokens. The inner command is not marked
  * composed.
  */
-public class ProxyCommand extends CommandBase {
+public class ProxyCommand extends com.rmsftc.cmd2.frp.Stream<Boolean> {
     private final Command inner;
 
     public ProxyCommand(Command inner) {
@@ -25,8 +25,13 @@ public class ProxyCommand extends CommandBase {
     }
 
     @Override
-    public boolean done() {
+    protected Boolean compute() {
         return Scheduler.getInstance().getLifecycle(inner) == CommandLifecycle.FINISHED;
+    }
+
+    @Override
+    public boolean done() {
+        return get();
     }
 
     @Override

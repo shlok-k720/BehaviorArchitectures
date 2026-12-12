@@ -25,8 +25,8 @@ public class SequentialCommandGroup extends CommandGroupBase {
     }
 
     @Override
-    protected void loop() {
-        if (index >= children.size()) return;
+    protected Boolean compute() {
+        if (index >= children.size()) return true;
         if (!isChildRunning(children.get(index))) {
             // Resumed after suspend: the child was ended with SUSPENDED and
             // untracked; re-track it without re-initializing.
@@ -35,6 +35,7 @@ public class SequentialCommandGroup extends CommandGroupBase {
         if (executeChild(children.get(index))) {
             advance();
         }
+        return done();
     }
 
     @Override

@@ -27,8 +27,10 @@ import java.util.function.Consumer;
  * scheduling helpers, and decorators ({@link #andThen}, {@link #alongWith},
  * {@link #withTimeout}, and friends).
  *
- * <p>Extend this, call {@link #addRequirements} in your constructor, and
- * override the lifecycle methods you need. Defaults: no requirements,
+ * <p>Most cmd2 commands are streams ({@link com.rmsftc.cmd2.frp.Stream}
+ * extends this class); extend CommandBase directly only when the logic is
+ * genuinely lifecycle-shaped. Call {@link #addRequirements} in your
+ * constructor and override the lifecycle methods you need. Defaults: no requirements,
  * priority 0, interruption {@link InterruptionBehavior#CANCEL_SELF},
  * conflict {@link ConflictBehavior#OVERRIDE}, blocked
  * {@link BlockedBehavior#CANCEL} — the same behavior as cmd1/WPILib.
@@ -155,7 +157,7 @@ public abstract class CommandBase implements Command {
     // scheduled separately.
 
     /** Runs this command, then the others, one at a time. */
-    public CommandBase andThen(Command... next) {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> andThen(Command... next) {
         // children are marked composed by the group constructor
         Command[] all = new Command[next.length + 1];
         all[0] = this;
@@ -164,7 +166,7 @@ public abstract class CommandBase implements Command {
     }
 
     /** Runs this command and the others at the same time; finishes when all do. */
-    public CommandBase alongWith(Command... others) {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> alongWith(Command... others) {
         Command[] all = new Command[others.length + 1];
         all[0] = this;
         System.arraycopy(others, 0, all, 1, others.length);
@@ -172,7 +174,7 @@ public abstract class CommandBase implements Command {
     }
 
     /** Runs this command and the others at the same time; finishes when the first does. */
-    public CommandBase raceWith(Command... others) {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> raceWith(Command... others) {
         Command[] all = new Command[others.length + 1];
         all[0] = this;
         System.arraycopy(others, 0, all, 1, others.length);
@@ -180,27 +182,27 @@ public abstract class CommandBase implements Command {
     }
 
     /** Runs this command and the others; finishes when this command does. */
-    public CommandBase withDeadline(Command... others) {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> withDeadline(Command... others) {
         return new ParallelDeadlineGroup(this, others);
     }
 
     /** Runs this command and the others; finishes when {@code deadline} does. */
-    public CommandBase deadlineWith(Command deadline) {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> deadlineWith(Command deadline) {
         return new ParallelDeadlineGroup(deadline, this);
     }
 
     /** Interrupts this command if it runs longer than {@code timeoutMs}. */
-    public CommandBase withTimeout(long timeoutMs) {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> withTimeout(long timeoutMs) {
         return raceWith(new WaitCommand(timeoutMs));
     }
 
     /** Interrupts this command as soon as {@code condition} becomes true. */
-    public CommandBase until(BooleanSupplier condition) {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> until(BooleanSupplier condition) {
         return raceWith(new WaitUntilCommand(condition));
     }
 
     /** Runs this command only while {@code condition} stays true. */
-    public CommandBase onlyWhile(BooleanSupplier condition) {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> onlyWhile(BooleanSupplier condition) {
         return raceWith(new WaitUntilCommand(() -> !condition.getAsBoolean()));
     }
 
@@ -268,22 +270,22 @@ public abstract class CommandBase implements Command {
      * this command can run inside a group without the group claiming its
      * tokens. This command is not marked composed.
      */
-    public CommandBase asProxy() {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> asProxy() {
         return new ProxyCommand(this);
     }
 
     /** Runs {@code action} once before this command initializes. */
-    public CommandBase beforeStarting(Runnable action) {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> beforeStarting(Runnable action) {
         return Commands.runOnce(action).andThen(this);
     }
 
     /** Runs this command only if the condition holds at initialize. */
-    public CommandBase onlyIf(BooleanSupplier condition) {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> onlyIf(BooleanSupplier condition) {
         return Commands.either(this, Commands.none(), condition);
     }
 
     /** Runs this command only if the condition does not hold at initialize. */
-    public CommandBase unless(BooleanSupplier condition) {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> unless(BooleanSupplier condition) {
         return Commands.either(Commands.none(), this, condition);
     }
 

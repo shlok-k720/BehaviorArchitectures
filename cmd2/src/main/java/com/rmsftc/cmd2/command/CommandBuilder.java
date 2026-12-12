@@ -75,32 +75,13 @@ public class CommandBuilder {
         return this;
     }
 
-    public CommandBase build() {
+    public com.rmsftc.cmd2.frp.Stream<Boolean> build() {
         Runnable initialize = this.initialize;
         Runnable execute = this.execute;
         BooleanSupplier isFinished = this.isFinished;
         Consumer<EndCondition> end = this.end;
-        CommandBase command = new CommandBase(name) {
-            @Override
-            public void initialize() {
-                initialize.run();
-            }
-
-            @Override
-            protected void loop() {
-                execute.run();
-            }
-
-            @Override
-            public boolean done() {
-                return isFinished.getAsBoolean();
-            }
-
-            @Override
-            public void end(EndCondition endCondition) {
-                end.accept(endCondition);
-            }
-        };
+        com.rmsftc.cmd2.frp.Stream<Boolean> command =
+                com.rmsftc.cmd2.frp.Stream.lifecycle(name, initialize, execute, isFinished, end);
         command.addRequirements(requirements.toArray(new Token[0]));
         command.withPriority(priority.getValue());
         command.withInterruptionBehavior(interruptionBehavior);

@@ -48,6 +48,39 @@ public abstract class Stream<T> extends CommandBase {
 
     protected abstract T compute();
 
+    /**
+     * Builds a stream from lifecycle pieces — the bridge for code that
+     * thinks in initialize/loop/done/end. The stream's value is its
+     * done state.
+     */
+    public static Stream<Boolean> lifecycle(String name, Runnable initialize,
+                                            Runnable loop,
+                                            java.util.function.BooleanSupplier done,
+                                            java.util.function.Consumer<com.rmsftc.cmd2.behavior.EndCondition> end) {
+        return new Stream<Boolean>(name) {
+            @Override
+            public void initialize() {
+                initialize.run();
+            }
+
+            @Override
+            protected Boolean compute() {
+                loop.run();
+                return done.getAsBoolean();
+            }
+
+            @Override
+            public boolean done() {
+                return get();
+            }
+
+            @Override
+            public void end(com.rmsftc.cmd2.behavior.EndCondition condition) {
+                end.accept(condition);
+            }
+        };
+    }
+
     /** Current value, computed (with dependencies) at most once per tick. */
     public final T get() {
         long now = Streams.tickId();

@@ -1,9 +1,9 @@
 package com.rmsftc.cmd2.command;
 
-import com.rmsftc.cmd2.behavior.EndCondition;
+import com.rmsftc.cmd2.frp.Stream;
 
-/** Waits a fixed number of milliseconds, then finishes. */
-public class WaitCommand extends CommandBase {
+/** A stream that finishes after a fixed number of milliseconds. */
+public class WaitCommand extends Stream<Boolean> {
     private final long durationMs;
     private long startMs;
 
@@ -18,11 +18,12 @@ public class WaitCommand extends CommandBase {
     }
 
     @Override
-    public boolean done() {
+    protected Boolean compute() {
         return System.currentTimeMillis() - startMs >= durationMs;
     }
 
     @Override
-    public void end(EndCondition endCondition) {
+    public boolean done() {
+        return get();
     }
 }
