@@ -70,6 +70,12 @@ public class DoubleNode extends Node<Double> {
     }
 
     /** True while this value is within {@code tolerance} of {@code target}. */
+    /** True while this value is within {@code tolerance} of {@code target}'s current value. */
+    public BooleanNode within(DoubleNode target, double tolerance) {
+        return BooleanNode.source(
+                () -> Math.abs(getAsDouble() - target.getAsDouble()) <= tolerance);
+    }
+
     public BooleanNode within(double target, double tolerance) {
         return BooleanNode.source(() -> Math.abs(getAsDouble() - target) <= tolerance);
     }
