@@ -84,8 +84,8 @@ public class CommandScheduler implements Scheduler {
                 entry.command.initialize();
                 entry.initialized = true;
             }
-            entry.command.execute();
-            if (entry.command.done() && entries.contains(entry)) {
+            boolean finished = entry.command.execute();
+            if ((finished || entry.command.done()) && entries.contains(entry)) {
                 finish(entry, EndCondition.NATURALLY);
             }
         }

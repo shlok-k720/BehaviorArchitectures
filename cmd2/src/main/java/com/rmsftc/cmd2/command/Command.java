@@ -3,23 +3,40 @@ package com.rmsftc.cmd2.command;
 import com.rmsftc.cmd2.behavior.EndCondition;
 
 /**
- * The simplest possible command contract: a name and a lifecycle.
- * Everything else — requirements, priority, conflict behavior, decorators,
- * scheduling helpers — lives on {@link CommandBase}. Implement this
- * interface directly only if you want a bare command with no requirements
- * and default behavior; extend {@link CommandBase} for everything else.
+ * A command: one thing the robot does over time. This is a functional
+ * interface — {@link #execute} is the only method you must write, so a
+ * command can be a lambda:
+ *
+ * <pre>
+ * Command spinUp = () -&gt; shooter.atSpeed();
+ * </pre>
+ *
+ * Everything else has a default. For requirements, priority, conflict
+ * behavior, decorators, and scheduling helpers, extend {@link CommandBase}
+ * instead of implementing this directly.
  */
+@FunctionalInterface
 public interface Command {
-    String getName();
+    /**
+     * Called every scheduler tick while the command is running.
+     * Return {@code true} when the command is finished, {@code false} to
+     * keep running. (A command may also finish by returning true from
+     * {@link #done}; either one ends it.)
+     */
+    boolean execute();
+
+    default String getName() {
+        return "Command";
+    }
 
     /** Called once when the command starts running. */
-    void initialize();
-
-    /** Called every scheduler tick while the command is running. */
-    void execute();
+    default void initialize() {
+    }
 
     /** True when the command has finished on its own. */
-    boolean done();
+    default boolean done() {
+        return false;
+    }
 
     /**
      * Called when the command stops: {@link EndCondition#NATURALLY} if it
@@ -28,12 +45,13 @@ public interface Command {
      * resume later (so {@code end} can be called more than once over a
      * command's life, once per pause plus once at the end).
      */
-    void end(EndCondition endCondition);
+    default void end(EndCondition endCondition) {
+    }
 
     static CommandBuilder builder() {
         return new CommandBuilder();
     }
 
     /** A command that does nothing and finishes immediately. */
-    Command NOOP = builder().setName("NOOP").build();
+    Command NOOP = () -> true;
 }

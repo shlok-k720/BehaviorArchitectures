@@ -87,7 +87,7 @@ public class CommandBuilder {
             }
 
             @Override
-            public void execute() {
+            protected void loop() {
                 execute.run();
             }
 

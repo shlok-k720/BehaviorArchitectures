@@ -18,10 +18,6 @@ public class WaitCommand extends CommandBase {
     }
 
     @Override
-    public void execute() {
-    }
-
-    @Override
     public boolean done() {
         return System.currentTimeMillis() - startMs >= durationMs;
     }

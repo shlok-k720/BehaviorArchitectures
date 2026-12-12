@@ -26,7 +26,7 @@ public class ParallelCommandGroup extends CommandGroupBase {
     }
 
     @Override
-    public void execute() {
+    protected void loop() {
         if (!suspendedChildren.isEmpty()) {
             resumeChildren(new ArrayList<>(suspendedChildren));
             suspendedChildren.clear();

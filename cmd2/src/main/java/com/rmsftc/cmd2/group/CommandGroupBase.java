@@ -52,8 +52,7 @@ public abstract class CommandGroupBase extends CommandBase {
      * and untracked).
      */
     protected boolean executeChild(Command child) {
-        child.execute();
-        if (child.done()) {
+        if (child.execute() || child.done()) {
             runningChildren.remove(child);
             child.end(EndCondition.NATURALLY);
             return true;
@@ -96,7 +95,7 @@ public abstract class CommandGroupBase extends CommandBase {
 
     /**
      * Re-initializes the children that were running when the group was
-     * suspended. Groups call this from {@code execute} on the first tick
+     * suspended. Groups call this from {@code loop} on the first tick
      * after resuming; see {@link SequentialCommandGroup} for the pattern.
      * Children ended with {@link EndCondition#SUSPENDED} keep their state,
      * so this only re-tracks them — it does not call {@code initialize}

@@ -60,8 +60,19 @@ public abstract class CommandBase implements Command {
     public void initialize() {
     }
 
+    /**
+     * Runs one tick: calls {@link #loop}, then reports finished when
+     * {@link #done} is true. Override {@code loop} and {@code done},
+     * not this.
+     */
     @Override
-    public void execute() {
+    public final boolean execute() {
+        loop();
+        return done();
+    }
+
+    /** One tick of work. Override this (and {@link #done}). */
+    protected void loop() {
     }
 
     @Override
@@ -202,7 +213,7 @@ public abstract class CommandBase implements Command {
             }
 
             @Override
-            public void execute() {
+            protected void loop() {
                 self.execute();
                 if (self.done()) {
                     self.end(EndCondition.NATURALLY);
@@ -232,7 +243,7 @@ public abstract class CommandBase implements Command {
             }
 
             @Override
-            public void execute() {
+            protected void loop() {
                 self.execute();
             }
 

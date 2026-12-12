@@ -18,10 +18,6 @@ public class WaitUntilCommand extends CommandBase {
     }
 
     @Override
-    public void execute() {
-    }
-
-    @Override
     public boolean done() {
         return condition.getAsBoolean();
     }
