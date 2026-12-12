@@ -38,10 +38,10 @@ public final class ActorRef<M> {
             @Override
             protected void receive(R reply) {
                 handle.complete(reply);
-                Actors.stop(this);
+                actor.system().stop(this);
             }
         };
-        Actors.spawn(replyActor);
+        actor.system().spawn(replyActor);
         tell(messageFactory.apply(replyActor.ref()));
         return handle;
     }

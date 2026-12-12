@@ -1,30 +1,42 @@
 package com.rmsftc.actors.core;
 
+import com.rmsftc.actors.mailbox.FifoMailbox;
+import com.rmsftc.actors.mailbox.IMailbox;
 import com.rmsftc.actors.messaging.AskHandle;
 import com.rmsftc.actors.messaging.DeadLetter;
 import com.rmsftc.actors.messaging.TimerHandle;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
 import java.util.ArrayDeque;
+import com.rmsftc.actors.mailbox.FifoMailbox;
+import com.rmsftc.actors.mailbox.IMailbox;
 import com.rmsftc.actors.messaging.AskHandle;
 import com.rmsftc.actors.messaging.DeadLetter;
 import com.rmsftc.actors.messaging.TimerHandle;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
 import java.util.ArrayList;
+import com.rmsftc.actors.mailbox.FifoMailbox;
+import com.rmsftc.actors.mailbox.IMailbox;
 import com.rmsftc.actors.messaging.AskHandle;
 import com.rmsftc.actors.messaging.DeadLetter;
 import com.rmsftc.actors.messaging.TimerHandle;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
 import java.util.Deque;
+import com.rmsftc.actors.mailbox.FifoMailbox;
+import com.rmsftc.actors.mailbox.IMailbox;
 import com.rmsftc.actors.messaging.AskHandle;
 import com.rmsftc.actors.messaging.DeadLetter;
 import com.rmsftc.actors.messaging.TimerHandle;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
 import java.util.List;
+import com.rmsftc.actors.mailbox.FifoMailbox;
+import com.rmsftc.actors.mailbox.IMailbox;
 import com.rmsftc.actors.messaging.AskHandle;
 import com.rmsftc.actors.messaging.DeadLetter;
 import com.rmsftc.actors.messaging.TimerHandle;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
 import java.util.Queue;
+import com.rmsftc.actors.mailbox.FifoMailbox;
+import com.rmsftc.actors.mailbox.IMailbox;
 import com.rmsftc.actors.messaging.AskHandle;
 import com.rmsftc.actors.messaging.DeadLetter;
 import com.rmsftc.actors.messaging.TimerHandle;
@@ -68,7 +80,8 @@ import java.util.function.Consumer;
  */
 public abstract class Actor<M> {
     private final String name;
-    private final Queue<M> mailbox = new ArrayDeque<>();
+    private IMailbox<M> mailbox = new FifoMailbox<>();
+    private ActorSystem system;
     private final Deque<M> stash = new ArrayDeque<>();
     private final Deque<Consumer<M>> behaviors = new ArrayDeque<>();
     private final List<TimerEntry> timers = new ArrayList<>();
@@ -138,10 +151,11 @@ public abstract class Actor<M> {
     public final void unstashAll() {
         List<M> held = new ArrayList<>(stash);
         stash.clear();
-        List<M> queued = new ArrayList<>(mailbox);
+        List<M> queued = new ArrayList<>();
+        while (!mailbox.isEmpty()) queued.add(mailbox.poll());
         mailbox.clear();
-        mailbox.addAll(held);
-        mailbox.addAll(queued);
+        held.forEach(mailbox::offer);
+        queued.forEach(mailbox::offer);
     }
 
     public final int stashedMessages() {
@@ -169,7 +183,7 @@ public abstract class Actor<M> {
     /** Spawns a child actor supervised by this one; stopped with the parent. */
     public final <C> ActorRef<C> spawnChild(Actor<C> child) {
         children.add(child);
-        return Actors.spawn(child);
+        return system().spawn(child);
     }
 
     public final List<Actor<?>> children() {
@@ -186,14 +200,30 @@ public abstract class Actor<M> {
         return failures;
     }
 
+    /** Replaces the mailbox (e.g. with a PriorityMailbox). Call before spawn. */
+    public final void setMailbox(IMailbox<M> mailbox) {
+        this.mailbox = mailbox;
+    }
+
+    void attach(ActorSystem system) {
+        this.system = system;
+    }
+
+    ActorSystem system() {
+        if (system == null) {
+            system = (ActorSystem) Actors.system();
+        }
+        return system;
+    }
+
     // ---- runtime ----
 
     void enqueue(M message) {
         if (stopped) {
-            Actors.deadLetter(name, message, "actor stopped");
+            system().deadLetter(name, message, "actor stopped");
             return;
         }
-        mailbox.add(message);
+        mailbox.offer(message);
     }
 
     /** Processes up to {@code budget} queued messages. Returns how many ran. */
@@ -217,7 +247,7 @@ public abstract class Actor<M> {
                 }
             } catch (RuntimeException failure) {
                 failures++;
-                Actors.reportFailure(name, message, failure);
+                system().reportFailure(name, message, failure);
                 if (!supervise()) {
                     break;
                 }
@@ -255,7 +285,7 @@ public abstract class Actor<M> {
             } else if (now >= timer.fireAtMs) {
                 @SuppressWarnings("unchecked")
                 M message = (M) timer.message;
-                mailbox.add(message);
+                mailbox.offer(message);
                 if (timer.periodMs > 0) {
                     timer.fireAtMs = now + timer.periodMs;
                 } else {
@@ -268,11 +298,12 @@ public abstract class Actor<M> {
     void stop() {
         stopped = true;
         for (Actor<?> child : new ArrayList<>(children)) {
-            Actors.stop(child);
+            system().stop(child);
         }
         children.clear();
-        for (M message : mailbox) {
-            Actors.deadLetter(name, message, "actor stopped with mail pending");
+        while (!mailbox.isEmpty()) {
+            M message = mailbox.poll();
+            system().deadLetter(name, message, "actor stopped with mail pending");
         }
         mailbox.clear();
         stash.clear();
