@@ -61,6 +61,10 @@ public class ArchitecturalOpMode extends LinearOpMode {
     protected void onInit() {
     }
 
+    /** Called once from {@link #runOpMode}, after {@link #waitForStart()} and before {@link #onLoop()} */
+    protected void onStart() {
+    }
+
     /**
      * Build the architectures (trees, machines, commands) on {@code manager}.
      * Called once from {@link #runOpMode}, after {@link #onInit} and before
@@ -91,22 +95,25 @@ public class ArchitecturalOpMode extends LinearOpMode {
      * so unit tests can drive the lifecycle without a real OpMode start.
      */
     void runLoop(java.util.function.BooleanSupplier active) {
+        onStart();
         manager.startAll();
         while (active.getAsBoolean()) {
             manager.tickAll();
             onLoop();
             telemetry.update();
         }
+        runStop();
+    }
+
+    void runStop() {
+        manager.invalidateAll();
         onStop();
     }
 
     /**
-     * Called when the OpMode stops: aborts every managed tree and machine
-     * and cancels every scheduled command. Override to add cleanup, but
-     * call {@code super.onStop()}.
+     * Called when the OpMode stops - for cleanup
      */
-    public void onStop() {
-        manager.invalidateAll();
+    protected void onStop() {
     }
 
     /**
@@ -119,7 +126,4 @@ public class ArchitecturalOpMode extends LinearOpMode {
         requestOpModeStop();
     }
 
-    public final void registerOpMode() {
-
-    }
 }
