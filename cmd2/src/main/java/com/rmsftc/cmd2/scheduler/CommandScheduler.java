@@ -96,6 +96,7 @@ public class CommandScheduler implements Scheduler {
 
     @Override
     public void execute() {
+        com.rmsftc.cmd2.frp.Streams.tick();
         for (Trigger trigger : new ArrayList<>(triggers)) {
             trigger.poll();
         }

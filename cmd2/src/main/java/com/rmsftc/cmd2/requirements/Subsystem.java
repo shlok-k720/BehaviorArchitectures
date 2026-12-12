@@ -43,4 +43,14 @@ public abstract class Subsystem extends Token {
     /** Called by the scheduler every tick once this subsystem is known. */
     public void periodic() {
     }
+
+    /**
+     * Builds a stream command that requires this subsystem. FRP is the
+     * main way to make commands in cmd2; subsystems expose stream
+     * factories and the stream is scheduled directly.
+     */
+    protected <T> com.rmsftc.cmd2.frp.Stream<T> stream(
+            java.util.function.Supplier<T> supplier) {
+        return com.rmsftc.cmd2.frp.Streams.source(supplier).requiring(this);
+    }
 }
