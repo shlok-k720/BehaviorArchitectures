@@ -21,7 +21,8 @@ import java.util.function.Supplier;
  */
 public final class GoapAgent {
     private final Supplier<WorldState> sense;
-    private final WorldState goal;
+    private final List<GoapGoal> goals;
+    private GoapGoal activeGoal;
     private final List<GoapAction> actions;
     private final IPlanner planner;
     private List<GoapAction> plan = new ArrayList<>();
@@ -30,27 +31,52 @@ public final class GoapAgent {
 
     public GoapAgent(Supplier<WorldState> sense, WorldState goal,
                      List<GoapAction> actions) {
-        this(sense, goal, actions, new AStarPlanner());
+        this(sense, java.util.Collections.singletonList(
+                GoapGoal.named("goal", goal).build()), actions, new AStarPlanner());
     }
 
-    public GoapAgent(Supplier<WorldState> sense, WorldState goal,
+    /** Multi-goal: highest-priority active, unsatisfied goal wins each tick. */
+    public GoapAgent(Supplier<WorldState> sense, List<GoapGoal> goals,
+                     List<GoapAction> actions) {
+        this(sense, goals, actions, new AStarPlanner());
+    }
+
+    public GoapAgent(Supplier<WorldState> sense, List<GoapGoal> goals,
                      List<GoapAction> actions, IPlanner planner) {
         this.sense = sense;
-        this.goal = goal;
+        this.goals = goals;
         this.actions = actions;
         this.planner = planner;
+    }
+
+    private GoapGoal selectGoal(WorldState world) {
+        GoapGoal best = null;
+        for (GoapGoal goal : goals) {
+            if (goal.isActive() && !goal.isSatisfied(world)
+                    && (best == null || goal.getPriority() > best.getPriority())) {
+                best = goal;
+            }
+        }
+        return best;
     }
 
     /** One tick: plan if needed, run the current action, advance when done. */
     public void tick() {
         WorldState world = sense.get();
-        if (world.satisfies(goal)) {
+        GoapGoal selected = selectGoal(world);
+        if (selected == null) {
             stopCurrent(true);
             plan.clear();
+            activeGoal = null;
             return;
         }
+        if (selected != activeGoal) {
+            stopCurrent(false);
+            plan.clear();
+            activeGoal = selected;
+        }
         if (current == null) {
-            plan = planner.plan(world, goal, actions);
+            plan = planner.plan(world, activeGoal.getState(), actions);
             replans++;
             if (!plan.isEmpty()) {
                 current = plan.remove(0);
@@ -77,7 +103,11 @@ public final class GoapAgent {
     }
 
     public boolean goalReached() {
-        return sense.get().satisfies(goal);
+        return selectGoal(sense.get()) == null;
+    }
+
+    public GoapGoal activeGoal() {
+        return activeGoal;
     }
 
     public GoapAction currentAction() {

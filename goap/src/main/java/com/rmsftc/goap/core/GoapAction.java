@@ -3,6 +3,7 @@ package com.rmsftc.goap.core;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
 
 /**
  * One thing the agent can do: preconditions that must hold, effects it
@@ -22,7 +23,7 @@ public final class GoapAction {
     private final String name;
     private final WorldState preconditions;
     private final Function<WorldState, WorldState> effects;
-    private final double cost;
+    private final ToDoubleFunction<WorldState> cost;
     private final Runnable perform;
     private final BooleanSupplier doneWhen;
     private final Consumer<Boolean> onEnd;
@@ -45,8 +46,13 @@ public final class GoapAction {
         return name;
     }
 
+    /** Cost in the given state — dynamic costs read distance, time, etc. */
+    public double getCost(WorldState state) {
+        return cost.applyAsDouble(state);
+    }
+
     public double getCost() {
-        return cost;
+        return getCost(WorldState.empty());
     }
 
     public boolean canRun(WorldState state) {
@@ -75,7 +81,7 @@ public final class GoapAction {
         private final String name;
         private WorldState preconditions = WorldState.empty();
         private Function<WorldState, WorldState> effects = state -> state;
-        private double cost = 1;
+        private ToDoubleFunction<WorldState> cost = state -> 1;
         private Runnable perform = () -> {
         };
         private BooleanSupplier doneWhen = () -> true;
@@ -98,6 +104,12 @@ public final class GoapAction {
         }
 
         public Builder cost(double cost) {
+            this.cost = state -> cost;
+            return this;
+        }
+
+        /** Cost computed from the world state at planning time. */
+        public Builder cost(ToDoubleFunction<WorldState> cost) {
             this.cost = cost;
             return this;
         }

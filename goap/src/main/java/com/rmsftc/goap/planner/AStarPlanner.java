@@ -32,7 +32,7 @@ public final class AStarPlanner implements IPlanner {
             for (GoapAction action : actions) {
                 if (!action.canRun(current.state)) continue;
                 WorldState next = action.applyEffects(current.state);
-                double cost = current.cost + action.getCost();
+                double cost = current.cost + action.getCost(current.state);
                 if (cost < best.getOrDefault(next, Double.MAX_VALUE)) {
                     best.put(next, cost);
                     open.add(new Node(next, current, action, cost));
