@@ -49,6 +49,8 @@ dependencies {
     api(project(":fsm"))
     api(project(":cmd1"))
     api(project(":behaviorTrees"))
+    api(project(":cmd2"))
+    api(project(":dataflow"))
     api(libs.ftcutils.ftc)
 
     // Kotlin types appear in the public API, so the stdlib must reach consumers.
