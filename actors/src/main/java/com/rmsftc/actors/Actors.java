@@ -16,6 +16,7 @@ import java.util.List;
  */
 public final class Actors {
     private static final List<Actor<?>> actors = new ArrayList<>();
+    private static final List<DeadLetter> deadLetters = new ArrayList<>();
     private static int messageBudget = 16;
 
     private Actors() {
@@ -39,6 +40,7 @@ public final class Actors {
             actor.stop();
         }
         actors.clear();
+        deadLetters.clear();
     }
 
     /** Max messages each actor processes per tick. Default 16. */
@@ -46,7 +48,7 @@ public final class Actors {
         messageBudget = Math.max(1, budget);
     }
 
-    /** Processes mailboxes. Call once per loop. */
+    /** Processes mailboxes and timers. Call once per loop. */
     public static void tick() {
         for (Actor<?> actor : new ArrayList<>(actors)) {
             actor.process(messageBudget);
@@ -55,5 +57,19 @@ public final class Actors {
 
     public static List<Actor<?>> registered() {
         return new ArrayList<>(actors);
+    }
+
+    /** Messages that could not be delivered, oldest first. */
+    public static List<DeadLetter> deadLetters() {
+        return new ArrayList<>(deadLetters);
+    }
+
+    static void deadLetter(String recipient, Object message, String reason) {
+        deadLetters.add(new DeadLetter(recipient, message, reason));
+    }
+
+    static void reportFailure(String actor, Object message, RuntimeException failure) {
+        deadLetters.add(new DeadLetter(actor, message,
+                "handler threw: " + failure));
     }
 }
