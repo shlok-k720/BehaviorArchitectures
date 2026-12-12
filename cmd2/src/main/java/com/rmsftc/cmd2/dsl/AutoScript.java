@@ -2,8 +2,8 @@ package com.rmsftc.cmd2.dsl;
 
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.command.CommandBase;
-import com.rmsftc.cmd2.group.ParallelCommandGroup;
-import com.rmsftc.cmd2.group.SequentialCommandGroup;
+import com.rmsftc.cmd2.frp.group.ParallelStreamGroup;
+import com.rmsftc.cmd2.frp.group.SequentialStreamGroup;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,14 +38,14 @@ public class AutoScript {
     public AutoScript parallel(Consumer<AutoScript> block) {
         AutoScript inner = new AutoScript();
         block.accept(inner);
-        steps.add(new ParallelCommandGroup(inner.steps.toArray(new Command[0])));
+        steps.add(new ParallelStreamGroup(inner.steps.toArray(new Command[0])));
         return this;
     }
 
     public AutoScript repeatUntil(BooleanSupplier done, Consumer<AutoScript> block) {
         AutoScript inner = new AutoScript();
         block.accept(inner);
-        Stream<Boolean> body = new SequentialCommandGroup(inner.steps.toArray(new Command[0]));
+        Stream<Boolean> body = new SequentialStreamGroup(inner.steps.toArray(new Command[0]));
         steps.add(body.repeatedly().until(done));
         return this;
     }
@@ -53,13 +53,13 @@ public class AutoScript {
     public AutoScript timeout(long millis, Consumer<AutoScript> block) {
         AutoScript inner = new AutoScript();
         block.accept(inner);
-        Stream<Boolean> body = new SequentialCommandGroup(inner.steps.toArray(new Command[0]));
+        Stream<Boolean> body = new SequentialStreamGroup(inner.steps.toArray(new Command[0]));
         steps.add(body.withTimeout(millis));
         return this;
     }
 
     public Stream<Boolean> build() {
-        return new SequentialCommandGroup(steps.toArray(new Command[0]));
+        return new SequentialStreamGroup(steps.toArray(new Command[0]));
     }
 
     public static Stream<Boolean> script(Consumer<AutoScript> block) {

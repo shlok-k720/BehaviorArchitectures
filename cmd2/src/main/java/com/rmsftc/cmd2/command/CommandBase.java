@@ -6,10 +6,10 @@ import com.rmsftc.cmd2.behavior.ConflictBehavior;
 import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.behavior.InterruptionBehavior;
 import com.rmsftc.cmd2.behavior.ScheduleResult;
-import com.rmsftc.cmd2.group.ParallelCommandGroup;
-import com.rmsftc.cmd2.group.ParallelDeadlineGroup;
-import com.rmsftc.cmd2.group.ParallelRaceGroup;
-import com.rmsftc.cmd2.group.SequentialCommandGroup;
+import com.rmsftc.cmd2.frp.group.ParallelStreamGroup;
+import com.rmsftc.cmd2.frp.group.ParallelDeadlineStreamGroup;
+import com.rmsftc.cmd2.frp.group.ParallelRaceStreamGroup;
+import com.rmsftc.cmd2.frp.group.SequentialStreamGroup;
 import com.rmsftc.cmd2.priority.Priority;
 import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.scheduler.Scheduler;
@@ -22,6 +22,9 @@ import java.util.function.Consumer;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.scheduler.ComposedCommands;
 import com.rmsftc.cmd2.scheduler.ComposedCommands;
+import com.rmsftc.cmd2.frp.WaitStream;
+import com.rmsftc.cmd2.frp.WaitUntilStream;
+import com.rmsftc.cmd2.frp.ProxyStream;
 
 /**
  * The full-featured command base class, modeled on SolversLib's
@@ -170,7 +173,7 @@ public abstract class CommandBase implements Command {
         Command[] all = new Command[next.length + 1];
         all[0] = this;
         System.arraycopy(next, 0, all, 1, next.length);
-        return new SequentialCommandGroup(all);
+        return new SequentialStreamGroup(all);
     }
 
     /** Runs this command and the others at the same time; finishes when all do. */
@@ -178,7 +181,7 @@ public abstract class CommandBase implements Command {
         Command[] all = new Command[others.length + 1];
         all[0] = this;
         System.arraycopy(others, 0, all, 1, others.length);
-        return new ParallelCommandGroup(all);
+        return new ParallelStreamGroup(all);
     }
 
     /** Runs this command and the others at the same time; finishes when the first does. */
@@ -186,32 +189,32 @@ public abstract class CommandBase implements Command {
         Command[] all = new Command[others.length + 1];
         all[0] = this;
         System.arraycopy(others, 0, all, 1, others.length);
-        return new ParallelRaceGroup(all);
+        return new ParallelRaceStreamGroup(all);
     }
 
     /** Runs this command and the others; finishes when this command does. */
     public Stream<Boolean> withDeadline(Command... others) {
-        return new ParallelDeadlineGroup(this, others);
+        return new ParallelDeadlineStreamGroup(this, others);
     }
 
     /** Runs this command and the others; finishes when {@code deadline} does. */
     public Stream<Boolean> deadlineWith(Command deadline) {
-        return new ParallelDeadlineGroup(deadline, this);
+        return new ParallelDeadlineStreamGroup(deadline, this);
     }
 
     /** Interrupts this command if it runs longer than {@code timeoutMs}. */
     public Stream<Boolean> withTimeout(long timeoutMs) {
-        return raceWith(new WaitCommand(timeoutMs));
+        return raceWith(new WaitStream(timeoutMs));
     }
 
     /** Interrupts this command as soon as {@code condition} becomes true. */
     public Stream<Boolean> until(BooleanSupplier condition) {
-        return raceWith(new WaitUntilCommand(condition));
+        return raceWith(new WaitUntilStream(condition));
     }
 
     /** Runs this command only while {@code condition} stays true. */
     public Stream<Boolean> onlyWhile(BooleanSupplier condition) {
-        return raceWith(new WaitUntilCommand(() -> !condition.getAsBoolean()));
+        return raceWith(new WaitUntilStream(() -> !condition.getAsBoolean()));
     }
 
     /** Restarts this command every time it finishes, forever. */
@@ -279,7 +282,7 @@ public abstract class CommandBase implements Command {
      * tokens. This command is not marked composed.
      */
     public Stream<Boolean> asProxy() {
-        return new ProxyCommand(this);
+        return new ProxyStream(this);
     }
 
     /** Runs {@code action} once before this command initializes. */

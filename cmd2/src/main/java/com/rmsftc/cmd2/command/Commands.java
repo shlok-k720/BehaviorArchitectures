@@ -2,16 +2,20 @@ package com.rmsftc.cmd2.command;
 
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.frp.Streams;
-import com.rmsftc.cmd2.group.ParallelCommandGroup;
-import com.rmsftc.cmd2.group.ParallelDeadlineGroup;
-import com.rmsftc.cmd2.group.ParallelRaceGroup;
-import com.rmsftc.cmd2.group.SequentialCommandGroup;
+import com.rmsftc.cmd2.frp.group.ParallelStreamGroup;
+import com.rmsftc.cmd2.frp.group.ParallelDeadlineStreamGroup;
+import com.rmsftc.cmd2.frp.group.ParallelRaceStreamGroup;
+import com.rmsftc.cmd2.frp.group.SequentialStreamGroup;
 import com.rmsftc.cmd2.requirements.Token;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import com.rmsftc.cmd2.frp.ProxyStream;
+import com.rmsftc.cmd2.frp.SelectStream;
+import com.rmsftc.cmd2.frp.WaitStream;
+import com.rmsftc.cmd2.frp.WaitUntilStream;
 
 /**
  * Factory methods for common stream commands. FRP is cmd2's main way of
@@ -63,11 +67,11 @@ public final class Commands {
     }
 
     public static Stream<Boolean> waitMs(long millis) {
-        return new WaitCommand(millis);
+        return new WaitStream(millis);
     }
 
     public static Stream<Boolean> waitUntil(BooleanSupplier condition) {
-        return new WaitUntilCommand(condition);
+        return new WaitUntilStream(condition);
     }
 
     /** Does nothing and finishes immediately. */
@@ -91,19 +95,19 @@ public final class Commands {
     }
 
     public static Stream<Boolean> sequence(Command... commands) {
-        return new SequentialCommandGroup(commands);
+        return new SequentialStreamGroup(commands);
     }
 
     public static Stream<Boolean> parallel(Command... commands) {
-        return new ParallelCommandGroup(commands);
+        return new ParallelStreamGroup(commands);
     }
 
     public static Stream<Boolean> race(Command... commands) {
-        return new ParallelRaceGroup(commands);
+        return new ParallelRaceStreamGroup(commands);
     }
 
     public static Stream<Boolean> deadline(Command deadline, Command... others) {
-        return new ParallelDeadlineGroup(deadline, others);
+        return new ParallelDeadlineStreamGroup(deadline, others);
     }
 
     /** Runs {@code onTrue} if the condition holds at initialize, else {@code onFalse}. */
@@ -112,11 +116,11 @@ public final class Commands {
         Map<Boolean, Command> options = new HashMap<>();
         options.put(true, onTrue);
         options.put(false, onFalse);
-        return new SelectCommand<>(condition::getAsBoolean, options);
+        return new SelectStream<>(condition::getAsBoolean, options);
     }
 
     public static <K> Stream<Boolean> select(Supplier<K> selector, Map<K, Command> options) {
-        return new SelectCommand<>(selector, options);
+        return new SelectStream<>(selector, options);
     }
 
     /**
@@ -140,8 +144,8 @@ public final class Commands {
                 });
     }
 
-    /** Schedules the command directly and waits for it. See {@link ProxyCommand}. */
+    /** Schedules the command directly and waits for it. See {@link ProxyStream}. */
     public static Stream<Boolean> proxy(Command command) {
-        return new ProxyCommand(command);
+        return new ProxyStream(command);
     }
 }

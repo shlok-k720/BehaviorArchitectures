@@ -19,10 +19,10 @@ import com.rmsftc.cmd1.ScheduleResult
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd1.cmd.ICommand
-import com.rmsftc.cmd1.cmd.groups.ParallelCommandGroup
-import com.rmsftc.cmd1.cmd.groups.ParallelDeadlineGroup
-import com.rmsftc.cmd1.cmd.groups.ParallelRaceGroup
-import com.rmsftc.cmd1.cmd.groups.SequentialCommandGroup
+import com.rmsftc.cmd1.cmd.groups.ParallelStreamGroup
+import com.rmsftc.cmd1.cmd.groups.ParallelDeadlineStreamGroup
+import com.rmsftc.cmd1.cmd.groups.ParallelRaceStreamGroup
+import com.rmsftc.cmd1.cmd.groups.SequentialStreamGroup
 import com.rmsftc.cmd1.scheduler.Scheduler
 import com.rmsftc.fsm.Case
 import com.rmsftc.fsm.CaseBuilder
@@ -996,7 +996,7 @@ fun stateMachine(init: StateMachines.KotlinBuilder.() -> Unit): StateMachine =
  * step. Nested groups ([sequence], [parallel], [race], [deadline]) take a
  * block that builds their steps with another [CommandsBuilder].
  *
- * The built command runs its steps in order ([SequentialCommandGroup]).
+ * The built command runs its steps in order ([SequentialStreamGroup]).
  * For the other shapes — a command that repeats, times out, or runs until a
  * condition — use the fluent methods on the built command itself
  * ([Command.repeatedly], [Command.withTimeout], [Command.until]).
@@ -1077,7 +1077,7 @@ class CommandsBuilder {
     /** Runs the block's steps at the same time, as one step; finishes when all finish. */
     fun parallel(init: CommandsBuilder.() -> Unit): CommandsBuilder {
         val nested = CommandsBuilder().apply(init)
-        steps.add(ParallelCommandGroup(*nested.steps.toTypedArray()))
+        steps.add(ParallelStreamGroup(*nested.steps.toTypedArray()))
         return this
     }
 
@@ -1085,14 +1085,14 @@ class CommandsBuilder {
     fun parallel(block: Consumer<CommandsBuilder>): CommandsBuilder {
         val nested = CommandsBuilder()
         block.accept(nested)
-        steps.add(ParallelCommandGroup(*nested.steps.toTypedArray()))
+        steps.add(ParallelStreamGroup(*nested.steps.toTypedArray()))
         return this
     }
 
     /** Runs the block's steps at the same time, as one step; finishes when the first finishes. */
     fun race(init: CommandsBuilder.() -> Unit): CommandsBuilder {
         val nested = CommandsBuilder().apply(init)
-        steps.add(ParallelRaceGroup(*nested.steps.toTypedArray()))
+        steps.add(ParallelRaceStreamGroup(*nested.steps.toTypedArray()))
         return this
     }
 
@@ -1100,7 +1100,7 @@ class CommandsBuilder {
     fun race(block: Consumer<CommandsBuilder>): CommandsBuilder {
         val nested = CommandsBuilder()
         block.accept(nested)
-        steps.add(ParallelRaceGroup(*nested.steps.toTypedArray()))
+        steps.add(ParallelRaceStreamGroup(*nested.steps.toTypedArray()))
         return this
     }
 
@@ -1110,7 +1110,7 @@ class CommandsBuilder {
      */
     fun deadline(deadline: ICommand, init: CommandsBuilder.() -> Unit): CommandsBuilder {
         val nested = CommandsBuilder().apply(init)
-        steps.add(ParallelDeadlineGroup(deadline, *nested.steps.toTypedArray()))
+        steps.add(ParallelDeadlineStreamGroup(deadline, *nested.steps.toTypedArray()))
         return this
     }
 
@@ -1118,7 +1118,7 @@ class CommandsBuilder {
     fun deadline(deadline: ICommand, block: Consumer<CommandsBuilder>): CommandsBuilder {
         val nested = CommandsBuilder()
         block.accept(nested)
-        steps.add(ParallelDeadlineGroup(deadline, *nested.steps.toTypedArray()))
+        steps.add(ParallelDeadlineStreamGroup(deadline, *nested.steps.toTypedArray()))
         return this
     }
 
@@ -1141,7 +1141,7 @@ class CommandsBuilder {
      * Builds the command: no steps becomes [Commands.none]; one step is
      * returned as-is (wrapped in a one-command group only if it is a bare
      * [ICommand], not a [Command]); several steps become a
-     * [SequentialCommandGroup]. The [priority] and [interruptBehavior] set
+     * [SequentialStreamGroup]. The [priority] and [interruptBehavior] set
      * on this builder are applied to the result.
      */
     fun build(): Command {
@@ -1149,9 +1149,9 @@ class CommandsBuilder {
             0 -> Commands.none()
             1 -> {
                 val only = steps.single()
-                if (only is Command) only else SequentialCommandGroup(only)
+                if (only is Command) only else SequentialStreamGroup(only)
             }
-            else -> SequentialCommandGroup(*steps.toTypedArray())
+            else -> SequentialStreamGroup(*steps.toTypedArray())
         }
         built.priority = priority
         built.interruptionBehavior = interruptionBehavior
