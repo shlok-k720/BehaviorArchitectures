@@ -3,6 +3,7 @@ package com.rmsftc.goap.agent;
 import com.rmsftc.goap.core.GoapAction;
 import com.rmsftc.goap.core.WorldState;
 import com.rmsftc.goap.planner.AStarPlanner;
+import com.rmsftc.goap.logging.Log;
 import com.rmsftc.goap.planner.IPlanner;
 
 import java.util.ArrayList;
@@ -78,6 +79,7 @@ public final class GoapAgent implements IGoapAgent {
         if (current == null) {
             plan = planner.plan(world, activeGoal.getState(), actions);
             replans++;
+            Log.log("goap", "goal " + activeGoal.getName() + " plan " + plan);
             if (!plan.isEmpty()) {
                 current = plan.remove(0);
                 current.perform();

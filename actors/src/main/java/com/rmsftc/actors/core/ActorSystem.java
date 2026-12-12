@@ -1,5 +1,7 @@
 package com.rmsftc.actors.core;
 
+import com.rmsftc.actors.logging.Log;
+
 import com.rmsftc.actors.messaging.DeadLetter;
 
 import java.util.ArrayList;
@@ -59,9 +61,11 @@ public final class ActorSystem implements IActorSystem {
 
     void deadLetter(String recipient, Object message, String reason) {
         deadLetters.add(new DeadLetter(recipient, message, reason));
+        Log.log("actors", "dead letter to " + recipient + ": " + reason);
     }
 
     void reportFailure(String actor, Object message, RuntimeException failure) {
         deadLetters.add(new DeadLetter(actor, message, "handler threw: " + failure));
+        Log.log("actors", actor + " handler threw: " + failure);
     }
 }

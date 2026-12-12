@@ -1,5 +1,7 @@
 package com.rmsftc.dataflow;
 
+import com.rmsftc.dataflow.logging.Log;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +34,7 @@ public final class DataflowRuntime implements IDataflowRuntime {
 
     @Override
     public void reset() {
+        Log.log("dataflow", "reset " + resetters.size() + " stateful nodes");
         for (Runnable resetter : resetters) {
             resetter.run();
         }

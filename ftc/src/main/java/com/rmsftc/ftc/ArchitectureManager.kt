@@ -317,6 +317,26 @@ class ArchitectureManager @JvmOverloads constructor(
      * returned instance and call `Logger.removeLogger(it)` to detach it —
      * calling this twice attaches two loggers and doubles the output.
      */
+    /**
+     * Routes every module's log hook into FTCUtils' Logger, so cmd2,
+     * actors, dataflow, and GOAP events land in the same log systems as
+     * everything else. Call once, e.g. in build().
+     */
+    fun wireLogging() {
+        com.rmsftc.cmd2.logging.Log.setSink { caption, message ->
+            com.rmsftc.utils.logger.Logger.log(caption, message)
+        }
+        com.rmsftc.actors.logging.Log.setSink { caption, message ->
+            com.rmsftc.utils.logger.Logger.log(caption, message)
+        }
+        com.rmsftc.dataflow.logging.Log.setSink { caption, message ->
+            com.rmsftc.utils.logger.Logger.log(caption, message)
+        }
+        com.rmsftc.goap.logging.Log.setSink { caption, message ->
+            com.rmsftc.utils.logger.Logger.log(caption, message)
+        }
+    }
+
     fun telemetryLogger(telemetry: Telemetry): LogSystem {
         return LogSystem { caption, data, timeStampMS ->
             telemetry.addData("$caption ($timeStampMS)", data)

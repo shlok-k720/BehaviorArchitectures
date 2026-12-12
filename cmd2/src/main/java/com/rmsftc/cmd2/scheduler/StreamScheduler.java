@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import com.rmsftc.cmd2.frp.Streams;
+import com.rmsftc.cmd2.logging.Log;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.stream.Collectors;
@@ -157,6 +158,7 @@ public class StreamScheduler implements Scheduler {
     }
 
     private void finish(StreamEntry entry, EndCondition endCondition) {
+        Log.log("cmd2", entry.command.getName() + " ended " + endCondition);
         entries.remove(entry);
         if (entry.lifecycle==CommandLifecycle.QUEUED) return;
         entry.command.end(endCondition);
