@@ -10,6 +10,19 @@ import com.rmsftc.fsm.Case
 import com.rmsftc.fsm.State
 import com.rmsftc.fsm.StateMachine
 import com.rmsftc.utils.blackboard.Blackboard
+import com.rmsftc.actors.core.ActorRef
+import com.rmsftc.actors.core.Actors
+import com.rmsftc.cmd2.command.CommandBase
+import com.rmsftc.cmd2.frp.Stream
+import com.rmsftc.cmd2.frp.Streams
+import com.rmsftc.cmd2.requirements.Token
+import com.rmsftc.cmd2.scheduler.Scheduler as StreamScheduler
+import com.rmsftc.dataflow.BooleanNode
+import com.rmsftc.dataflow.Dataflow
+import com.rmsftc.dataflow.Node
+import com.rmsftc.goap.agent.GoapAgent
+import com.rmsftc.goap.core.GoapAction
+import java.util.function.Consumer
 import java.util.function.Supplier
 
 /**
@@ -53,7 +66,7 @@ class StateMachineCommand(val machine: StateMachine, name: String = "StateMachin
  * Do not also tick this tree somewhere else while the command is running.
  */
 class TreeCommand(val root: BehaviorNode, name: String = "TreeCommand") : Command() {
-    private var lastRunning: NodeStatus = Nodetrue
+    private var lastRunning: NodeStatus = NodeStatus.RUNNING
 
     init {
         this.name = name
@@ -67,7 +80,7 @@ class TreeCommand(val root: BehaviorNode, name: String = "TreeCommand") : Comman
         lastRunning = root.tick()
     }
 
-    override fun isRunning(): Boolean = (lastRunning == Nodetrue)
+    override fun isRunning(): Boolean = (lastRunning == NodeStatus.RUNNING)
 
     override fun end(endCondition: EndCondition): Unit {
         if (endCondition == EndCondition.INTERRUPTED) {
@@ -112,7 +125,7 @@ class CommandCase(state: State, val command: ICommand) : Case(state) {
 class TreeCase(state: State, val root: BehaviorNode) : Case(state) {
     override fun onExecute() {
         val running = root.tick()
-        if (status != Nodetrue) {
+        if (running != NodeStatus.RUNNING) {
             transitionToNext()
         }
     }
@@ -140,7 +153,7 @@ class CommandNode(
     blackboard,
     start = null,
     tick = Supplier {
-        if (command.execute()) Nodetrue else NodeStatus.SUCCESS
+        if (command.execute()) NodeStatus.RUNNING else NodeStatus.SUCCESS
     },
     end = { command.invalidate() }
 )
@@ -164,7 +177,7 @@ class StateMachineNode(
     start = { machine.start() },
     tick = Supplier {
         machine.update()
-        if (machine.isFinished()) NodeStatus.SUCCESS else Nodetrue
+        if (machine.isFinished()) NodeStatus.SUCCESS else NodeStatus.RUNNING
     },
     end = { machine.stop() }
 )
@@ -266,4 +279,65 @@ object ArchitectureConverter {
     @JvmStatic
     fun toNode(case: Case, blackboard: Blackboard, name: String): StateMachineNode =
         StateMachineNode(StateMachine(case), blackboard, name)
+
+    // ---- cmd2 streams / actors / dataflow / GOAP ----
+
+    /** A stream that ticks every actor mailbox each loop. Schedule once. */
+    @JvmStatic
+    fun tickActors(): Stream<Boolean> = Streams.run(Runnable { Actors.tick() })
+
+    /** Sends one actor message, then finishes. */
+    @JvmStatic
+    fun <M> tell(ref: ActorRef<M>, message: M): Stream<Boolean> =
+        Streams.runOnce(Runnable { ref.tell(message) })
+
+    /** Runs a dataflow graph as a stream until [done] is true. */
+    @JvmStatic
+    fun <T> fromNode(output: Node<T>, done: BooleanNode,
+                     vararg requirements: Token): Stream<Boolean> =
+        Streams.run(Runnable {
+            Dataflow.tick()
+            output.get()
+        }).requiring(*requirements).until(java.util.function.BooleanSupplier { done.getAsBoolean() })
+
+    /** Runs a dataflow graph forever, writing output to [sink]. */
+    @JvmStatic
+    fun <T> runNode(output: Node<T>, sink: Consumer<T>,
+                    vararg requirements: Token): Stream<Boolean> =
+        Streams.run(Runnable {
+            Dataflow.tick()
+            sink.accept(output.get())
+        }).requiring(*requirements)
+
+    /** A stream that ticks a GOAP agent until its goal is reached. */
+    @JvmStatic
+    fun runAgent(agent: GoapAgent): Stream<Boolean> =
+        Streams.run(Runnable { agent.tick() }).until(java.util.function.BooleanSupplier { agent.goalReached() })
+
+    /** A stream that ticks a GOAP agent forever (replanning as needed). */
+    @JvmStatic
+    fun tickAgent(agent: GoapAgent): Stream<Boolean> =
+        Streams.run(Runnable { agent.tick() })
+
+    /** A GOAP action whose work is a cmd2 stream. */
+    @JvmStatic
+    fun streamAction(name: String,
+                     stream: Supplier<Stream<Boolean>>): GoapAction.Builder {
+        var running: com.rmsftc.cmd2.command.Command? = null
+        return GoapAction.named(name)
+            .perform {
+                running = stream.get()
+                StreamScheduler.getInstance().schedule(running)
+            }
+            .doneWhen {
+                running == null || StreamScheduler.getInstance()
+                    .getLifecycle(running) ==
+                    com.rmsftc.cmd2.behavior.CommandLifecycle.FINISHED
+            }
+            .onEnd { finished ->
+                if (!finished && running != null) {
+                    StreamScheduler.getInstance().cancel(running)
+                }
+            }
+    }
 }

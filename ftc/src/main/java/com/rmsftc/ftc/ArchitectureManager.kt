@@ -19,10 +19,10 @@ import com.rmsftc.cmd1.ScheduleResult
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd1.cmd.ICommand
-import com.rmsftc.cmd1.cmd.groups.ParallelStreamGroup
-import com.rmsftc.cmd1.cmd.groups.ParallelDeadlineStreamGroup
-import com.rmsftc.cmd1.cmd.groups.ParallelRaceStreamGroup
-import com.rmsftc.cmd1.cmd.groups.SequentialStreamGroup
+import com.rmsftc.cmd1.cmd.groups.ParallelCommandGroup
+import com.rmsftc.cmd1.cmd.groups.ParallelDeadlineGroup
+import com.rmsftc.cmd1.cmd.groups.ParallelRaceGroup
+import com.rmsftc.cmd1.cmd.groups.SequentialCommandGroup
 import com.rmsftc.cmd1.scheduler.Scheduler
 import com.rmsftc.fsm.Case
 import com.rmsftc.fsm.CaseBuilder
@@ -34,6 +34,11 @@ import com.rmsftc.fsm.cases.RunCase
 import com.rmsftc.fsm.cases.StartEndCase
 import com.rmsftc.fsm.cases.WaitCase
 import com.rmsftc.fsm.cases.WaitUntilCase
+import com.rmsftc.actors.core.Actors
+import com.rmsftc.cmd2.frp.Stream
+import com.rmsftc.cmd2.scheduler.Scheduler as StreamScheduler
+import com.rmsftc.dataflow.Dataflow
+import com.rmsftc.goap.agent.GoapAgent
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.utils.logger.LogSystem
 import com.rmsftc.utils.logger.Logger
@@ -87,6 +92,7 @@ class ArchitectureManager @JvmOverloads constructor(
     private var scheduler = Scheduler(clock, isOpModeActive, blackboard)
     private val trees = mutableListOf<ReactiveSelectorNode>()
     private val machines = mutableListOf<StateMachine>()
+    private val agents = mutableListOf<GoapAgent>()
 
     /** The shared blackboard: trees, machines, and scheduled commands all use it. */
     fun blackboard(): Blackboard = blackboard
@@ -251,7 +257,24 @@ class ArchitectureManager @JvmOverloads constructor(
         trees.forEach { it.tick() }
         machines.forEach { it.update() }
         scheduler.execute()
+        StreamScheduler.getInstance().execute()
+        Actors.tick()
+        Dataflow.tick()
+        agents.forEach { it.tick() }
     }
+
+    /** Schedules a cmd2 stream on the shared stream scheduler. */
+    fun scheduleStream(stream: Stream<Boolean>) {
+        StreamScheduler.getInstance().schedule(stream)
+    }
+
+    /** Registers a GOAP agent to tick every loop. Returns it. */
+    fun agent(agent: GoapAgent): GoapAgent {
+        agents.add(agent)
+        return agent
+    }
+
+    fun agents(): List<GoapAgent> = agents.toList()
 
     /** Ticks every managed tree once and returns each result in creation order. */
     fun tickTrees(): List<NodeStatus> = trees.map { it.tick() }
@@ -271,6 +294,10 @@ class ArchitectureManager @JvmOverloads constructor(
         trees.forEach { it.invalidate() }
         machines.forEach { it.stop() }
         scheduler.cancelAll()
+        StreamScheduler.getInstance().cancelAll()
+        Actors.reset()
+        Dataflow.reset()
+        agents.clear()
     }
 
     /** Returns every managed tree and machine to its never-started state, and cancels every command. */
@@ -278,6 +305,10 @@ class ArchitectureManager @JvmOverloads constructor(
         trees.forEach { it.reset() }
         machines.forEach { it.reset() }
         scheduler.reset()
+        StreamScheduler.getInstance().cancelAll()
+        Actors.reset()
+        Dataflow.reset()
+        agents.clear()
     }
 
     /**
@@ -996,7 +1027,7 @@ fun stateMachine(init: StateMachines.KotlinBuilder.() -> Unit): StateMachine =
  * step. Nested groups ([sequence], [parallel], [race], [deadline]) take a
  * block that builds their steps with another [CommandsBuilder].
  *
- * The built command runs its steps in order ([SequentialStreamGroup]).
+ * The built command runs its steps in order ([SequentialCommandGroup]).
  * For the other shapes — a command that repeats, times out, or runs until a
  * condition — use the fluent methods on the built command itself
  * ([Command.repeatedly], [Command.withTimeout], [Command.until]).
@@ -1077,7 +1108,7 @@ class CommandsBuilder {
     /** Runs the block's steps at the same time, as one step; finishes when all finish. */
     fun parallel(init: CommandsBuilder.() -> Unit): CommandsBuilder {
         val nested = CommandsBuilder().apply(init)
-        steps.add(ParallelStreamGroup(*nested.steps.toTypedArray()))
+        steps.add(ParallelCommandGroup(*nested.steps.toTypedArray()))
         return this
     }
 
@@ -1085,14 +1116,14 @@ class CommandsBuilder {
     fun parallel(block: Consumer<CommandsBuilder>): CommandsBuilder {
         val nested = CommandsBuilder()
         block.accept(nested)
-        steps.add(ParallelStreamGroup(*nested.steps.toTypedArray()))
+        steps.add(ParallelCommandGroup(*nested.steps.toTypedArray()))
         return this
     }
 
     /** Runs the block's steps at the same time, as one step; finishes when the first finishes. */
     fun race(init: CommandsBuilder.() -> Unit): CommandsBuilder {
         val nested = CommandsBuilder().apply(init)
-        steps.add(ParallelRaceStreamGroup(*nested.steps.toTypedArray()))
+        steps.add(ParallelRaceGroup(*nested.steps.toTypedArray()))
         return this
     }
 
@@ -1100,7 +1131,7 @@ class CommandsBuilder {
     fun race(block: Consumer<CommandsBuilder>): CommandsBuilder {
         val nested = CommandsBuilder()
         block.accept(nested)
-        steps.add(ParallelRaceStreamGroup(*nested.steps.toTypedArray()))
+        steps.add(ParallelRaceGroup(*nested.steps.toTypedArray()))
         return this
     }
 
@@ -1110,7 +1141,7 @@ class CommandsBuilder {
      */
     fun deadline(deadline: ICommand, init: CommandsBuilder.() -> Unit): CommandsBuilder {
         val nested = CommandsBuilder().apply(init)
-        steps.add(ParallelDeadlineStreamGroup(deadline, *nested.steps.toTypedArray()))
+        steps.add(ParallelDeadlineGroup(deadline, *nested.steps.toTypedArray()))
         return this
     }
 
@@ -1118,7 +1149,7 @@ class CommandsBuilder {
     fun deadline(deadline: ICommand, block: Consumer<CommandsBuilder>): CommandsBuilder {
         val nested = CommandsBuilder()
         block.accept(nested)
-        steps.add(ParallelDeadlineStreamGroup(deadline, *nested.steps.toTypedArray()))
+        steps.add(ParallelDeadlineGroup(deadline, *nested.steps.toTypedArray()))
         return this
     }
 
@@ -1141,7 +1172,7 @@ class CommandsBuilder {
      * Builds the command: no steps becomes [Commands.none]; one step is
      * returned as-is (wrapped in a one-command group only if it is a bare
      * [ICommand], not a [Command]); several steps become a
-     * [SequentialStreamGroup]. The [priority] and [interruptBehavior] set
+     * [SequentialCommandGroup]. The [priority] and [interruptBehavior] set
      * on this builder are applied to the result.
      */
     fun build(): Command {
@@ -1149,9 +1180,9 @@ class CommandsBuilder {
             0 -> Commands.none()
             1 -> {
                 val only = steps.single()
-                if (only is Command) only else SequentialStreamGroup(only)
+                if (only is Command) only else SequentialCommandGroup(only)
             }
-            else -> SequentialStreamGroup(*steps.toTypedArray())
+            else -> SequentialCommandGroup(*steps.toTypedArray())
         }
         built.priority = priority
         built.interruptionBehavior = interruptionBehavior
