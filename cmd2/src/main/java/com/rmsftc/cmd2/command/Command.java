@@ -6,7 +6,10 @@ import com.rmsftc.cmd2.behavior.ConflictBehavior;
 import com.rmsftc.cmd2.behavior.InterruptionBehavior;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.priority.Priority;
+import com.rmsftc.cmd2.behavior.CommandLifecycle;
+import com.rmsftc.cmd2.behavior.ScheduleResult;
 import com.rmsftc.cmd2.requirements.Token;
+import com.rmsftc.cmd2.scheduler.Scheduler;
 import java.util.Collections;
 import java.util.Set;
 
@@ -76,6 +79,21 @@ public interface Command {
 
     default BlockedBehavior getBlockedBehavior() {
         return BlockedBehavior.CANCEL;
+    }
+
+    /** Schedules this command on the shared scheduler. */
+    default ScheduleResult schedule() {
+        return Scheduler.getInstance().schedule(this);
+    }
+
+    /** Cancels this command if it is scheduled. */
+    default void cancel() {
+        Scheduler.getInstance().cancel(this);
+    }
+
+    /** True while this command is queued, running, or suspended. */
+    default boolean isScheduled() {
+        return Scheduler.getInstance().getLifecycle(this) != CommandLifecycle.FINISHED;
     }
 
     static CommandBuilder builder() {

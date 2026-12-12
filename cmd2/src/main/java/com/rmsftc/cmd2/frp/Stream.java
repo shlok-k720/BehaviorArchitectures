@@ -1,5 +1,6 @@
 package com.rmsftc.cmd2.frp;
 
+import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.command.CommandBase;
 import com.rmsftc.cmd2.requirements.Token;
 
@@ -132,6 +133,24 @@ public abstract class Stream<T> extends CommandBase {
     public Stream<T> subscribe(Consumer<T> consumer) {
         subscribers.add(consumer);
         return this;
+    }
+
+    /**
+     * Schedules {@code command} each time the value changes, while this
+     * stream is scheduled. The command is scheduled as-is, so use a fresh
+     * instance per change via {@link #subscribe(Supplier)} if it can run
+     * more than once. For "run while true", use a Trigger on this stream.
+     */
+    public Stream<T> subscribe(Command command) {
+        return subscribe(value -> command.schedule());
+    }
+
+    /**
+     * Schedules a fresh command from {@code factory} each time the value
+     * changes, while this stream is scheduled.
+     */
+    public Stream<T> subscribe(Supplier<? extends Command> factory) {
+        return subscribe(value -> factory.get().schedule());
     }
 
     // Operators. Each returns a new stream carrying this stream's
