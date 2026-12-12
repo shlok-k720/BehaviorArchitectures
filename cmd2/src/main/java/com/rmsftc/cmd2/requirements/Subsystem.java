@@ -49,6 +49,11 @@ public abstract class Subsystem extends Token {
      * main way to make commands in cmd2; subsystems expose stream
      * factories and the stream is scheduled directly.
      */
+    /** Sets a stream as this subsystem's default command. */
+    public void setDefaultStream(com.rmsftc.cmd2.frp.Stream<?> stream) {
+        setDefaultCommand(stream.requiring(this));
+    }
+
     protected <T> com.rmsftc.cmd2.frp.Stream<T> stream(
             java.util.function.Supplier<T> supplier) {
         return com.rmsftc.cmd2.frp.Streams.source(supplier).requiring(this);

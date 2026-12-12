@@ -6,6 +6,12 @@ import java.util.function.LongUnaryOperator;
 
 /** A {@link Node} of long, with primitive operators. */
 public class LongNode extends Node<Long> {
+    @Override
+    public LongNode named(String name) {
+        super.named(name);
+        return this;
+    }
+
     private final LongSupplier compute;
 
     private LongNode(LongSupplier compute) {

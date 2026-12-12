@@ -23,6 +23,11 @@ public class Trigger {
     private final List<Binding> bindings = new ArrayList<>();
     private boolean previous;
 
+    /** A trigger driven by a boolean stream. */
+    public Trigger(com.rmsftc.cmd2.frp.Stream<Boolean> stream) {
+        this(stream::get);
+    }
+
     public Trigger(BooleanSupplier condition) {
         this.condition = condition;
         this.previous = condition.getAsBoolean();

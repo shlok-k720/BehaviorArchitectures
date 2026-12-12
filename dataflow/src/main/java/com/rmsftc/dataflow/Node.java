@@ -18,6 +18,18 @@ public abstract class Node<T> {
     private final List<Consumer<T>> subscribers = new ArrayList<>();
     private T lastNotified;
     private boolean hasNotified;
+    private String name;
+
+    /** Names this node for {@link Dataflow#dump()} telemetry. Returns this. */
+    public Node<T> named(String name) {
+        this.name = name;
+        Dataflow.registerNamed(this);
+        return this;
+    }
+
+    public String name() {
+        return name;
+    }
 
     protected abstract T compute();
 
@@ -109,6 +121,43 @@ public abstract class Node<T> {
         subscribers.add(consumer);
         Dataflow.registerSubscription(this);
         return this;
+    }
+
+    /** Accumulates state: output = accumulator(previous output, input). */
+    public <R> Node<R> scan(R seed, java.util.function.BiFunction<R, T, R> accumulator) {
+        Node<T> self = this;
+        return new Node<R>() {
+            private R state = seed;
+            private long lastTick = -1;
+
+            {
+                Dataflow.registerReset(() -> {
+                    state = seed;
+                    lastTick = -1;
+                });
+            }
+
+            @Override
+            protected R compute() {
+                long now = Dataflow.tickId();
+                if (lastTick != now) {
+                    lastTick = now;
+                    state = accumulator.apply(state, self.get());
+                }
+                return state;
+            }
+        };
+    }
+
+    /** Follows {@code other} while {@code condition} is true, else this node. */
+    public Node<T> switchTo(BooleanNode condition, Node<T> other) {
+        Node<T> self = this;
+        return new Node<T>() {
+            @Override
+            protected T compute() {
+                return condition.getAsBoolean() ? other.get() : self.get();
+            }
+        };
     }
 
     void evaluateSubscription() {

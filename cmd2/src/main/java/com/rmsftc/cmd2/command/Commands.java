@@ -164,6 +164,12 @@ public final class Commands {
         };
     }
 
+    /** A stream source as a command. FRP is cmd2's main authoring style. */
+    public static <T> com.rmsftc.cmd2.frp.Stream<T> stream(
+            java.util.function.Supplier<T> supplier, Token... requirements) {
+        return com.rmsftc.cmd2.frp.Streams.source(supplier).requiring(requirements);
+    }
+
     /** Schedules the command directly and waits for it. See {@link ProxyCommand}. */
     public static CommandBase proxy(Command command) {
         return new ProxyCommand(command);

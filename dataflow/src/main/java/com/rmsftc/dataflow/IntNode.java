@@ -6,6 +6,12 @@ import java.util.function.IntUnaryOperator;
 
 /** A {@link Node} of int, with primitive operators. */
 public class IntNode extends Node<Integer> {
+    @Override
+    public IntNode named(String name) {
+        super.named(name);
+        return this;
+    }
+
     private final IntSupplier compute;
 
     private IntNode(IntSupplier compute) {

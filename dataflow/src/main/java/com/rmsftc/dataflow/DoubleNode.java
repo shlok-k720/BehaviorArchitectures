@@ -7,6 +7,12 @@ import java.util.function.DoubleUnaryOperator;
 
 /** A {@link Node} of double, with primitive operators so call sites stay clean. */
 public class DoubleNode extends Node<Double> {
+    @Override
+    public DoubleNode named(String name) {
+        super.named(name);
+        return this;
+    }
+
     private final DoubleSupplier compute;
 
     private DoubleNode(DoubleSupplier compute) {
@@ -70,6 +76,7 @@ public class DoubleNode extends Node<Double> {
     /** Exponential smoothing: output moves {@code alpha} of the way to input each tick. */
     public DoubleNode lowPass(double alpha) {
         double[] state = {Double.NaN};
+        Dataflow.registerReset(() -> state[0] = Double.NaN);
         return new DoubleNode(() -> {
             double input = getAsDouble();
             state[0] = Double.isNaN(state[0]) ? input : state[0] + alpha * (input - state[0]);
@@ -81,6 +88,10 @@ public class DoubleNode extends Node<Double> {
     public DoubleNode rateLimit(double maxPerSecond) {
         double[] state = {Double.NaN};
         long[] lastMs = {-1};
+        Dataflow.registerReset(() -> {
+            state[0] = Double.NaN;
+            lastMs[0] = -1;
+        });
         return new DoubleNode(() -> {
             double input = getAsDouble();
             long now = System.currentTimeMillis();
@@ -105,6 +116,11 @@ public class DoubleNode extends Node<Double> {
         double[] integral = {0};
         double[] previousError = {Double.NaN};
         long[] lastMs = {-1};
+        Dataflow.registerReset(() -> {
+            integral[0] = 0;
+            previousError[0] = Double.NaN;
+            lastMs[0] = -1;
+        });
         return new DoubleNode(() -> {
             double error = setpoint.getAsDouble() - measurement.getAsDouble();
             long now = System.currentTimeMillis();
@@ -115,6 +131,31 @@ public class DoubleNode extends Node<Double> {
                     ? 0 : (error - previousError[0]) / dt;
             previousError[0] = error;
             return kP * error + kI * integral[0] + kD * derivative;
+        });
+    }
+
+    /** Average of the last {@code window} ticks. */
+    public DoubleNode movingAverage(int window) {
+        java.util.ArrayDeque<Double> samples = new java.util.ArrayDeque<>();
+        Dataflow.registerReset(samples::clear);
+        return new DoubleNode(() -> {
+            samples.addLast(getAsDouble());
+            while (samples.size() > window) samples.removeFirst();
+            double sum = 0;
+            for (double sample : samples) sum += sample;
+            return sum / samples.size();
+        });
+    }
+
+    /** Holds the last value while {@code hold} is true; follows input otherwise. */
+    public DoubleNode hold(BooleanNode hold) {
+        double[] held = {Double.NaN};
+        Dataflow.registerReset(() -> held[0] = Double.NaN);
+        return new DoubleNode(() -> {
+            if (!hold.getAsBoolean() || Double.isNaN(held[0])) {
+                held[0] = getAsDouble();
+            }
+            return held[0];
         });
     }
 
