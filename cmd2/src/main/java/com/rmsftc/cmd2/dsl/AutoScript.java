@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import com.rmsftc.cmd2.frp.Stream;
 
 /**
  * A small builder DSL for autos. Steps are commands or streams (streams
@@ -44,7 +45,7 @@ public class AutoScript {
     public AutoScript repeatUntil(BooleanSupplier done, Consumer<AutoScript> block) {
         AutoScript inner = new AutoScript();
         block.accept(inner);
-        com.rmsftc.cmd2.frp.Stream<Boolean> body = new SequentialCommandGroup(inner.steps.toArray(new Command[0]));
+        Stream<Boolean> body = new SequentialCommandGroup(inner.steps.toArray(new Command[0]));
         steps.add(body.repeatedly().until(done));
         return this;
     }
@@ -52,16 +53,16 @@ public class AutoScript {
     public AutoScript timeout(long millis, Consumer<AutoScript> block) {
         AutoScript inner = new AutoScript();
         block.accept(inner);
-        com.rmsftc.cmd2.frp.Stream<Boolean> body = new SequentialCommandGroup(inner.steps.toArray(new Command[0]));
+        Stream<Boolean> body = new SequentialCommandGroup(inner.steps.toArray(new Command[0]));
         steps.add(body.withTimeout(millis));
         return this;
     }
 
-    public com.rmsftc.cmd2.frp.Stream<Boolean> build() {
+    public Stream<Boolean> build() {
         return new SequentialCommandGroup(steps.toArray(new Command[0]));
     }
 
-    public static com.rmsftc.cmd2.frp.Stream<Boolean> script(Consumer<AutoScript> block) {
+    public static Stream<Boolean> script(Consumer<AutoScript> block) {
         AutoScript script = new AutoScript();
         block.accept(script);
         return script.build();

@@ -3,6 +3,7 @@ package com.rmsftc.cmd2.command;
 import com.rmsftc.cmd2.behavior.CommandLifecycle;
 import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.scheduler.Scheduler;
+import com.rmsftc.cmd2.frp.Stream;
 
 /**
  * Schedules another command directly on the scheduler and finishes when
@@ -11,7 +12,7 @@ import com.rmsftc.cmd2.scheduler.Scheduler;
  * claiming the inner command's tokens. The inner command is not marked
  * composed.
  */
-public class ProxyCommand extends com.rmsftc.cmd2.frp.Stream<Boolean> {
+public class ProxyCommand extends Stream<Boolean> {
     private final Command inner;
 
     public ProxyCommand(Command inner) {

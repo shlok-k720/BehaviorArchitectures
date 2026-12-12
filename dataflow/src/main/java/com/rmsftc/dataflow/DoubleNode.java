@@ -4,6 +4,7 @@ import java.util.function.DoubleBinaryOperator;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.DoubleUnaryOperator;
+import java.util.ArrayDeque;
 
 /** A {@link Node} of double, with primitive operators so call sites stay clean. */
 public class DoubleNode extends Node<Double> {
@@ -136,7 +137,7 @@ public class DoubleNode extends Node<Double> {
 
     /** Average of the last {@code window} ticks. */
     public DoubleNode movingAverage(int window) {
-        java.util.ArrayDeque<Double> samples = new java.util.ArrayDeque<>();
+        ArrayDeque<Double> samples = new ArrayDeque<>();
         Dataflow.registerReset(samples::clear);
         return new DoubleNode(() -> {
             samples.addLast(getAsDouble());

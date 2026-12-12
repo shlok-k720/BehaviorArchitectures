@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import com.rmsftc.cmd2.frp.Stream;
 
 public class CommandBuilder {
     private String name = "CommandBuilder";
@@ -75,13 +76,13 @@ public class CommandBuilder {
         return this;
     }
 
-    public com.rmsftc.cmd2.frp.Stream<Boolean> build() {
+    public Stream<Boolean> build() {
         Runnable initialize = this.initialize;
         Runnable execute = this.execute;
         BooleanSupplier isFinished = this.isFinished;
         Consumer<EndCondition> end = this.end;
-        com.rmsftc.cmd2.frp.Stream<Boolean> command =
-                com.rmsftc.cmd2.frp.Stream.lifecycle(name, initialize, execute, isFinished, end);
+        Stream<Boolean> command =
+                Stream.lifecycle(name, initialize, execute, isFinished, end);
         command.addRequirements(requirements.toArray(new Token[0]));
         command.withPriority(priority.getValue());
         command.withInterruptionBehavior(interruptionBehavior);

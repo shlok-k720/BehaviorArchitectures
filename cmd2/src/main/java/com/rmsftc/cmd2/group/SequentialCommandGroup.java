@@ -2,6 +2,7 @@ package com.rmsftc.cmd2.group;
 
 import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.command.Command;
+import java.util.Collections;
 
 /** Runs children one at a time, in order. Finishes when the last one does. */
 public class SequentialCommandGroup extends CommandGroupBase {
@@ -30,7 +31,7 @@ public class SequentialCommandGroup extends CommandGroupBase {
         if (!isChildRunning(children.get(index))) {
             // Resumed after suspend: the child was ended with SUSPENDED and
             // untracked; re-track it without re-initializing.
-            resumeChildren(java.util.Collections.singletonList(children.get(index)));
+            resumeChildren(Collections.singletonList(children.get(index)));
         }
         if (executeChild(children.get(index))) {
             advance();

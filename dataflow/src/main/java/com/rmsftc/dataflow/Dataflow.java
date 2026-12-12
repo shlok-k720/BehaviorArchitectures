@@ -2,6 +2,8 @@ package com.rmsftc.dataflow;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * The dataflow clock. Call {@link #tick()} once per loop: it advances the
@@ -54,8 +56,8 @@ public final class Dataflow {
     }
 
     /** Every named node's current value, for telemetry/logging. */
-    public static java.util.Map<String, Object> dump() {
-        java.util.Map<String, Object> values = new java.util.LinkedHashMap<>();
+    public static Map<String, Object> dump() {
+        Map<String, Object> values = new LinkedHashMap<>();
         for (Node<?> node : named) {
             values.put(node.name(), node.get());
         }

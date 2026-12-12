@@ -4,6 +4,8 @@ import com.rmsftc.cmd2.command.Command;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.rmsftc.cmd2.behavior.EndCondition;
+import com.rmsftc.cmd2.behavior.EndCondition;
 
 /** Runs all children at the same time. Finishes when every child has. */
 public class ParallelCommandGroup extends CommandGroupBase {
@@ -43,8 +45,8 @@ public class ParallelCommandGroup extends CommandGroupBase {
     }
 
     @Override
-    public void end(com.rmsftc.cmd2.behavior.EndCondition endCondition) {
-        if (endCondition == com.rmsftc.cmd2.behavior.EndCondition.SUSPENDED) {
+    public void end(EndCondition endCondition) {
+        if (endCondition == EndCondition.SUSPENDED) {
             suspendedChildren.clear();
             suspendedChildren.addAll(snapshotRunningChildren());
         }

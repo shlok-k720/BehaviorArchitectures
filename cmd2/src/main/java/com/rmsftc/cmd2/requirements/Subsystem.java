@@ -1,4 +1,8 @@
 package com.rmsftc.cmd2.requirements;
+import com.rmsftc.cmd2.command.Command;
+import com.rmsftc.cmd2.frp.Stream;
+import com.rmsftc.cmd2.frp.Streams;
+import java.util.function.Supplier;
 
 /**
  * A named mechanism on the robot (intake, shooter, drivetrain). A
@@ -15,7 +19,7 @@ package com.rmsftc.cmd2.requirements;
  */
 public abstract class Subsystem extends Token {
     private final String name;
-    private com.rmsftc.cmd2.command.Command defaultCommand;
+    private Command defaultCommand;
 
     protected Subsystem(String name) {
         this.name = name;
@@ -32,11 +36,11 @@ public abstract class Subsystem extends Token {
      * scheduled commands' requirements — no registration call needed.
      * The default command must require this subsystem.
      */
-    public void setDefaultCommand(com.rmsftc.cmd2.command.Command command) {
+    public void setDefaultCommand(Command command) {
         this.defaultCommand = command;
     }
 
-    public com.rmsftc.cmd2.command.Command getDefaultCommand() {
+    public Command getDefaultCommand() {
         return defaultCommand;
     }
 
@@ -50,12 +54,12 @@ public abstract class Subsystem extends Token {
      * factories and the stream is scheduled directly.
      */
     /** Sets a stream as this subsystem's default command. */
-    public void setDefaultStream(com.rmsftc.cmd2.frp.Stream<?> stream) {
+    public void setDefaultStream(Stream<?> stream) {
         setDefaultCommand(stream.requiring(this));
     }
 
-    protected <T> com.rmsftc.cmd2.frp.Stream<T> stream(
-            java.util.function.Supplier<T> supplier) {
-        return com.rmsftc.cmd2.frp.Streams.source(supplier).requiring(this);
+    protected <T> Stream<T> stream(
+            Supplier<T> supplier) {
+        return Streams.source(supplier).requiring(this);
     }
 }

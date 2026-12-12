@@ -9,10 +9,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import com.rmsftc.cmd2.behavior.EndCondition;
+import java.util.ArrayDeque;
+import java.util.function.BooleanSupplier;
 
 /**
  * A stream of values over time — and a command. FRP is cmd2's main way of
@@ -55,8 +59,8 @@ public abstract class Stream<T> extends CommandBase {
      */
     public static Stream<Boolean> lifecycle(String name, Runnable initialize,
                                             Runnable loop,
-                                            java.util.function.BooleanSupplier done,
-                                            java.util.function.Consumer<com.rmsftc.cmd2.behavior.EndCondition> end) {
+                                            BooleanSupplier done,
+                                            Consumer<EndCondition> end) {
         return new Stream<Boolean>(name) {
             @Override
             public void initialize() {
@@ -75,7 +79,7 @@ public abstract class Stream<T> extends CommandBase {
             }
 
             @Override
-            public void end(com.rmsftc.cmd2.behavior.EndCondition condition) {
+            public void end(EndCondition condition) {
                 end.accept(condition);
             }
         };
@@ -326,7 +330,7 @@ public abstract class Stream<T> extends CommandBase {
     public Stream<T> delay(long millis) {
         Stream<T> self = this;
         return derived("delay", new Supplier<T>() {
-            private final java.util.ArrayDeque<Object[]> queue = new java.util.ArrayDeque<>();
+            private final ArrayDeque<Object[]> queue = new ArrayDeque<>();
             private T emitted;
 
             @Override

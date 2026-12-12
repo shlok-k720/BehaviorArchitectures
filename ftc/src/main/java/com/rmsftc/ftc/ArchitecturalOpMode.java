@@ -1,6 +1,7 @@
 package com.rmsftc.ftc;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import java.util.function.BooleanSupplier;
 
 /**
  * A LinearOpMode base class that runs all three architectures through one
@@ -117,7 +118,7 @@ public class ArchitecturalOpMode extends LinearOpMode {
      * pressed). Split out (package-private) so unit tests can drive it
      * without a real OpMode.
      */
-    void runInitLoop(java.util.function.BooleanSupplier inInit) {
+    void runInitLoop(BooleanSupplier inInit) {
         while (inInit.getAsBoolean()) {
             onInitLoop();
             telemetry.update();
@@ -130,7 +131,7 @@ public class ArchitecturalOpMode extends LinearOpMode {
      * {@link #runStop}). Split out (package-private) so unit tests can
      * drive the lifecycle without a real OpMode start.
      */
-    void runLoop(java.util.function.BooleanSupplier active) {
+    void runLoop(BooleanSupplier active) {
         onStart();
         manager.startAll();
         while (active.getAsBoolean()) {

@@ -6,6 +6,8 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.BiFunction;
+import java.util.function.Predicate;
 
 /**
  * A value that updates every tick, computed from other nodes.
@@ -68,7 +70,7 @@ public abstract class Node<T> {
     }
 
     public static <A, B, R> Node<R> combine(Node<A> a, Node<B> b,
-                                            java.util.function.BiFunction<A, B, R> function) {
+                                            BiFunction<A, B, R> function) {
         return new Node<R>() {
             @Override
             protected R compute() {
@@ -78,7 +80,7 @@ public abstract class Node<T> {
     }
 
     /** Holds the last value that passed the filter; initial until one does. */
-    public Node<T> filter(java.util.function.Predicate<T> predicate, T initial) {
+    public Node<T> filter(Predicate<T> predicate, T initial) {
         Node<T> self = this;
         return new Node<T>() {
             private T held = initial;
@@ -124,7 +126,7 @@ public abstract class Node<T> {
     }
 
     /** Accumulates state: output = accumulator(previous output, input). */
-    public <R> Node<R> scan(R seed, java.util.function.BiFunction<R, T, R> accumulator) {
+    public <R> Node<R> scan(R seed, BiFunction<R, T, R> accumulator) {
         Node<T> self = this;
         return new Node<R>() {
             private R state = seed;

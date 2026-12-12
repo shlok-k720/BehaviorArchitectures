@@ -1,6 +1,14 @@
 package com.rmsftc.cmd2.command;
 
 import com.rmsftc.cmd2.behavior.EndCondition;
+import com.rmsftc.cmd2.behavior.BlockedBehavior;
+import com.rmsftc.cmd2.behavior.ConflictBehavior;
+import com.rmsftc.cmd2.behavior.InterruptionBehavior;
+import com.rmsftc.cmd2.frp.Stream;
+import com.rmsftc.cmd2.priority.Priority;
+import com.rmsftc.cmd2.requirements.Token;
+import java.util.Collections;
+import java.util.Set;
 
 /**
  * A command: one thing the robot does over time. This is a functional
@@ -12,7 +20,7 @@ import com.rmsftc.cmd2.behavior.EndCondition;
  * </pre>
  *
  * Everything else has a default. In cmd2, most commands are streams
- * ({@link com.rmsftc.cmd2.frp.Stream} extends {@link CommandBase}):
+ * ({@link Stream} extends {@link CommandBase}):
  * FRP is the main authoring style, and plain commands are the fallback
  * for lifecycle-shaped logic.
  */
@@ -50,24 +58,24 @@ public interface Command {
     }
 
     /** Subsystems/tokens this command claims. Empty for a bare lambda. */
-    default java.util.Set<com.rmsftc.cmd2.requirements.Token> getRequirements() {
-        return java.util.Collections.emptySet();
+    default Set<Token> getRequirements() {
+        return Collections.emptySet();
     }
 
-    default com.rmsftc.cmd2.priority.Priority priority() {
-        return com.rmsftc.cmd2.priority.Priority.defaultPriority();
+    default Priority priority() {
+        return Priority.defaultPriority();
     }
 
-    default com.rmsftc.cmd2.behavior.InterruptionBehavior getInterruptionBehavior() {
-        return com.rmsftc.cmd2.behavior.InterruptionBehavior.CANCEL_SELF;
+    default InterruptionBehavior getInterruptionBehavior() {
+        return InterruptionBehavior.CANCEL_SELF;
     }
 
-    default com.rmsftc.cmd2.behavior.ConflictBehavior getConflictBehavior() {
-        return com.rmsftc.cmd2.behavior.ConflictBehavior.OVERRIDE;
+    default ConflictBehavior getConflictBehavior() {
+        return ConflictBehavior.OVERRIDE;
     }
 
-    default com.rmsftc.cmd2.behavior.BlockedBehavior getBlockedBehavior() {
-        return com.rmsftc.cmd2.behavior.BlockedBehavior.CANCEL;
+    default BlockedBehavior getBlockedBehavior() {
+        return BlockedBehavior.CANCEL;
     }
 
     static CommandBuilder builder() {

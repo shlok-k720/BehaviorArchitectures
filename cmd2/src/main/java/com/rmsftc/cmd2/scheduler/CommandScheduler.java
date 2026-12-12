@@ -16,12 +16,16 @@ import com.rmsftc.cmd2.trigger.Trigger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import com.rmsftc.cmd2.frp.Streams;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.stream.Collectors;
 
 public class CommandScheduler implements Scheduler {
 
     private final List<CommandEntry> entries = new ArrayList<>();
     private final List<Trigger> triggers = new ArrayList<>();
-    private final Set<Subsystem> subsystems = new java.util.HashSet<>();
+    private final Set<Subsystem> subsystems = new HashSet<>();
 
     @Override
     public void addTrigger(Trigger trigger) {
@@ -30,7 +34,7 @@ public class CommandScheduler implements Scheduler {
 
     /** Subsystems discovered so far from scheduled commands' requirements. */
     public Set<Subsystem> getSubsystems() {
-        return java.util.Collections.unmodifiableSet(subsystems);
+        return Collections.unmodifiableSet(subsystems);
     }
 
 
@@ -96,7 +100,7 @@ public class CommandScheduler implements Scheduler {
 
     @Override
     public void execute() {
-        com.rmsftc.cmd2.frp.Streams.tick();
+        Streams.tick();
         for (Trigger trigger : new ArrayList<>(triggers)) {
             trigger.poll();
         }
@@ -149,7 +153,7 @@ public class CommandScheduler implements Scheduler {
                 commandEntry -> commandEntry.command != command && commandEntry.command.getRequirements().stream().anyMatch(
                         token -> command.getRequirements().contains(token)
                 )
-        ).filter(entry -> entry.lifecycle==CommandLifecycle.RUNNING).map(commandEntry -> commandEntry.command).collect(java.util.stream.Collectors.toSet());
+        ).filter(entry -> entry.lifecycle==CommandLifecycle.RUNNING).map(commandEntry -> commandEntry.command).collect(Collectors.toSet());
     }
 
     private void finish(CommandEntry entry, EndCondition endCondition) {

@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import com.rmsftc.cmd2.behavior.CommandLifecycle;
+import com.rmsftc.cmd2.frp.Stream;
 
 /**
  * A boolean condition polled every scheduler tick, with bindings that
@@ -24,7 +26,7 @@ public class Trigger {
     private boolean previous;
 
     /** A trigger driven by a boolean stream. */
-    public Trigger(com.rmsftc.cmd2.frp.Stream<Boolean> stream) {
+    public Trigger(Stream<Boolean> stream) {
         this(stream::get);
     }
 
@@ -109,7 +111,7 @@ public class Trigger {
             if (!rising) return;
             Scheduler scheduler = Scheduler.getInstance();
             if (scheduler.getLifecycle(command)
-                    == com.rmsftc.cmd2.behavior.CommandLifecycle.FINISHED) {
+                    == CommandLifecycle.FINISHED) {
                 scheduler.schedule(command);
             } else {
                 scheduler.cancel(command);

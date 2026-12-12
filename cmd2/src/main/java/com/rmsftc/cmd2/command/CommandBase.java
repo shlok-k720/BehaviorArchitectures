@@ -19,6 +19,9 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import com.rmsftc.cmd2.frp.Stream;
+import com.rmsftc.cmd2.scheduler.ComposedCommands;
+import com.rmsftc.cmd2.scheduler.ComposedCommands;
 
 /**
  * The full-featured command base class, modeled on SolversLib's
@@ -27,7 +30,7 @@ import java.util.function.Consumer;
  * scheduling helpers, and decorators ({@link #andThen}, {@link #alongWith},
  * {@link #withTimeout}, and friends).
  *
- * <p>Most cmd2 commands are streams ({@link com.rmsftc.cmd2.frp.Stream}
+ * <p>Most cmd2 commands are streams ({@link Stream}
  * extends this class); extend CommandBase directly only when the logic is
  * genuinely lifecycle-shaped. Call {@link #addRequirements} in your
  * constructor and override the lifecycle methods you need. Defaults: no requirements,
@@ -157,7 +160,7 @@ public abstract class CommandBase implements Command {
     // scheduled separately.
 
     /** Runs this command, then the others, one at a time. */
-    public com.rmsftc.cmd2.frp.Stream<Boolean> andThen(Command... next) {
+    public Stream<Boolean> andThen(Command... next) {
         // children are marked composed by the group constructor
         Command[] all = new Command[next.length + 1];
         all[0] = this;
@@ -166,7 +169,7 @@ public abstract class CommandBase implements Command {
     }
 
     /** Runs this command and the others at the same time; finishes when all do. */
-    public com.rmsftc.cmd2.frp.Stream<Boolean> alongWith(Command... others) {
+    public Stream<Boolean> alongWith(Command... others) {
         Command[] all = new Command[others.length + 1];
         all[0] = this;
         System.arraycopy(others, 0, all, 1, others.length);
@@ -174,7 +177,7 @@ public abstract class CommandBase implements Command {
     }
 
     /** Runs this command and the others at the same time; finishes when the first does. */
-    public com.rmsftc.cmd2.frp.Stream<Boolean> raceWith(Command... others) {
+    public Stream<Boolean> raceWith(Command... others) {
         Command[] all = new Command[others.length + 1];
         all[0] = this;
         System.arraycopy(others, 0, all, 1, others.length);
@@ -182,34 +185,34 @@ public abstract class CommandBase implements Command {
     }
 
     /** Runs this command and the others; finishes when this command does. */
-    public com.rmsftc.cmd2.frp.Stream<Boolean> withDeadline(Command... others) {
+    public Stream<Boolean> withDeadline(Command... others) {
         return new ParallelDeadlineGroup(this, others);
     }
 
     /** Runs this command and the others; finishes when {@code deadline} does. */
-    public com.rmsftc.cmd2.frp.Stream<Boolean> deadlineWith(Command deadline) {
+    public Stream<Boolean> deadlineWith(Command deadline) {
         return new ParallelDeadlineGroup(deadline, this);
     }
 
     /** Interrupts this command if it runs longer than {@code timeoutMs}. */
-    public com.rmsftc.cmd2.frp.Stream<Boolean> withTimeout(long timeoutMs) {
+    public Stream<Boolean> withTimeout(long timeoutMs) {
         return raceWith(new WaitCommand(timeoutMs));
     }
 
     /** Interrupts this command as soon as {@code condition} becomes true. */
-    public com.rmsftc.cmd2.frp.Stream<Boolean> until(BooleanSupplier condition) {
+    public Stream<Boolean> until(BooleanSupplier condition) {
         return raceWith(new WaitUntilCommand(condition));
     }
 
     /** Runs this command only while {@code condition} stays true. */
-    public com.rmsftc.cmd2.frp.Stream<Boolean> onlyWhile(BooleanSupplier condition) {
+    public Stream<Boolean> onlyWhile(BooleanSupplier condition) {
         return raceWith(new WaitUntilCommand(() -> !condition.getAsBoolean()));
     }
 
     /** Restarts this command every time it finishes, forever. */
     public CommandBase repeatedly() {
         CommandBase self = this;
-        com.rmsftc.cmd2.scheduler.ComposedCommands.markComposed(self, name + " (repeated)");
+        ComposedCommands.markComposed(self, name + " (repeated)");
         return new CommandBase(name + " (repeated)") {
             @Override
             public void initialize() {
@@ -240,7 +243,7 @@ public abstract class CommandBase implements Command {
     /** Runs {@code action} when this command ends, however it ends. */
     public CommandBase finallyDo(Consumer<EndCondition> action) {
         CommandBase self = this;
-        com.rmsftc.cmd2.scheduler.ComposedCommands.markComposed(self, name + " (finally)");
+        ComposedCommands.markComposed(self, name + " (finally)");
         return new CommandBase(name + " (finally)") {
             @Override
             public void initialize() {
@@ -270,22 +273,22 @@ public abstract class CommandBase implements Command {
      * this command can run inside a group without the group claiming its
      * tokens. This command is not marked composed.
      */
-    public com.rmsftc.cmd2.frp.Stream<Boolean> asProxy() {
+    public Stream<Boolean> asProxy() {
         return new ProxyCommand(this);
     }
 
     /** Runs {@code action} once before this command initializes. */
-    public com.rmsftc.cmd2.frp.Stream<Boolean> beforeStarting(Runnable action) {
+    public Stream<Boolean> beforeStarting(Runnable action) {
         return Commands.runOnce(action).andThen(this);
     }
 
     /** Runs this command only if the condition holds at initialize. */
-    public com.rmsftc.cmd2.frp.Stream<Boolean> onlyIf(BooleanSupplier condition) {
+    public Stream<Boolean> onlyIf(BooleanSupplier condition) {
         return Commands.either(this, Commands.none(), condition);
     }
 
     /** Runs this command only if the condition does not hold at initialize. */
-    public com.rmsftc.cmd2.frp.Stream<Boolean> unless(BooleanSupplier condition) {
+    public Stream<Boolean> unless(BooleanSupplier condition) {
         return Commands.either(Commands.none(), this, condition);
     }
 

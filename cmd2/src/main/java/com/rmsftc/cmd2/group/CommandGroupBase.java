@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import com.rmsftc.cmd2.frp.Stream;
+import com.rmsftc.cmd2.scheduler.ComposedCommands;
 
 /**
  * Base class for command groups: a command made of child commands.
@@ -22,7 +24,7 @@ import java.util.List;
  * child finished this tick), and {@link #endChild}. {@link #end} ends
  * every child that is still running.
  */
-public abstract class CommandGroupBase extends com.rmsftc.cmd2.frp.Stream<Boolean> {
+public abstract class CommandGroupBase extends Stream<Boolean> {
     protected final List<Command> children;
     private final List<Command> runningChildren = new ArrayList<>();
 
@@ -31,7 +33,7 @@ public abstract class CommandGroupBase extends com.rmsftc.cmd2.frp.Stream<Boolea
         // group value is its done state; see compute() in subclasses
         this.children = new ArrayList<>(Arrays.asList(children));
         for (Command child : this.children) {
-            com.rmsftc.cmd2.scheduler.ComposedCommands.markComposed(child, name);
+            ComposedCommands.markComposed(child, name);
             addRequirements(child.getRequirements().toArray(new Token[0]));
         }
     }
