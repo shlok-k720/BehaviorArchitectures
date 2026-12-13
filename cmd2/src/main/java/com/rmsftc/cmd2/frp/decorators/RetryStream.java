@@ -5,6 +5,7 @@ import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.scheduler.ComposedStreams;
+import com.rmsftc.cmd2.validation.Validate;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -28,9 +29,13 @@ public class RetryStream extends Stream<Boolean> {
 
     public RetryStream(Supplier<Command> factory, BooleanSupplier success, int maxRetries) {
         super("Retry");
-        if (maxRetries < 0) throw new IllegalArgumentException("maxRetries < 0");
-        this.factory = factory;
-        this.success = success;
+        if (maxRetries < 0) {
+            throw new IllegalArgumentException(
+                    "RetryStream maxRetries must not be negative (was " + maxRetries
+                            + "); pass 0 for a single attempt or more to allow retries");
+        }
+        this.factory = Validate.notNull(factory, "RetryStream factory");
+        this.success = Validate.notNull(success, "RetryStream success");
         this.maxRetries = maxRetries;
         completeWhen(v -> v);
     }
@@ -55,6 +60,11 @@ public class RetryStream extends Stream<Boolean> {
 
     private void startAttempt() {
         current = factory.get();
+        if (current == null) {
+            throw new IllegalStateException(
+                    "RetryStream factory returned null; return a fresh command"
+                            + " from the factory on every attempt");
+        }
         ComposedStreams.markComposed(current, getName());
         addRequirements(current.getRequirements().toArray(new Token[0]));
         current.initialize();

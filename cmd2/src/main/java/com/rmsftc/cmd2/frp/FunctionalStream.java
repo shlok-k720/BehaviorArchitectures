@@ -2,6 +2,7 @@ package com.rmsftc.cmd2.frp;
 
 import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.requirements.Token;
+import com.rmsftc.cmd2.validation.Validate;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -29,11 +30,11 @@ public class FunctionalStream extends Stream<Boolean> {
                             BooleanSupplier doneWhen, Consumer<EndCondition> onEnd,
                             Runnable onResume, Token... requirements) {
         super(name);
-        this.onStart = onStart;
-        this.onLoop = onLoop;
-        this.doneWhen = doneWhen;
-        this.onEnd = onEnd;
-        this.onResume = onResume;
+        this.onStart = Validate.notNull(onStart, "FunctionalStream onStart");
+        this.onLoop = Validate.notNull(onLoop, "FunctionalStream onLoop");
+        this.doneWhen = Validate.notNull(doneWhen, "FunctionalStream doneWhen");
+        this.onEnd = Validate.notNull(onEnd, "FunctionalStream onEnd");
+        this.onResume = Validate.notNull(onResume, "FunctionalStream onResume");
         completeWhen(v -> v);
         addRequirements(requirements);
     }

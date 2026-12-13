@@ -1,6 +1,7 @@
 package com.rmsftc.actors.routing;
 
 import com.rmsftc.actors.core.ActorRef;
+import com.rmsftc.actors.core.Validate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -14,12 +15,16 @@ public final class Router<M> {
     private int next;
 
     public Router<M> add(ActorRef<M> ref) {
+        Validate.requireNonNull("ref", ref,
+                "pass a routee ref returned by spawn, e.g. router.add(shooterRef)");
         routees.add(ref);
         return this;
     }
 
     /** Sends to the next actor in rotation. */
     public void tell(M message) {
+        Validate.requireNonNull("message", message,
+                "pass the message to route; null messages are not delivered");
         if (routees.isEmpty()) return;
         routees.get(next % routees.size()).tell(message);
         next++;
@@ -27,6 +32,8 @@ public final class Router<M> {
 
     /** Sends to every actor in the pool. */
     public void broadcast(M message) {
+        Validate.requireNonNull("message", message,
+                "pass the message to broadcast; null messages are not delivered");
         for (ActorRef<M> ref : routees) {
             ref.tell(message);
         }

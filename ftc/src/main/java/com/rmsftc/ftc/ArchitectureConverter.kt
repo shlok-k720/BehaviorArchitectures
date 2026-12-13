@@ -14,6 +14,7 @@ import com.rmsftc.actors.core.ActorRef
 import com.rmsftc.actors.core.Actors
 import com.rmsftc.cmd2.behavior.CommandLifecycle
 import com.rmsftc.cmd2.behavior.ScheduleResult as StreamScheduleResult
+import com.rmsftc.cmd2.behavior.EndCondition as StreamEndCondition
 import com.rmsftc.cmd2.command.Command as StreamCommand
 import com.rmsftc.cmd2.frp.Stream
 import com.rmsftc.cmd2.frp.Streams
@@ -39,7 +40,7 @@ import java.util.function.Supplier
  */
 class StateMachineCommand(val machine: StateMachine, name: String = "StateMachineCommand") : Command() {
     init {
-        this.name = name
+        this.name = requireBuilderName("StateMachineCommand", name)
     }
 
     override fun start(): Unit {
@@ -72,7 +73,7 @@ class TreeCommand(val root: BehaviorNode, name: String = "TreeCommand") : Comman
     private var lastRunning: NodeStatus = NodeStatus.RUNNING
 
     init {
-        this.name = name
+        this.name = requireBuilderName("TreeCommand", name)
     }
 
     override fun start(): Unit {
@@ -156,7 +157,7 @@ class CommandNode(
     blackboard: Blackboard,
     name: String = command.name
 ) : ActionNode(
-    name,
+    name.ifBlank { "CommandNode" },
     blackboard,
     start = null,
     tick = Supplier {
@@ -179,7 +180,7 @@ class StateMachineNode(
     blackboard: Blackboard,
     name: String = "StateMachineNode"
 ) : ActionNode(
-    name,
+    requireBuilderName("StateMachineNode", name),
     blackboard,
     start = { machine.start() },
     tick = Supplier {
@@ -188,6 +189,107 @@ class StateMachineNode(
     },
     end = { machine.stop() }
 )
+
+/**
+ * Runs a GOAP [agent] as a cmd1 command: each [loop] ticks the agent
+ * once, and the command finishes when the agent's goal is reached.
+ *
+ * Interrupting the command only stops ticking the agent: [GoapAgent] has
+ * no stop/reset, so its current action is not ended early — the next tick
+ * (from wherever the agent is driven next) resumes the plan. Do not also
+ * tick this agent somewhere else (registered with an
+ * [ArchitectureManager], a [ArchitectureConverter.runAgent] stream) while
+ * the command is running.
+ */
+class GoapAgentCommand(val agent: GoapAgent, name: String = "GoapAgentCommand") : Command() {
+    init {
+        this.name = requireBuilderName("GoapAgentCommand", name)
+    }
+
+    override fun start(): Unit {
+        // Nothing to start: the first loop() tick plans and acts. If the
+        // goal is already reached, the command finishes on its first tick
+        // without acting.
+        finished = false
+    }
+
+    private var finished = false
+
+    override fun loop(): Unit {
+        finished = if (agent.goalReached()) {
+            true
+        } else {
+            agent.tick()
+            agent.goalReached()
+        }
+    }
+
+    override fun isRunning(): Boolean = (!finished)
+
+    override fun end(endCondition: EndCondition): Unit {
+        // GoapAgent has no stop: interrupting just stops ticking it (see
+        // the class docs). Nothing to clean up here.
+    }
+}
+
+/**
+ * Runs a cmd2 [command] (a stream, or any cmd2 command) as a cmd1
+ * command: [start] initializes it, each [loop] executes it once, and the
+ * command finishes when the cmd2 command reports finished. Interrupting
+ * or suspending forwards the matching cmd2 end condition; resuming from
+ * suspension calls the cmd2 command's `resume()` instead of
+ * re-initializing it.
+ *
+ * The cmd2 command's requirement tokens become this command's cmd1
+ * requirement tokens (the same token objects), so conflicts against other
+ * cmd1 commands holding those tokens are honored. Priority and the
+ * interruption/conflict/blocked behaviors are not carried across — the
+ * two frameworks' enums differ; set them on this command if needed.
+ *
+ * Do not also schedule the cmd2 command on the stream scheduler while
+ * this wrapper runs it.
+ */
+class StreamAsCommand(
+    val command: StreamCommand,
+    name: String = command.name
+) : Command() {
+    private var finished = false
+    private var suspended = false
+
+    init {
+        this.name = name.ifBlank { "StreamAsCommand" }
+        addRequirements(*command.requirements.toTypedArray())
+    }
+
+    override fun start(): Unit {
+        finished = false
+        if (suspended) {
+            suspended = false
+            command.resume()
+        } else {
+            command.initialize()
+        }
+    }
+
+    override fun loop(): Unit {
+        // Polarity flip: cmd2 execute() returns true when finished;
+        // cmd1 isRunning() must return true while still running.
+        finished = command.execute()
+    }
+
+    override fun isRunning(): Boolean = (!finished)
+
+    override fun end(endCondition: EndCondition): Unit {
+        when (endCondition) {
+            EndCondition.NATURALLY -> command.end(StreamEndCondition.NATURALLY)
+            EndCondition.INTERRUPTED -> command.end(StreamEndCondition.INTERRUPTED)
+            EndCondition.SUSPENDED -> {
+                suspended = true
+                command.end(StreamEndCondition.SUSPENDED)
+            }
+        }
+    }
+}
 
 /**
  * Switches between architectures: a state machine, a case, a command, and
@@ -199,6 +301,9 @@ class StateMachineNode(
  * | Case | [toCommand] | — | [toNode] |
  * | Command | — | [toCase] | [toNode] |
  * | BehaviorNode | [toCommand] | [toCase] | — (it already is one) |
+ * | GoapAgent | [toCommand] | — | — |
+ * | cmd1 command | — | [toCase] | [toNode] | (to cmd2: [toStream])
+ * | cmd2 command/stream | [toCommand] | — | — |
  *
  * Two rules apply to every conversion:
  * - A converted thing runs inline where it lands: a command-as-case or
@@ -274,7 +379,7 @@ object ArchitectureConverter {
     /** Wraps a command as a behavior-tree node, with a custom node name. */
     @JvmStatic
     fun toNode(command: ICommand, blackboard: Blackboard, name: String): CommandNode =
-        CommandNode(command, blackboard, name)
+        CommandNode(command, blackboard, requireBuilderName("CommandNode", name))
 
     /** Wraps a state machine as a behavior-tree node. */
     @JvmStatic
@@ -295,6 +400,60 @@ object ArchitectureConverter {
     @JvmStatic
     fun toNode(case: Case, blackboard: Blackboard, name: String): StateMachineNode =
         StateMachineNode(StateMachine(case), blackboard, name)
+
+    /** Wraps a GOAP agent as a cmd1 command (finishes when the goal is reached). */
+    @JvmStatic
+    fun toCommand(agent: GoapAgent): GoapAgentCommand =
+        GoapAgentCommand(agent)
+
+    /** Wraps a GOAP agent as a cmd1 command, with a custom command name. */
+    @JvmStatic
+    fun toCommand(agent: GoapAgent, name: String): GoapAgentCommand =
+        GoapAgentCommand(agent, name)
+
+    /**
+     * Wraps a cmd2 command or stream as a cmd1 command. See
+     * [StreamAsCommand] for what carries across (requirements do;
+     * priority and conflict behaviors do not).
+     */
+    @JvmStatic
+    fun toCommand(command: StreamCommand): StreamAsCommand =
+        StreamAsCommand(command)
+
+    /** Wraps a cmd2 command or stream as a cmd1 command, with a custom name. */
+    @JvmStatic
+    fun toCommand(command: StreamCommand, name: String): StreamAsCommand =
+        StreamAsCommand(command, requireBuilderName("StreamAsCommand", name))
+
+    /**
+     * Wraps a cmd1 command as a cmd2 stream: each stream tick executes the
+     * command once, and the stream finishes when the command does.
+     * Cancelling the stream interrupts the command; suspending the stream
+     * suspends it.
+     *
+     * cmd1 requirement tokens are untyped, so they cannot become cmd2
+     * [Token]s automatically: pass the cmd2 tokens this stream should
+     * require as [requirements]. Do not also schedule the cmd1 command on
+     * a cmd1 scheduler while the stream runs it.
+     */
+    @JvmStatic
+    fun toStream(command: ICommand, vararg requirements: Token): Stream<Boolean> {
+        var running = true
+        val stream = Stream.lifecycle(
+            command.name.ifBlank { "command" },
+            Runnable { running = true },
+            Runnable { running = command.execute() },
+            BooleanSupplier { !running },
+            Consumer { condition ->
+                when (condition) {
+                    StreamEndCondition.INTERRUPTED -> command.invalidate()
+                    StreamEndCondition.SUSPENDED -> command.suspend()
+                    StreamEndCondition.NATURALLY -> Unit
+                }
+            }
+        )
+        return if (requirements.isEmpty()) stream else stream.requiring(*requirements)
+    }
 
     // ---- cmd2 streams / actors / dataflow / GOAP ----
 
@@ -374,6 +533,7 @@ object ArchitectureConverter {
     @JvmStatic
     fun streamAction(name: String,
                      stream: Supplier<Stream<Boolean>>): GoapAction.Builder {
+        requireBuilderName("streamAction", name)
         var running: StreamCommand? = null
         return GoapAction.named(name)
             .perform {
@@ -403,6 +563,46 @@ object ArchitectureConverter {
                 if (!finished && command != null) {
                     StreamScheduler.getInstance().cancel(command)
                 }
+            }
+    }
+
+    /**
+     * A GOAP action whose work is a cmd1 command: [command] is built when
+     * the action starts and ticked inline by the agent (not through a
+     * scheduler, so its requirements are not checked), the action is done
+     * when the command finishes, and leaving the action early interrupts
+     * the command. The command is ticked from the action's done check,
+     * which the agent polls once per tick — do not poll the built
+     * action's `isDone()` yourself, or the command would tick extra
+     * times. The cmd1 twin of [streamAction].
+     */
+    @JvmStatic
+    fun commandAction(name: String,
+                      command: Supplier<ICommand>): GoapAction.Builder {
+        requireBuilderName("commandAction", name)
+        var running: ICommand? = null
+        var done = false
+        return GoapAction.named(name)
+            .perform {
+                running = command.get()
+                done = false
+            }
+            .doneWhen {
+                val current = running
+                if (current == null) {
+                    true
+                } else {
+                    if (!done) {
+                        done = !current.execute()
+                    }
+                    done
+                }
+            }
+            .onEnd { finished ->
+                if (!finished) {
+                    running?.invalidate()
+                }
+                running = null
             }
     }
 }

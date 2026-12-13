@@ -1,5 +1,7 @@
 package com.rmsftc.actors.messaging;
 
+import com.rmsftc.actors.core.Validate;
+
 /** A message that could not be delivered, kept for debugging. */
 public final class DeadLetter {
     public final String recipient;
@@ -8,9 +10,10 @@ public final class DeadLetter {
     public final long timestampMs;
 
     public DeadLetter(String recipient, Object message, String reason) {
-        this.recipient = recipient;
+        this.recipient = Validate.requireName("recipient", recipient);
         this.message = message;
-        this.reason = reason;
+        this.reason = Validate.requireNonNull("reason", reason,
+                "pass why the message could not be delivered, e.g. \"actor stopped\"");
         this.timestampMs = System.currentTimeMillis();
     }
 

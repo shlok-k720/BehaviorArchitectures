@@ -17,7 +17,15 @@ public final class ActorRef<M> {
 
     /** Queues a message for the actor. It runs on a later tick. */
     public void tell(M message) {
+        Validate.requireNonNull("message", message,
+                "pass the message to send to '" + actor.getName()
+                        + "', e.g. tell(new Stop()); null messages are not delivered");
         actor.enqueue(message);
+    }
+
+    /** The actor behind this ref. Package-private: refs are the public handle. */
+    Actor<M> actor() {
+        return actor;
     }
 
     /**
@@ -40,6 +48,8 @@ public final class ActorRef<M> {
      * pair it with {@link AskHandle#withTimeout(long)}.
      */
     public <R> AskHandle<R> ask(Function<ActorRef<R>, M> messageFactory) {
+        Validate.requireNonNull("messageFactory", messageFactory,
+                "pass a factory that embeds the reply ref, e.g. ask(replyTo -> new GetSpeed(replyTo))");
         AskHandle<R> handle = new AskHandle<>();
         Actor<R> replyActor = new Actor<R>(actor.getName() + "-reply") {
             @Override
@@ -49,8 +59,28 @@ public final class ActorRef<M> {
             }
         };
         actor.system().spawn(replyActor);
-        tell(messageFactory.apply(replyActor.ref()));
+        M message = messageFactory.apply(replyActor.ref());
+        Validate.requireNonNull("messageFactory result", message,
+                "the factory must return the message to send, e.g. replyTo -> new GetSpeed(replyTo)");
+        tell(message);
         return handle;
+    }
+
+    /**
+     * {@link #ask(Function)} with a deadline in one call:
+     *
+     * <pre>
+     * AskHandle&lt;Double&gt; speed = shooter.ask(500, replyTo -&gt; new GetSpeed(replyTo));
+     * if (speed.isTimedOut()) { ... }  // no reply within 500 ms
+     * </pre>
+     *
+     * A timeout of 0 means the deadline is already reached, so the
+     * handle reports timed out unless the reply is already in.
+     */
+    public <R> AskHandle<R> ask(long timeoutMs, Function<ActorRef<R>, M> messageFactory) {
+        Validate.requireNonNegative("timeoutMs", timeoutMs,
+                "pass a timeout of 0 or more milliseconds, e.g. ask(500, replyTo -> ...)");
+        return ask(messageFactory).withTimeout(timeoutMs);
     }
 
     public String getName() {

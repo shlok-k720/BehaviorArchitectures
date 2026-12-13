@@ -63,7 +63,7 @@ public abstract class Actor<M> {
     private long failures;
 
     protected Actor(String name) {
-        this.name = name;
+        this.name = Validate.requireName("name", name);
     }
 
     /** The handle other code sends messages through. */
@@ -107,12 +107,16 @@ public abstract class Actor<M> {
 
     /** Replaces the current receive handler. */
     public final void become(Consumer<M> behavior) {
+        Validate.requireNonNull("behavior", behavior,
+                "pass the handler to switch to, e.g. become(msg -> ...)");
         behaviors.clear();
         behaviors.push(behavior);
     }
 
     /** Pushes a handler on top; {@link #unbecome()} returns to the previous. */
     public final void becomeStacked(Consumer<M> behavior) {
+        Validate.requireNonNull("behavior", behavior,
+                "pass the handler to stack, e.g. becomeStacked(msg -> ...)");
         behaviors.push(behavior);
     }
 
@@ -126,6 +130,8 @@ public abstract class Actor<M> {
 
     /** Holds the message currently being handled aside for later. */
     public final void stash(M message) {
+        Validate.requireNonNull("message", message,
+                "stash the message you are handling, e.g. stash(message)");
         stash.addLast(message);
     }
 
@@ -148,6 +154,10 @@ public abstract class Actor<M> {
 
     /** Sends {@code message} to self after {@code delayMs}. */
     public final TimerHandle scheduleOnce(long delayMs, M message) {
+        Validate.requireNonNegative("delayMs", delayMs,
+                "pass 0 to fire on the next tick or a positive delay in milliseconds");
+        Validate.requireNonNull("message", message,
+                "pass the message to send yourself, e.g. scheduleOnce(500, new Tick())");
         TimerHandle handle = new TimerHandle();
         timers.add(new TimerEntry(handle, System.currentTimeMillis() + delayMs, 0, message));
         return handle;
@@ -155,6 +165,10 @@ public abstract class Actor<M> {
 
     /** Sends {@code message} to self every {@code periodMs} until cancelled. */
     public final TimerHandle schedulePeriodic(long periodMs, M message) {
+        Validate.requirePositive("periodMs", periodMs,
+                "pass a positive period in milliseconds, e.g. schedulePeriodic(100, new Tick())");
+        Validate.requireNonNull("message", message,
+                "pass the message to send yourself, e.g. schedulePeriodic(100, new Tick())");
         TimerHandle handle = new TimerHandle();
         timers.add(new TimerEntry(handle, System.currentTimeMillis() + periodMs, periodMs, message));
         return handle;
@@ -170,6 +184,8 @@ public abstract class Actor<M> {
      * Messages told to the child before then queue in its mailbox.
      */
     public final <C> ActorRef<C> spawnChild(Actor<C> child) {
+        Validate.requireNonNull("child", child,
+                "pass the child actor to spawn, e.g. spawnChild(new IntakeActor())");
         if (!children.contains(child)) {
             children.add(child);
         }
@@ -183,6 +199,8 @@ public abstract class Actor<M> {
 
     /** Stops one child and forgets it, in this actor's own system. */
     protected final void stopChild(Actor<?> child) {
+        Validate.requireNonNull("child", child,
+                "pass the child actor to stop");
         children.remove(child);
         pendingChildren.remove(child);
         if (system != null) {
@@ -222,7 +240,8 @@ public abstract class Actor<M> {
 
     /** Replaces the mailbox (e.g. with a PriorityMailbox). Call before spawn. */
     public final void setMailbox(IMailbox<M> mailbox) {
-        this.mailbox = mailbox;
+        this.mailbox = Validate.requireNonNull("mailbox", mailbox,
+                "pass a mailbox, e.g. setMailbox(new PriorityMailbox<>(...)) before spawn");
     }
 
     /**

@@ -4,6 +4,7 @@ import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.command.CommandBase;
 import com.rmsftc.cmd2.requirements.Token;
+import com.rmsftc.cmd2.validation.Validate;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -48,7 +49,7 @@ import java.util.function.Supplier;
  * <p>Subclasses that override {@link #initialize} or {@link #resume}
  * must call the {@code super} method so the per-tick value cache resets.
  */
-public abstract class Stream<T> extends CommandBase {
+public abstract class Stream<T> extends CommandBase<Stream<T>> {
     private long computedAtTick = -1;
     private T value;
     private final List<Consumer<T>> subscribers = new ArrayList<>();
@@ -69,7 +70,7 @@ public abstract class Stream<T> extends CommandBase {
      * state: {@code completeWhen(v -> v)}.
      */
     protected final void completeWhen(Predicate<T> completion) {
-        this.completion = completion;
+        this.completion = Validate.notNull(completion, "completeWhen completion");
     }
 
     /**
@@ -91,6 +92,12 @@ public abstract class Stream<T> extends CommandBase {
                                             BooleanSupplier done,
                                             Consumer<EndCondition> end,
                                             Runnable resume) {
+        Validate.name(name, "Stream.lifecycle name");
+        Validate.notNull(initialize, "Stream.lifecycle initialize");
+        Validate.notNull(loop, "Stream.lifecycle loop");
+        Validate.notNull(done, "Stream.lifecycle done");
+        Validate.notNull(end, "Stream.lifecycle end");
+        Validate.notNull(resume, "Stream.lifecycle resume");
         return new Stream<Boolean>(name) {
             {
                 completeWhen(v -> v);
@@ -150,15 +157,12 @@ public abstract class Stream<T> extends CommandBase {
         return value;
     }
 
-    /**
-     * Declares the tokens this stream needs while scheduled. Returns this.
-     * Call before composing this stream into an operator/group, or on the
-     * composed result: composition snapshots requirements.
-     */
-    public Stream<T> requiring(Token... tokens) {
-        addRequirements(tokens);
-        return this;
-    }
+    // requiring(...) is inherited from CommandBase and returns
+    // Stream<T> (the self type), so chains keep the stream type:
+    // Streams.run(action).requiring(shooter).withName("x") is still a
+    // Stream<Boolean>. Call it before composing this stream into an
+    // operator/group, or on the composed result: composition snapshots
+    // requirements.
 
     /**
      * A derived stream that finishes when the predicate holds for this
@@ -167,11 +171,18 @@ public abstract class Stream<T> extends CommandBase {
      * stream's requirements and scheduling metadata.
      */
     public Stream<T> until(Predicate<T> predicate) {
+        Validate.notNull(predicate, "until predicate");
         Stream<T> self = this;
         Stream<T> result = derived("until", self::get);
         result.completion = v -> predicate.test(v) || self.completionMet;
         return result;
     }
+
+    // No untilTrue(Predicate) alias here on purpose: on a
+    // Stream<Boolean> it would make Kotlin's untilTrue { condition }
+    // ambiguous between Predicate<Boolean> and BooleanSupplier.
+    // untilTrue(BooleanSupplier) is inherited from CommandBase; the
+    // predicate form stays until { value -> ... }.
 
     @Override
     protected void loop() {
@@ -203,7 +214,7 @@ public abstract class Stream<T> extends CommandBase {
 
     /** Calls {@code consumer} each tick the value changes, while scheduled. */
     public Stream<T> subscribe(Consumer<T> consumer) {
-        subscribers.add(consumer);
+        subscribers.add(Validate.notNull(consumer, "subscribe consumer"));
         return this;
     }
 
@@ -214,6 +225,7 @@ public abstract class Stream<T> extends CommandBase {
      * more than once. For "run while true", use a Trigger on this stream.
      */
     public Stream<T> subscribe(Command command) {
+        Validate.notNull(command, "subscribe command");
         return subscribe(value -> command.schedule());
     }
 
@@ -222,7 +234,16 @@ public abstract class Stream<T> extends CommandBase {
      * changes, while this stream is scheduled.
      */
     public Stream<T> subscribe(Supplier<? extends Command> factory) {
-        return subscribe(value -> factory.get().schedule());
+        Validate.notNull(factory, "subscribe factory");
+        return subscribe(value -> {
+            Command command = factory.get();
+            if (command == null) {
+                throw new IllegalStateException(
+                        "subscribe factory returned null; return a fresh command"
+                                + " from the factory on every value change");
+            }
+            command.schedule();
+        });
     }
 
     // Operators. Each returns a new stream snapshot-carrying this stream's
@@ -247,12 +268,14 @@ public abstract class Stream<T> extends CommandBase {
     }
 
     public <R> Stream<R> map(Function<T, R> function) {
+        Validate.notNull(function, "map function");
         Stream<T> self = this;
         return derived("map", () -> function.apply(self.get()));
     }
 
     /** Holds the last value passing the filter; initial until one does. */
     public Stream<T> filter(Predicate<T> predicate, T initial) {
+        Validate.notNull(predicate, "filter predicate");
         Stream<T> self = this;
         return derived("filter", new Supplier<T>() {
             private T held = initial;
@@ -268,6 +291,7 @@ public abstract class Stream<T> extends CommandBase {
 
     /** Maps each value to a stream and follows the newest one (switchMap). */
     public <R> Stream<R> flatMap(Function<T, Stream<R>> function) {
+        Validate.notNull(function, "flatMap function");
         Stream<T> self = this;
         return derived("flatMap", new Supplier<R>() {
             private T lastInput;
@@ -307,6 +331,7 @@ public abstract class Stream<T> extends CommandBase {
 
     /** Accumulates state: output = accumulator(previous output, input). */
     public <R> Stream<R> scan(R seed, BiFunction<R, T, R> accumulator) {
+        Validate.notNull(accumulator, "scan accumulator");
         Stream<T> self = this;
         return derived("scan", new Supplier<R>() {
             private R state = seed;
@@ -326,6 +351,7 @@ public abstract class Stream<T> extends CommandBase {
 
     /** Side effect on each new value, value passes through. */
     public Stream<T> peek(Consumer<T> action) {
+        Validate.notNull(action, "peek action");
         Stream<T> self = this;
         return derived("peek", new Supplier<T>() {
             private T previous;
@@ -363,11 +389,13 @@ public abstract class Stream<T> extends CommandBase {
 
     /**
      * A derived stream that finishes after {@code count} ticks of being
-     * pulled (a count of 0 or less finishes on the first tick). This
-     * stream is not mutated. The count advances in compute, once per
-     * tick, not in a completion predicate.
+     * pulled (a count of 0 finishes on the first tick; a negative count
+     * is rejected when the stream is built). This stream is not mutated.
+     * The count advances in compute, once per tick, not in a completion
+     * predicate.
      */
     public Stream<T> take(long count) {
+        Validate.count(count, "take count");
         Stream<T> self = this;
         long[] seen = {0};
         Stream<T> result = derived("take", () -> {
@@ -380,6 +408,7 @@ public abstract class Stream<T> extends CommandBase {
 
     /** Skips the first {@code count} ticks, holding {@code initial}. */
     public Stream<T> skip(long count, T initial) {
+        Validate.count(count, "skip count");
         Stream<T> self = this;
         return derived("skip", new Supplier<T>() {
             private long seen = 0;
@@ -394,6 +423,7 @@ public abstract class Stream<T> extends CommandBase {
 
     /** Emits a value only after it has held for {@code millis}. */
     public Stream<T> debounce(long millis) {
+        Validate.durationMs(millis, "debounce millis");
         Stream<T> self = this;
         return derived("debounce", new Supplier<T>() {
             private T candidate;
@@ -426,6 +456,7 @@ public abstract class Stream<T> extends CommandBase {
 
     /** At most one new value per {@code millis}; holds between emissions. */
     public Stream<T> throttle(long millis) {
+        Validate.durationMs(millis, "throttle millis");
         Stream<T> self = this;
         return derived("throttle", new Supplier<T>() {
             private T emitted;
@@ -445,6 +476,7 @@ public abstract class Stream<T> extends CommandBase {
 
     /** Delays values by {@code millis}. */
     public Stream<T> delay(long millis) {
+        Validate.durationMs(millis, "delay millis");
         Stream<T> self = this;
         return derived("delay", new Supplier<T>() {
             private final ArrayDeque<Object[]> queue = new ArrayDeque<>();
@@ -471,29 +503,35 @@ public abstract class Stream<T> extends CommandBase {
     }
 
     public Stream<Boolean> anyMatch(Predicate<T> predicate) {
+        Validate.notNull(predicate, "anyMatch predicate");
         return scan(false, (state, v) -> state || predicate.test(v));
     }
 
     public Stream<Boolean> allMatch(Predicate<T> predicate) {
+        Validate.notNull(predicate, "allMatch predicate");
         return scan(true, (state, v) -> state && predicate.test(v));
     }
 
     public Stream<Boolean> noneMatch(Predicate<T> predicate) {
+        Validate.notNull(predicate, "noneMatch predicate");
         return anyMatch(predicate).map(b -> !b);
     }
 
     public Stream<Optional<T>> findFirst(Predicate<T> predicate) {
+        Validate.notNull(predicate, "findFirst predicate");
         return scan(Optional.empty(), (state, v) ->
                 state.isPresent() ? state : (predicate.test(v) ? Optional.of(v) : state));
     }
 
     public Stream<Optional<T>> min(Comparator<T> comparator) {
+        Validate.notNull(comparator, "min comparator");
         return scan(Optional.empty(), (state, v) ->
                 !state.isPresent() || comparator.compare(v, state.get()) < 0
                         ? Optional.of(v) : state);
     }
 
     public Stream<Optional<T>> max(Comparator<T> comparator) {
+        Validate.notNull(comparator, "max comparator");
         return min(comparator.reversed());
     }
 

@@ -6,6 +6,7 @@ import com.rmsftc.cmd2.behavior.ScheduleResult;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.scheduler.Scheduler;
+import com.rmsftc.cmd2.validation.Validate;
 
 /**
  * Schedules a command on the shared scheduler and waits until it
@@ -21,7 +22,7 @@ public class AwaitStream extends Stream<Boolean> {
 
     public AwaitStream(Command inner) {
         super("Await");
-        this.inner = inner;
+        this.inner = Validate.notNull(inner, "AwaitStream inner");
         completeWhen(v -> v);
     }
 

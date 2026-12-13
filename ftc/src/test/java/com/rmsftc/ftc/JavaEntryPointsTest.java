@@ -1,0 +1,229 @@
+package com.rmsftc.ftc;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.qualcomm.robotcore.hardware.Gamepad;
+import com.rmsftc.bttree.NodeStatus;
+import com.rmsftc.bttree.nodes.ReactiveSelectorNode;
+import com.rmsftc.cmd1.cmd.Command;
+import com.rmsftc.cmd1.cmd.Commands;
+import com.rmsftc.cmd2.frp.Streams;
+import com.rmsftc.fsm.State;
+import com.rmsftc.fsm.StateMachine;
+import com.rmsftc.utils.blackboard.Blackboard;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The Java entry points, written the way Java OpMode code writes them:
+ * plain-name lambdas on the manager and builders. This file compiling at
+ * all is most of the test — before the user-API pass,
+ * {@code manager.tree(b -> ...)} and {@code manager.stateMachine(b -> ...)}
+ * did not exist from Java (only {@code jTree}/{@code jStateMachine}), and
+ * {@code manager.commands(b -> ...)} was ambiguous.
+ */
+class JavaEntryPointsTest {
+
+    @AfterEach
+    void tearDown() {
+        new ArchitectureManager().invalidateAll();
+    }
+
+    @Test
+    void managerTreeLambdaBindsFromJava() {
+        ArchitectureManager manager = new ArchitectureManager();
+        AtomicInteger ticks = new AtomicInteger();
+        ReactiveSelectorNode tree = manager.tree(b -> b
+                .action("count", () -> {
+                    ticks.incrementAndGet();
+                    return NodeStatus.SUCCESS;
+                }));
+        assertNotNull(tree);
+        assertEquals(1, manager.trees().size());
+        manager.tickAll();
+        assertEquals(1, ticks.get());
+    }
+
+    @Test
+    void managerStateMachineLambdaBindsFromJava() {
+        ArchitectureManager manager = new ArchitectureManager();
+        AtomicInteger runs = new AtomicInteger();
+        StateMachine machine = manager.stateMachine(b -> b
+                .instant("go", runs::incrementAndGet)
+                .waitMs("wait", 0)
+                .initial("go"));
+        assertEquals(1, manager.machines().size());
+        manager.startAll();
+        manager.tickAll();
+        assertEquals(1, runs.get());
+        assertNotNull(machine);
+    }
+
+    @Test
+    void managerCommandsLambdaIsUnambiguousFromJava() {
+        ArchitectureManager manager = new ArchitectureManager();
+        AtomicInteger runs = new AtomicInteger();
+        Command cmd = manager.commands(b -> b
+                .runOnce(runs::incrementAndGet, "intake")
+                .waitMs(0)
+                .runOnce(runs::incrementAndGet, "shooter"));
+        assertNotNull(cmd);
+        for (int i = 0; i < 10 && runs.get() < 2; i++) {
+            manager.tickAll();
+        }
+        assertEquals(2, runs.get());
+    }
+
+    @Test
+    void commandsBuilderNestedGroupsBindFromJava() {
+        AtomicInteger runs = new AtomicInteger();
+        Command cmd = new CommandsBuilder()
+                .sequence(b -> b.runOnce(runs::incrementAndGet))
+                .parallel(b -> b.runOnce(runs::incrementAndGet))
+                .race(b -> b.runOnce(runs::incrementAndGet))
+                .either(() -> true,
+                        b -> b.runOnce(runs::incrementAndGet),
+                        b -> b.runOnce(() -> runs.addAndGet(100)))
+                .deadline(Commands.waitUntil(() -> false), b -> b.runOnce(runs::incrementAndGet))
+                .build();
+        // Drive inline (bounded): the deadline step never finishes, so
+        // stop once every branch has run once.
+        for (int i = 0; i < 20 && runs.get() < 5; i++) {
+            cmd.execute();
+        }
+        cmd.invalidate();
+        assertEquals(5, runs.get());
+    }
+
+    @Test
+    void kotlinTreeBuilderBindsFromJava() {
+        Blackboard board = new Blackboard();
+        AtomicInteger ticks = new AtomicInteger();
+        ReactiveSelectorNode tree = Trees.KotlinBuilder.rootTree(board, root -> root
+                .sequence("all", seq -> seq
+                        .condition("ready", () -> true)
+                        .action("count", () -> {
+                            ticks.incrementAndGet();
+                            return NodeStatus.SUCCESS;
+                        })
+                        .action("again", () -> {
+                            ticks.incrementAndGet();
+                            return NodeStatus.SUCCESS;
+                        })));
+        tree.tick();
+        assertEquals(2, ticks.get());
+    }
+
+    @Test
+    void javaTreeBuilderSelectorAlias() {
+        ArchitectureManager manager = new ArchitectureManager();
+        AtomicInteger ticks = new AtomicInteger();
+        manager.tree(b -> b.selector("pick", sel -> sel
+                .action("count", () -> {
+                    ticks.incrementAndGet();
+                    return NodeStatus.SUCCESS;
+                })));
+        manager.tickAll();
+        assertEquals(1, ticks.get());
+    }
+
+    @Test
+    void fsmJavaBuilderCaseDslAndNameSteps() {
+        AtomicInteger runs = new AtomicInteger();
+        StateMachine machine = StateMachines.JavaBuilder.stateMachine(b -> b
+                .addCase("intake", c -> c.onExecute(dsl -> {
+                    runs.incrementAndGet();
+                    dsl.transitionTo("shoot");
+                }))
+                .instant("shoot", runs::incrementAndGet)
+                .initial("intake"));
+        machine.start();
+        machine.update();
+        machine.update();
+        assertEquals(2, runs.get());
+        assertTrue(machine.isFinished());
+    }
+
+    @Test
+    void gamepadTriggersJavaStyle() {
+        ArchitectureManager manager = new ArchitectureManager();
+        Gamepad gamepad = new Gamepad();
+        AtomicInteger presses = new AtomicInteger();
+        manager.gamepadTriggers(gamepad).getA()
+                .onTrue(Commands.runOnce(presses::incrementAndGet));
+        manager.tickAll();
+        assertEquals(0, presses.get());
+        gamepad.a = true;
+        manager.tickAll();
+        assertEquals(1, presses.get());
+        // Same instance back for the same gamepad.
+        assertSame(manager.gamepadTriggers(gamepad), manager.gamepadTriggers(gamepad));
+    }
+
+    @Test
+    void gamepadStreamTriggersJavaStyle() {
+        ArchitectureManager manager = new ArchitectureManager();
+        Gamepad gamepad = new Gamepad();
+        AtomicInteger presses = new AtomicInteger();
+        manager.gamepadStreamTriggers(gamepad).getB()
+                .onTrue(Streams.runOnce(presses::incrementAndGet));
+        gamepad.b = true;
+        manager.tickAll();
+        manager.tickAll();
+        assertEquals(1, presses.get());
+    }
+
+    @Test
+    void noArgBuildHookRunsThroughBuildManager() {
+        AtomicInteger builds = new AtomicInteger();
+        ArchitecturalOpMode opMode = new ArchitecturalOpMode() {
+            @Override
+            protected void build() {
+                builds.incrementAndGet();
+                manager.commands(b -> b.runOnce(() -> { }));
+            }
+        };
+        opMode.build(opMode.manager);
+        assertEquals(1, builds.get());
+        assertFalse(opMode.manager.trees().size() > 0);
+    }
+
+    @Test
+    void opModeGamepadHelpersUseOpModeGamepads() {
+        ArchitecturalOpMode opMode = new ArchitecturalOpMode() {
+            @Override
+            protected void build() {
+            }
+        };
+        opMode.gamepad1 = new Gamepad();
+        opMode.gamepad2 = new Gamepad();
+        assertNotNull(opMode.gamepad1Triggers().getA());
+        assertNotNull(opMode.gamepad2Triggers().getA());
+        assertNotNull(opMode.gamepad1StreamTriggers().getA());
+        assertNotNull(opMode.gamepad2StreamTriggers().getA());
+        assertSame(opMode.gamepad1Triggers(), opMode.gamepad1Triggers());
+    }
+
+    @Test
+    void converterBridgesFromJava() {
+        AtomicInteger runs = new AtomicInteger();
+        // cmd1 -> cmd2 stream
+        assertTrue(ArchitectureConverter
+                .toStream(Commands.runOnce(runs::incrementAndGet))
+                .execute());
+        assertEquals(1, runs.get());
+        // cmd2 -> cmd1 command
+        Command wrapped = ArchitectureConverter
+                .toCommand(Streams.runOnce(runs::incrementAndGet));
+        assertFalse(wrapped.execute());
+        assertEquals(2, runs.get());
+        // State.of still reachable for case conversion
+        assertNotNull(ArchitectureConverter.toCase(
+                Commands.none(), State.of("done")));
+    }
+}

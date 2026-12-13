@@ -5,6 +5,7 @@ import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.scheduler.ComposedStreams;
+import com.rmsftc.cmd2.validation.Validate;
 
 import java.util.function.Consumer;
 
@@ -22,8 +23,8 @@ public class CallbackStream extends Stream<Boolean> {
 
     public CallbackStream(Command child, Consumer<EndCondition> callback) {
         super("Callback");
-        this.child = child;
-        this.callback = callback;
+        this.child = Validate.notNull(child, "CallbackStream child");
+        this.callback = Validate.notNull(callback, "CallbackStream callback");
         completeWhen(v -> v);
         ComposedStreams.markComposed(child, getName());
         addRequirements(child.getRequirements().toArray(new Token[0]));

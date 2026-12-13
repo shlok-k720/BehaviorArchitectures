@@ -1,5 +1,10 @@
 package com.rmsftc.cmd2.dsl;
 
+import com.rmsftc.cmd2.validation.Validate;
+
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+
 /**
  * The characters and keywords a text script uses. Defaults:
  * {@code #} line comments, triple-quote multiline comments (like Python),
@@ -60,16 +65,57 @@ public final class ScriptSyntax {
         private String blockClose = "}";
         private String argSeparator = "\\s+";
 
-        public Builder comment(String comment) { this.comment = comment; return this; }
+        public Builder comment(String comment) {
+            this.comment = Validate.name(comment, "ScriptSyntax comment");
+            return this;
+        }
+
         /** Multiline comment delimiter (default triple-quote). Empty disables. */
-        public Builder blockComment(String delimiter) { this.blockComment = delimiter; return this; }
-        public Builder parallelKeyword(String keyword) { this.parallelKeyword = keyword; return this; }
-        public Builder repeatKeyword(String keyword) { this.repeatKeyword = keyword; return this; }
-        public Builder waitKeyword(String keyword) { this.waitKeyword = keyword; return this; }
-        public Builder blockOpen(String open) { this.blockOpen = open; return this; }
-        public Builder blockClose(String close) { this.blockClose = close; return this; }
+        public Builder blockComment(String delimiter) {
+            this.blockComment = Validate.notNull(
+                    delimiter, "ScriptSyntax blockComment (pass \"\" to disable)");
+            return this;
+        }
+
+        public Builder parallelKeyword(String keyword) {
+            this.parallelKeyword = Validate.name(keyword, "ScriptSyntax parallelKeyword");
+            return this;
+        }
+
+        public Builder repeatKeyword(String keyword) {
+            this.repeatKeyword = Validate.name(keyword, "ScriptSyntax repeatKeyword");
+            return this;
+        }
+
+        public Builder waitKeyword(String keyword) {
+            this.waitKeyword = Validate.name(keyword, "ScriptSyntax waitKeyword");
+            return this;
+        }
+
+        public Builder blockOpen(String open) {
+            this.blockOpen = Validate.name(open, "ScriptSyntax blockOpen");
+            return this;
+        }
+
+        public Builder blockClose(String close) {
+            this.blockClose = Validate.name(close, "ScriptSyntax blockClose");
+            return this;
+        }
+
         /** Regex for splitting arguments, e.g. "," or "\\s*,\\s*". */
-        public Builder argSeparator(String regex) { this.argSeparator = regex; return this; }
+        public Builder argSeparator(String regex) {
+            Validate.name(regex, "ScriptSyntax argSeparator");
+            try {
+                Pattern.compile(regex);
+            } catch (PatternSyntaxException e) {
+                throw new IllegalArgumentException(
+                        "ScriptSyntax argSeparator is not a valid regex (was \""
+                                + regex + "\"): " + e.getDescription()
+                                + "; pass e.g. \"\\s+\" for whitespace", e);
+            }
+            this.argSeparator = regex;
+            return this;
+        }
 
         public ScriptSyntax build() {
             return new ScriptSyntax(this);

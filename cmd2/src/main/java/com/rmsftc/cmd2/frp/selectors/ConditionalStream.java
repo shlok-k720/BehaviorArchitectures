@@ -5,6 +5,7 @@ import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.scheduler.ComposedStreams;
+import com.rmsftc.cmd2.validation.Validate;
 
 import java.util.function.BooleanSupplier;
 
@@ -22,9 +23,9 @@ public class ConditionalStream extends Stream<Boolean> {
 
     public ConditionalStream(Command onTrue, Command onFalse, BooleanSupplier condition) {
         super("Conditional");
-        this.onTrue = onTrue;
-        this.onFalse = onFalse;
-        this.condition = condition;
+        this.onTrue = Validate.notNull(onTrue, "ConditionalStream onTrue");
+        this.onFalse = Validate.notNull(onFalse, "ConditionalStream onFalse");
+        this.condition = Validate.notNull(condition, "ConditionalStream condition");
         completeWhen(v -> v);
         ComposedStreams.markComposed(onTrue, getName());
         ComposedStreams.markComposed(onFalse, getName());

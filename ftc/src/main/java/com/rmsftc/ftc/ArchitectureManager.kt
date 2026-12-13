@@ -14,6 +14,8 @@ import com.rmsftc.bttree.nodes.RetryNode
 import com.rmsftc.bttree.nodes.SequenceNode
 import com.rmsftc.bttree.nodes.SucceederNode
 import com.rmsftc.bttree.nodes.TimeoutNode
+import com.rmsftc.cmd1.BlockedBehavior
+import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.ScheduleResult
 import com.rmsftc.cmd1.cmd.Command
@@ -47,12 +49,25 @@ import com.rmsftc.goap.logging.Log as GoapLog
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.utils.logger.LogSystem
 import com.rmsftc.utils.logger.Logger
+import com.qualcomm.robotcore.hardware.Gamepad
+import com.rmsftc.utils.Clock
 import org.firstinspires.ftc.robotcore.external.Telemetry
+import java.util.IdentityHashMap
 import java.util.function.BiConsumer
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
-import com.rmsftc.utils.Clock
 import java.util.function.Supplier
+
+/** Eager name check shared by the builders in this file: blank names fail at build time, naming the step. */
+internal fun requireBuilderName(kind: String, name: String): String {
+    require(name.isNotBlank()) { "$kind name must not be blank" }
+    return name
+}
+
+/** Eager duration check shared by the builders in this file. */
+internal fun requireWaitMs(kind: String, millis: Long) {
+    require(millis >= 0) { "$kind waitMs duration must be >= 0 ms, was $millis" }
+}
 
 /**
  * The one entry point for all three architectures in an OpMode: behavior
@@ -98,6 +113,8 @@ class ArchitectureManager @JvmOverloads constructor(
     private val trees = mutableListOf<ReactiveSelectorNode>()
     private val machines = mutableListOf<StateMachine>()
     private val agents = mutableListOf<GoapAgent>()
+    private val gamepadTriggerCache = IdentityHashMap<Gamepad, GamepadTriggers>()
+    private val gamepadStreamTriggerCache = IdentityHashMap<Gamepad, GamepadStreamTriggers>()
 
     /** The shared blackboard: trees, machines, and scheduled commands all use it. */
     fun blackboard(): Blackboard = blackboard
@@ -120,6 +137,8 @@ class ArchitectureManager @JvmOverloads constructor(
         trees.clear()
         machines.clear()
         agents.clear()
+        gamepadTriggerCache.clear()
+        gamepadStreamTriggerCache.clear()
         blackboard = Blackboard()
         scheduler = Scheduler(clock, isOpModeActive, blackboard)
     }
@@ -130,8 +149,10 @@ class ArchitectureManager @JvmOverloads constructor(
     /** The state machines built through this manager, in creation order. */
     fun machines(): List<StateMachine> = machines.toList()
 
-    /** Builds a tree from the Java builder and manages it. */
-    @JvmName("jTree")
+    /**
+     * Builds a tree from the Java builder and manages it. This is the
+     * overload Java lambdas bind to: `manager.tree(b -> b.action(...))`.
+     */
     fun tree(builderConsumer: Consumer<Trees.JavaBuilder>): ReactiveSelectorNode {
         return Trees.JavaBuilder.rootTree(
             blackboard,
@@ -158,11 +179,11 @@ class ArchitectureManager @JvmOverloads constructor(
     }
 
     /**
-     * Builds a state machine from the Java builder and manages it. The
+     * Builds a state machine from the Java builder and manages it; this is
+     * the overload Java lambdas bind to (`manager.stateMachine(b -> ...)`). The
      * machine uses this manager's shared blackboard, even if the block
      * sets its own (the manager's board is applied after the block runs).
      */
-    @JvmName("jStateMachine")
     fun stateMachine(block: Consumer<StateMachines.JavaBuilder>): StateMachine {
         return StateMachines.JavaBuilder.stateMachine(
             Consumer { b ->
@@ -220,6 +241,7 @@ class ArchitectureManager @JvmOverloads constructor(
      * `scheduler().isScheduled(cmd)` in that case, or build with
      * [CommandsBuilder] directly and [schedule] it later.
      */
+    @JvmName("commandsDsl")
     fun commands(init: CommandsBuilder.() -> Unit): Command {
         val cmd = CommandsBuilder().apply(init).build()
         scheduler.schedule(cmd)
@@ -234,6 +256,47 @@ class ArchitectureManager @JvmOverloads constructor(
         scheduler.schedule(cmd)
         return cmd
     }
+
+    /**
+     * cmd1 triggers over [gamepad]'s buttons and analog triggers, bound to
+     * this manager's scheduler (so [tickAll] polls them):
+     *
+     * ```
+     * // Java
+     * manager.gamepadTriggers(gamepad1).getA()
+     *         .onTrue(Commands.runOnce(() -> intake.start(), "intake"));
+     * manager.gamepadTriggers(gamepad1).leftTrigger(0.5)
+     *         .whileTrue(Commands.run(() -> shooter.spin(), "shooter"));
+     * ```
+     *
+     * The same [GamepadTriggers] instance is returned for the same
+     * [Gamepad] object, so bindings accumulate on one trigger per button.
+     * In an [ArchitecturalOpMode], `gamepad1Triggers()` is the shortcut.
+     * Bindings die with this manager: [invalidateAll], [resetAll], and
+     * [resetAndInitialize] drop them, and the next call builds fresh ones.
+     */
+    fun gamepadTriggers(gamepad: Gamepad): GamepadTriggers =
+        gamepadTriggerCache.getOrPut(gamepad) {
+            GamepadTriggers(gamepad, scheduler, clock)
+        }
+
+    /**
+     * The cmd2 (stream) twin of [gamepadTriggers]: same buttons, but each
+     * accessor returns a cmd2 trigger that schedules streams on the shared
+     * stream scheduler (polled by [tickAll]):
+     *
+     * ```
+     * manager.gamepadStreamTriggers(gamepad1).getA()
+     *         .onTrue(Streams.runOnce(() -> intake.start()));
+     * ```
+     *
+     * Same caching and lifetime as [gamepadTriggers]. In an
+     * [ArchitecturalOpMode], `gamepad1StreamTriggers()` is the shortcut.
+     */
+    fun gamepadStreamTriggers(gamepad: Gamepad): GamepadStreamTriggers =
+        gamepadStreamTriggerCache.getOrPut(gamepad) {
+            GamepadStreamTriggers(gamepad)
+        }
 
     /** Cancels a command scheduled through this manager. */
     fun cancel(command: ICommand) {
@@ -339,11 +402,13 @@ class ArchitectureManager @JvmOverloads constructor(
         runAllCleanup(
             { trees.forEach { it.invalidate() } },
             { machines.forEach { it.stop() } },
-            { scheduler.cancelAll() },
+            { scheduler.reset() },
             { StreamScheduler.getInstance().reset() },
             { Actors.reset() },
             { Dataflow.reset() },
-            { agents.clear() }
+            { agents.clear() },
+            { gamepadTriggerCache.clear() },
+            { gamepadStreamTriggerCache.clear() }
         )
     }
 
@@ -362,7 +427,9 @@ class ArchitectureManager @JvmOverloads constructor(
             { StreamScheduler.getInstance().reset() },
             { Actors.reset() },
             { Dataflow.reset() },
-            { agents.clear() }
+            { agents.clear() },
+            { gamepadTriggerCache.clear() },
+            { gamepadStreamTriggerCache.clear() }
         )
     }
 
@@ -403,14 +470,41 @@ class ArchitectureManager @JvmOverloads constructor(
 
     /**
      * Logs to telemetry: attaches a [LogSystem] that writes every log line
-     * (tree, machine, and command events) to the OpMode telemetry. Keep the
-     * returned instance and call `Logger.removeLogger(it)` to detach it —
-     * calling this twice attaches two loggers and doubles the output.
+     * (tree, machine, and command events) to the OpMode telemetry.
+     *
+     * Only one telemetry logger is attached at a time: calling this again
+     * (on this manager or a new one, e.g. next OpMode run) detaches the
+     * previous telemetry logger instead of doubling the output. Keep the
+     * returned instance and call `Logger.removeLogger(it)` to detach it
+     * early.
      */
     fun telemetryLogger(telemetry: Telemetry): LogSystem {
-        return LogSystem { caption, data, timeStampMS ->
+        val logger = LogSystem { caption, data, timeStampMS ->
             telemetry.addData("$caption ($timeStampMS)", data)
-        }.also(Logger::attachLogger)
+        }
+        synchronized(ArchitectureManager::class.java) {
+            currentTelemetryLogger?.let(Logger::removeLogger)
+            Logger.attachLogger(logger)
+            currentTelemetryLogger = logger
+        }
+        return logger
+    }
+
+    /**
+     * One-call logging setup: [wireLogging] (route every module's log hook
+     * into FTCUtils' Logger) plus [telemetryLogger] (write log lines to
+     * [telemetry]). Call once, e.g. in `build()`. Returns the telemetry
+     * logger; calling again replaces it (see [telemetryLogger]).
+     */
+    fun enableLogging(telemetry: Telemetry): LogSystem {
+        wireLogging()
+        return telemetryLogger(telemetry)
+    }
+
+    companion object {
+        /** The one attached telemetry logger, if any (see [telemetryLogger]). */
+        @Volatile
+        private var currentTelemetryLogger: LogSystem? = null
     }
 }
 
@@ -429,57 +523,92 @@ object Trees {
     abstract class NodeGroupBuilder(protected val blackboard: Blackboard) {
         val children = mutableListOf<BehaviorNode>()
 
-        fun node(node: BehaviorNode) {
+        fun node(node: BehaviorNode): NodeGroupBuilder {
             children.add(node)
+            return this
         }
 
-        fun sequence(name: String, init: KotlinSequenceBuilder.() -> Unit) {
+        @JvmName("sequenceDsl")
+        fun sequence(name: String, init: KotlinSequenceBuilder.() -> Unit): NodeGroupBuilder {
             children.add(KotlinSequenceBuilder(name, blackboard).apply(init).build())
+            return this
         }
 
-        fun sequence(name: String, init: Consumer<KotlinSequenceBuilder>) {
+        fun sequence(name: String, init: Consumer<KotlinSequenceBuilder>): NodeGroupBuilder {
             children.add(KotlinSequenceBuilder(name, blackboard).apply { init.accept(this) }.build())
+            return this
         }
 
         // A selector in this DSL is a reactive selector: it re-ticks
         // from the first child on every tick. See reactiveSelector(),
         // which is the same node under its explicit name.
-        fun selector(name: String, init: KotlinSelectorBuilder.() -> Unit) {
+        @JvmName("selectorDsl")
+        fun selector(name: String, init: KotlinSelectorBuilder.() -> Unit): NodeGroupBuilder {
             children.add(KotlinSelectorBuilder(name, blackboard).apply(init).build())
+            return this
         }
 
-        fun selector(name: String, init: Consumer<KotlinSelectorBuilder>) {
+        fun selector(name: String, init: Consumer<KotlinSelectorBuilder>): NodeGroupBuilder {
             children.add(KotlinSelectorBuilder(name, blackboard).apply { init.accept(this) }.build())
+            return this
         }
 
-        fun reactiveSelector(name: String, init: KotlinSelectorBuilder.() -> Unit) {
+        @JvmName("reactiveSelectorDsl")
+        fun reactiveSelector(name: String, init: KotlinSelectorBuilder.() -> Unit): NodeGroupBuilder {
             selector(name, init)
+            return this
         }
 
-        fun reactiveSelector(name: String, init: Consumer<KotlinSelectorBuilder>) {
+        fun reactiveSelector(name: String, init: Consumer<KotlinSelectorBuilder>): NodeGroupBuilder {
             selector(name, init)
+            return this
         }
 
-        fun fallback(name: String, init: KotlinSelectorBuilder.() -> Unit) {
+        @JvmName("fallbackDsl")
+        fun fallback(name: String, init: KotlinSelectorBuilder.() -> Unit): NodeGroupBuilder {
+            requireBuilderName("fallback", name)
             val nested = KotlinSelectorBuilder(name, blackboard).apply(init)
             children.add(FallbackNode(name, blackboard, nested.children.toList()))
+            return this
         }
 
-        fun fallback(name: String, init: Consumer<KotlinSelectorBuilder>) {
+        fun fallback(name: String, init: Consumer<KotlinSelectorBuilder>): NodeGroupBuilder {
+            requireBuilderName("fallback", name)
             val nested = KotlinSelectorBuilder(name, blackboard).apply { init.accept(this) }
             children.add(FallbackNode(name, blackboard, nested.children.toList()))
+            return this
         }
 
-        fun condition(name: String, check: () -> Boolean) {
+        @JvmName("conditionDsl")
+        fun condition(name: String, check: () -> Boolean): NodeGroupBuilder {
+            requireBuilderName("condition", name)
             children.add(ConditionNode(name, blackboard, check))
+            return this
         }
 
-        fun action(name: String, start: (() -> Unit)? = null, tick: () -> NodeStatus, end: (() -> Unit)? = null) {
+        /** A condition node (Java-facing overload: `condition("full", () -> intake.isFull())`). */
+        fun condition(name: String, check: BooleanSupplier): NodeGroupBuilder {
+            requireBuilderName("condition", name)
+            children.add(ConditionNode(name, blackboard, check))
+            return this
+        }
+
+        fun action(name: String, start: (() -> Unit)? = null, tick: () -> NodeStatus, end: (() -> Unit)? = null): NodeGroupBuilder {
+            requireBuilderName("action", name)
             children.add(ActionNode(name, blackboard, start, tick, end))
+            return this
         }
 
-        fun action(name: String, start: Runnable? = null, tick: Supplier<NodeStatus>, end: Runnable? = null) {
+        fun action(name: String, start: Runnable? = null, tick: Supplier<NodeStatus>, end: Runnable? = null): NodeGroupBuilder {
+            requireBuilderName("action", name)
             children.add(ActionNode(name, blackboard, { start?.run() }, tick, { end?.run() }))
+            return this
+        }
+
+        /** Tick-only action: no start or end callbacks (Java-facing form). */
+        fun action(name: String, tick: Supplier<NodeStatus>): NodeGroupBuilder {
+            action(name, null, tick, null)
+            return this
         }
 
         // Decorators wrap exactly one child. The block forms require the
@@ -493,64 +622,94 @@ object Trees {
             return nested.children.single()
         }
 
-        fun inverter(name: String, init: KotlinSelectorBuilder.() -> Unit) {
+        @JvmName("inverterDsl")
+        fun inverter(name: String, init: KotlinSelectorBuilder.() -> Unit): NodeGroupBuilder {
+            requireBuilderName("inverter", name)
             val nested = KotlinSelectorBuilder(name, blackboard).apply(init)
             children.add(InverterNode(name, blackboard, singleChild("inverter", name, nested)))
+            return this
         }
 
-        fun inverter(name: String, init: Consumer<KotlinSelectorBuilder>) {
+        fun inverter(name: String, init: Consumer<KotlinSelectorBuilder>): NodeGroupBuilder {
+            requireBuilderName("inverter", name)
             val nested = KotlinSelectorBuilder(name, blackboard).apply { init.accept(this) }
             children.add(InverterNode(name, blackboard, singleChild("inverter", name, nested)))
+            return this
         }
 
-        fun inverter(name: String, child: BehaviorNode) {
+        fun inverter(name: String, child: BehaviorNode): NodeGroupBuilder {
+            requireBuilderName("inverter", name)
             children.add(InverterNode(name, blackboard, child))
+            return this
         }
 
-        fun succeeder(name: String, init: KotlinSelectorBuilder.() -> Unit) {
+        @JvmName("succeederDsl")
+        fun succeeder(name: String, init: KotlinSelectorBuilder.() -> Unit): NodeGroupBuilder {
+            requireBuilderName("succeeder", name)
             val nested = KotlinSelectorBuilder(name, blackboard).apply(init)
             children.add(SucceederNode(name, blackboard, singleChild("succeeder", name, nested)))
+            return this
         }
 
-        fun succeeder(name: String, init: Consumer<KotlinSelectorBuilder>) {
+        fun succeeder(name: String, init: Consumer<KotlinSelectorBuilder>): NodeGroupBuilder {
+            requireBuilderName("succeeder", name)
             val nested = KotlinSelectorBuilder(name, blackboard).apply { init.accept(this) }
             children.add(SucceederNode(name, blackboard, singleChild("succeeder", name, nested)))
+            return this
         }
 
-        fun succeeder(name: String, child: BehaviorNode) {
+        fun succeeder(name: String, child: BehaviorNode): NodeGroupBuilder {
+            requireBuilderName("succeeder", name)
             children.add(SucceederNode(name, blackboard, child))
+            return this
         }
 
-        fun retry(name: String, maxAttempts: Int, init: KotlinSelectorBuilder.() -> Unit) {
+        @JvmName("retryDsl")
+        fun retry(name: String, maxAttempts: Int, init: KotlinSelectorBuilder.() -> Unit): NodeGroupBuilder {
+            requireBuilderName("retry", name); require(maxAttempts >= 1) { "retry \"$name\" maxAttempts must be >= 1, was $maxAttempts" }
             val nested = KotlinSelectorBuilder(name, blackboard).apply(init)
             children.add(RetryNode(name, blackboard, maxAttempts, singleChild("retry", name, nested)))
+            return this
         }
 
-        fun retry(name: String, maxAttempts: Int, init: Consumer<KotlinSelectorBuilder>) {
+        fun retry(name: String, maxAttempts: Int, init: Consumer<KotlinSelectorBuilder>): NodeGroupBuilder {
+            requireBuilderName("retry", name); require(maxAttempts >= 1) { "retry \"$name\" maxAttempts must be >= 1, was $maxAttempts" }
             val nested = KotlinSelectorBuilder(name, blackboard).apply { init.accept(this) }
             children.add(RetryNode(name, blackboard, maxAttempts, singleChild("retry", name, nested)))
+            return this
         }
 
-        fun retry(name: String, maxAttempts: Int, child: BehaviorNode) {
+        fun retry(name: String, maxAttempts: Int, child: BehaviorNode): NodeGroupBuilder {
+            requireBuilderName("retry", name); require(maxAttempts >= 1) { "retry \"$name\" maxAttempts must be >= 1, was $maxAttempts" }
             children.add(RetryNode(name, blackboard, maxAttempts, child))
+            return this
         }
 
-        fun repeat(name: String, targetCount: Int, init: KotlinSelectorBuilder.() -> Unit) {
+        @JvmName("repeatDsl")
+        fun repeat(name: String, targetCount: Int, init: KotlinSelectorBuilder.() -> Unit): NodeGroupBuilder {
+            requireBuilderName("repeat", name); require(targetCount >= 1) { "repeat \"$name\" targetCount must be >= 1, was $targetCount" }
             val nested = KotlinSelectorBuilder(name, blackboard).apply(init)
             children.add(RepeatNode(name, blackboard, targetCount, singleChild("repeat", name, nested)))
+            return this
         }
 
-        fun repeat(name: String, targetCount: Int, init: Consumer<KotlinSelectorBuilder>) {
+        fun repeat(name: String, targetCount: Int, init: Consumer<KotlinSelectorBuilder>): NodeGroupBuilder {
+            requireBuilderName("repeat", name); require(targetCount >= 1) { "repeat \"$name\" targetCount must be >= 1, was $targetCount" }
             val nested = KotlinSelectorBuilder(name, blackboard).apply { init.accept(this) }
             children.add(RepeatNode(name, blackboard, targetCount, singleChild("repeat", name, nested)))
+            return this
         }
 
-        fun repeat(name: String, targetCount: Int, child: BehaviorNode) {
+        fun repeat(name: String, targetCount: Int, child: BehaviorNode): NodeGroupBuilder {
+            requireBuilderName("repeat", name); require(targetCount >= 1) { "repeat \"$name\" targetCount must be >= 1, was $targetCount" }
             children.add(RepeatNode(name, blackboard, targetCount, child))
+            return this
         }
 
         // hardcodes reactive selector as the child of the timeout node, so that if the timeout expires, the entire subtree is invalidated
-        fun waitMs(name: String, durationMs: Long, init: KotlinSelectorBuilder.() -> Unit) {
+        @JvmName("waitMsDsl")
+        fun waitMs(name: String, durationMs: Long, init: KotlinSelectorBuilder.() -> Unit): NodeGroupBuilder {
+            requireBuilderName("waitMs", name); requireWaitMs("waitMs \"$name\"", durationMs)
             children.add(
                 TimeoutNode(
                     name,
@@ -559,9 +718,11 @@ object Trees {
                     KotlinSelectorBuilder("$name-inner", blackboard).apply(init).build()
                 )
             )
+            return this
         }
 
-        fun waitMs(name: String, durationMs: Long, init: Consumer<KotlinSelectorBuilder>) {
+        fun waitMs(name: String, durationMs: Long, init: Consumer<KotlinSelectorBuilder>): NodeGroupBuilder {
+            requireBuilderName("waitMs", name); requireWaitMs("waitMs \"$name\"", durationMs)
             children.add(
                 TimeoutNode(
                     name,
@@ -570,17 +731,23 @@ object Trees {
                     KotlinSelectorBuilder("$name-inner", blackboard).apply { init.accept(this) }.build()
                 )
             )
+            return this
         }
 
-        fun parallel(name: String, policy: ParallelPolicy, init: KotlinParallelBuilder.() -> Unit) {
+        @JvmName("parallelDsl")
+        fun parallel(name: String, policy: ParallelPolicy, init: KotlinParallelBuilder.() -> Unit): NodeGroupBuilder {
             children.add(KotlinParallelBuilder(name, blackboard, policy).apply(init).build())
+            return this
         }
 
-        fun parallel(name: String, policy: ParallelPolicy, init: Consumer<KotlinParallelBuilder>) {
+        fun parallel(name: String, policy: ParallelPolicy, init: Consumer<KotlinParallelBuilder>): NodeGroupBuilder {
             children.add(KotlinParallelBuilder(name, blackboard, policy).apply { init.accept(this) }.build())
+            return this
         }
 
-        fun onCallbackTriggered(name: String, key: String, callback: (Any?) -> Unit, init: KotlinSequenceBuilder.() -> Unit) {
+        @JvmName("onCallbackTriggeredDsl")
+        fun onCallbackTriggered(name: String, key: String, callback: (Any?) -> Unit, init: KotlinSequenceBuilder.() -> Unit): NodeGroupBuilder {
+            requireBuilderName("onCallbackTriggered", name); require(key.isNotBlank()) { "onCallbackTriggered \"$name\" key must not be blank" }
             val nested = KotlinSequenceBuilder(name, blackboard).apply(init).build()
             // Intentionally registered at build time, not in a node
             // lifecycle: this is an interceptor, so the callback must
@@ -594,24 +761,30 @@ object Trees {
             // accumulate on rebuilds.
             blackboard.registerCallback(key) { _, newValue -> callback(newValue) }
             children.add(nested)
+            return this
         }
 
-        fun onCallbackTriggered(name: String, key: String, callback: Consumer<Any?>, init: Consumer<KotlinSequenceBuilder>) {
+        fun onCallbackTriggered(name: String, key: String, callback: Consumer<Any?>, init: Consumer<KotlinSequenceBuilder>): NodeGroupBuilder {
+            requireBuilderName("onCallbackTriggered", name); require(key.isNotBlank()) { "onCallbackTriggered \"$name\" key must not be blank" }
             val nested = KotlinSequenceBuilder(name, blackboard).apply { init.accept(this) }.build()
             blackboard.registerCallback(key) { _, newValue -> callback.accept(newValue) }
             children.add(nested)
+            return this
         }
     }
 
     class KotlinSequenceBuilder(private val name: String, blackboard: Blackboard) : NodeGroupBuilder(blackboard) {
+        init { requireBuilderName("sequence", name) }
         fun build() = SequenceNode(name, blackboard, children.toList())
     }
 
     class KotlinSelectorBuilder(private val name: String, blackboard: Blackboard) : NodeGroupBuilder(blackboard) {
+        init { requireBuilderName("selector", name) }
         fun build() = ReactiveSelectorNode(name, blackboard, children.toList())
     }
 
     class KotlinParallelBuilder(private val name: String, blackboard: Blackboard, private val policy: ParallelPolicy) : NodeGroupBuilder(blackboard) {
+        init { requireBuilderName("parallel", name) }
         fun build() = ParallelNode(name, blackboard, policy, children.toList())
     }
 
@@ -619,6 +792,7 @@ object Trees {
     class KotlinBuilder {
         companion object {
             @JvmStatic
+            @JvmName("rootTreeDsl")
             fun rootTree(blackboard: Blackboard, init: KotlinSelectorBuilder.() -> Unit): ReactiveSelectorNode {
                 return KotlinSelectorBuilder("Root", blackboard).apply(init).build()
             }
@@ -654,29 +828,38 @@ object Trees {
         }
 
         fun sequence(name: String, block: Consumer<JavaBuilder>): JavaBuilder {
+            requireBuilderName("sequence", name)
             val nestedBuilder = JavaBuilder(blackboard, block)
             children.add(SequenceNode(name, blackboard, nestedBuilder.children.toList()))
             return this
         }
 
+        /** A reactive selector (same node as [reactiveSelector]; `selector` is the Kotlin builder's name for it). */
+        fun selector(name: String, block: Consumer<JavaBuilder>): JavaBuilder =
+            reactiveSelector(name, block)
+
         fun reactiveSelector(name: String, block: Consumer<JavaBuilder>): JavaBuilder {
+            requireBuilderName("selector", name)
             val nestedBuilder = JavaBuilder(blackboard, block)
             children.add(ReactiveSelectorNode(name, blackboard, nestedBuilder.children.toList()))
             return this
         }
 
         fun fallback(name: String, block: Consumer<JavaBuilder>): JavaBuilder {
+            requireBuilderName("fallback", name)
             val nestedBuilder = JavaBuilder(blackboard, block)
             children.add(FallbackNode(name, blackboard, nestedBuilder.children.toList()))
             return this
         }
 
         fun condition(name: String, check: BooleanSupplier): JavaBuilder {
+            requireBuilderName("condition", name)
             children.add(ConditionNode(name, blackboard, check))
             return this
         }
 
         fun action(name: String, start: Runnable?, tick: Supplier<NodeStatus>, end: Runnable?): JavaBuilder {
+            requireBuilderName("action", name)
             children.add(ActionNode(name, blackboard, { start?.run() }, tick, { end?.run() }))
             return this
         }
@@ -699,47 +882,56 @@ object Trees {
         }
 
         fun inverter(name: String, block: Consumer<JavaBuilder>): JavaBuilder {
+            requireBuilderName("inverter", name)
             children.add(InverterNode(name, blackboard, singleChild("inverter", name, block)))
             return this
         }
 
         fun inverter(name: String, child: BehaviorNode): JavaBuilder {
+            requireBuilderName("inverter", name)
             children.add(InverterNode(name, blackboard, child))
             return this
         }
 
         fun succeeder(name: String, block: Consumer<JavaBuilder>): JavaBuilder {
+            requireBuilderName("succeeder", name)
             children.add(SucceederNode(name, blackboard, singleChild("succeeder", name, block)))
             return this
         }
 
         fun succeeder(name: String, child: BehaviorNode): JavaBuilder {
+            requireBuilderName("succeeder", name)
             children.add(SucceederNode(name, blackboard, child))
             return this
         }
 
         fun retry(name: String, maxAttempts: Int, block: Consumer<JavaBuilder>): JavaBuilder {
+            requireBuilderName("retry", name); require(maxAttempts >= 1) { "retry \"$name\" maxAttempts must be >= 1, was $maxAttempts" }
             children.add(RetryNode(name, blackboard, maxAttempts, singleChild("retry", name, block)))
             return this
         }
 
         fun retry(name: String, maxAttempts: Int, child: BehaviorNode): JavaBuilder {
+            requireBuilderName("retry", name); require(maxAttempts >= 1) { "retry \"$name\" maxAttempts must be >= 1, was $maxAttempts" }
             children.add(RetryNode(name, blackboard, maxAttempts, child))
             return this
         }
 
         fun repeat(name: String, targetCount: Int, block: Consumer<JavaBuilder>): JavaBuilder {
+            requireBuilderName("repeat", name); require(targetCount >= 1) { "repeat \"$name\" targetCount must be >= 1, was $targetCount" }
             children.add(RepeatNode(name, blackboard, targetCount, singleChild("repeat", name, block)))
             return this
         }
 
         fun repeat(name: String, targetCount: Int, child: BehaviorNode): JavaBuilder {
+            requireBuilderName("repeat", name); require(targetCount >= 1) { "repeat \"$name\" targetCount must be >= 1, was $targetCount" }
             children.add(RepeatNode(name, blackboard, targetCount, child))
             return this
         }
 
         // hardcodes reactive selector as the child of the timeout node, so that if the timeout expires, the entire subtree is invalidated
         fun waitMs(name: String, durationMs: Long, block: Consumer<JavaBuilder>): JavaBuilder {
+            requireBuilderName("waitMs", name); requireWaitMs("waitMs \"$name\"", durationMs)
             val nestedBuilder = JavaBuilder(blackboard, block)
             children.add(
                 TimeoutNode(
@@ -753,6 +945,7 @@ object Trees {
         }
 
         fun parallel(name: String, policy: ParallelPolicy, block: Consumer<JavaBuilder>): JavaBuilder {
+            requireBuilderName("parallel", name)
             val nestedBuilder = JavaBuilder(blackboard, block)
             children.add(
                 ParallelNode(
@@ -766,6 +959,7 @@ object Trees {
         }
 
         fun onCallbackTriggered(name: String, key: String, callback: Consumer<Any?>, block: Consumer<JavaBuilder>): JavaBuilder {
+            requireBuilderName("onCallbackTriggered", name); require(key.isNotBlank()) { "onCallbackTriggered \"$name\" key must not be blank" }
             val nestedBuilder = JavaBuilder(blackboard, block)
             val compositeNode = SequenceNode(name, blackboard, nestedBuilder.children.toList())
 
@@ -824,43 +1018,55 @@ object StateMachines {
     @FSMMarker
     class CaseDsl internal constructor(internal val builder: CaseBuilder) {
         /** Runs once when the case becomes active. */
-        fun onStart(action: CaseDsl.() -> Unit) {
+        @JvmName("onStartDsl")
+        fun onStart(action: CaseDsl.() -> Unit): CaseDsl {
             builder.setOnStart(Runnable { action.invoke(this) })
+            return this
         }
 
         /** Runs once when the case becomes active (Java-facing overload). */
-        fun onStart(action: Consumer<CaseDsl>) {
+        fun onStart(action: Consumer<CaseDsl>): CaseDsl {
             builder.setOnStart(Runnable { action.accept(this) })
+            return this
         }
 
         /** Runs every tick while the case is active. */
-        fun onExecute(action: CaseDsl.() -> Unit) {
+        @JvmName("onExecuteDsl")
+        fun onExecute(action: CaseDsl.() -> Unit): CaseDsl {
             builder.setOnExecute(Runnable { action.invoke(this) })
+            return this
         }
 
         /** Runs every tick while the case is active (Java-facing overload). */
-        fun onExecute(action: Consumer<CaseDsl>) {
+        fun onExecute(action: Consumer<CaseDsl>): CaseDsl {
             builder.setOnExecute(Runnable { action.accept(this) })
+            return this
         }
 
         /** Runs on this case just before the machine leaves it; receives the case being transitioned into (null on stop/finish). */
-        fun onTransition(action: CaseDsl.(Case?) -> Unit) {
+        @JvmName("onTransitionDsl")
+        fun onTransition(action: CaseDsl.(Case?) -> Unit): CaseDsl {
             builder.setOnTransition(Consumer { other -> action.invoke(this, other) })
+            return this
         }
 
         /** Runs on this case just before the machine leaves it (Java-facing overload). */
-        fun onTransition(action: BiConsumer<CaseDsl, Case?>) {
+        fun onTransition(action: BiConsumer<CaseDsl, Case?>): CaseDsl {
             builder.setOnTransition(Consumer { other -> action.accept(this, other) })
+            return this
         }
 
         /** Jumps to the case with this state, applied at the end of the current tick. */
-        fun transitionTo(state: State) {
+        fun transitionTo(state: State): CaseDsl {
             builder.transition(state)
+            return this
         }
 
         /** Jumps to the case with this state name, applied at the end of the current tick. */
-        fun transitionTo(name: String) {
+        fun transitionTo(name: String): CaseDsl {
+            requireBuilderName("transitionTo state", name)
             builder.transition(State.of(name))
+            return this
         }
 
         /** Jumps to the case with this enum state, applied at the end of the current tick. */
@@ -869,8 +1075,9 @@ object StateMachines {
         }
 
         /** Advances to the next case in the machine's list, applied at the end of the current tick. */
-        fun transitionToNext() {
+        fun transitionToNext(): CaseDsl {
             builder.transitionToNext()
+            return this
         }
     }
 
@@ -907,11 +1114,11 @@ object StateMachines {
 
         /** Declares a case for this state name. Returns the built case. */
         fun case(name: String, init: CaseDsl.() -> Unit): Case =
-            case(State.of(name), init)
+            case(State.of(requireBuilderName("case state", name)), init)
 
         /** Declares a case for this state name (Java-facing overload). Returns the built case. */
         fun case(name: String, init: Consumer<CaseDsl>): Case =
-            case(State.of(name), init)
+            case(State.of(requireBuilderName("case state", name)), init)
 
         /** Declares a case for this enum state. Returns the built case. */
         fun <E : Enum<E>> case(state: E, init: CaseDsl.() -> Unit): Case =
@@ -937,34 +1144,117 @@ object StateMachines {
         fun <E : Enum<E>> addCase(state: E, init: Consumer<CaseDsl>): Case =
             case(state, init)
 
+        // Step vocabulary, same names as JavaBuilder's: each adds a
+        // prebuilt case kind and returns it.
+
+        /** Adds a [WaitCase]: waits [millis], then advances to the next case. */
+        fun waitMs(state: State, millis: Long): Case {
+            requireWaitMs("waitMs case \"${state.name()}\"", millis)
+            return WaitCase(state, millis).also(cases::add)
+        }
+
+        /** Adds a [WaitCase] for this state name. See [waitMs]. */
+        fun waitMs(name: String, millis: Long): Case =
+            waitMs(State.of(requireBuilderName("waitMs case state", name)), millis)
+
+        /** Adds a [WaitCase] for this enum state. See [waitMs]. */
+        fun <E : Enum<E>> waitMs(state: E, millis: Long): Case =
+            waitMs(State.of(state), millis)
+
+        /** Adds a [WaitUntilCase]: waits for [condition], then advances. */
+        fun waitUntil(state: State, condition: BooleanSupplier): Case =
+            WaitUntilCase(state, Supplier { condition.asBoolean }).also(cases::add)
+
+        /** Adds a [WaitUntilCase] for this state name. See [waitUntil]. */
+        fun waitUntil(name: String, condition: BooleanSupplier): Case =
+            waitUntil(State.of(requireBuilderName("waitUntil case state", name)), condition)
+
+        /** Adds a [WaitUntilCase] for this enum state. See [waitUntil]. */
+        fun <E : Enum<E>> waitUntil(state: E, condition: BooleanSupplier): Case =
+            waitUntil(State.of(state), condition)
+
+        /** Adds a [RunCase]: runs [action] every tick, forever. */
+        fun run(state: State, action: Runnable): Case =
+            RunCase(state, action).also(cases::add)
+
+        /** Adds a [RunCase] for this state name. See [run]. */
+        fun run(name: String, action: Runnable): Case =
+            run(State.of(requireBuilderName("run case state", name)), action)
+
+        /** Adds a [RunCase] for this enum state. See [run]. */
+        fun <E : Enum<E>> run(state: E, action: Runnable): Case =
+            run(State.of(state), action)
+
+        /** Adds an [InstantCase]: runs [action] once, then advances. */
+        fun instant(state: State, action: Runnable): Case =
+            InstantCase(state, action).also(cases::add)
+
+        /** Adds an [InstantCase] for this state name. See [instant]. */
+        fun instant(name: String, action: Runnable): Case =
+            instant(State.of(requireBuilderName("instant case state", name)), action)
+
+        /** Adds an [InstantCase] for this enum state. See [instant]. */
+        fun <E : Enum<E>> instant(state: E, action: Runnable): Case =
+            instant(State.of(state), action)
+
+        /** Adds a [StartEndCase]: start action on entry, end action on exit. */
+        fun startEnd(state: State, onStart: Runnable, onEnd: Runnable): Case =
+            StartEndCase(state, onStart, onEnd).also(cases::add)
+
+        /** Adds a [StartEndCase] for this state name. See [startEnd]. */
+        fun startEnd(name: String, onStart: Runnable, onEnd: Runnable): Case =
+            startEnd(State.of(requireBuilderName("startEnd case state", name)), onStart, onEnd)
+
+        /** Adds a [StartEndCase] for this enum state. See [startEnd]. */
+        fun <E : Enum<E>> startEnd(state: E, onStart: Runnable, onEnd: Runnable): Case =
+            startEnd(State.of(state), onStart, onEnd)
+
+        /** Adds a [PrintCase]: prints [message] once, then advances. */
+        fun print(state: State, message: String): Case =
+            PrintCase(state, message).also(cases::add)
+
+        /** Adds a [PrintCase] for this state name. See [print]. */
+        fun print(name: String, message: String): Case =
+            print(State.of(requireBuilderName("print case state", name)), message)
+
+        /** Adds a [PrintCase] for this enum state. See [print]. */
+        fun <E : Enum<E>> print(state: E, message: String): Case =
+            print(State.of(state), message)
+
         /** Adds a prebuilt case (built with Java or by subclassing [Case]). */
-        fun add(case: Case) {
+        fun add(case: Case): KotlinBuilder {
             cases.add(case)
+            return this
         }
 
         /** The state the machine starts from (defaults to the first case declared). */
-        fun initial(state: State) {
+        fun initial(state: State): KotlinBuilder {
             initialState = state
+            return this
         }
 
         /** The state the machine starts from, by name. */
-        fun initial(name: String) {
-            initialState = State.of(name)
+        fun initial(name: String): KotlinBuilder {
+            initialState = State.of(requireBuilderName("initial state", name))
+            return this
         }
 
         /** The state the machine starts from, by enum value. */
-        fun <E : Enum<E>> initial(state: E) {
+        fun <E : Enum<E>> initial(state: E): KotlinBuilder {
             initialState = State.of(state)
+            return this
         }
 
         /** The shared [Blackboard] cases read and write (defaults to a fresh one). */
-        fun blackboard(blackboard: Blackboard) {
+        fun blackboard(blackboard: Blackboard): KotlinBuilder {
             this.blackboard = blackboard
+            return this
         }
 
         /** The nanosecond clock (defaults to `System.nanoTime()`; inject a fake one for tests). */
-        fun clock(clock: Clock) {
+        fun clock(clock: Clock): KotlinBuilder {
             this.clock = clock
+            return this
         }
 
         internal fun build(): StateMachine {
@@ -1021,6 +1311,37 @@ object StateMachines {
             return this
         }
 
+        /** The state the machine starts from, by name. */
+        fun initial(name: String): JavaBuilder =
+            initial(State.of(requireBuilderName("initial state", name)))
+
+        /** The state the machine starts from, by enum value. */
+        fun <E : Enum<E>> initial(state: E): JavaBuilder =
+            initial(State.of(state))
+
+        /**
+         * Adds a case configured with the same [CaseDsl] the Kotlin builder
+         * uses (`onStart`/`onExecute`/`transitionTo`), so Java code gets
+         * the lambda case form without subclassing [Case]:
+         * `b.addCase("intake", c -> c.onExecute(dsl -> {
+         *     if (intake.isFull()) dsl.transitionTo("shoot");
+         * }))`
+         */
+        fun addCase(state: State, block: Consumer<CaseDsl>): JavaBuilder {
+            val builder = CaseBuilder(state)
+            block.accept(CaseDsl(builder))
+            cases.add(builder)
+            return this
+        }
+
+        /** Adds a [CaseDsl]-configured case for this state name. See [addCase]. */
+        fun addCase(name: String, block: Consumer<CaseDsl>): JavaBuilder =
+            addCase(State.of(requireBuilderName("addCase state", name)), block)
+
+        /** Adds a [CaseDsl]-configured case for this enum state. See [addCase]. */
+        fun <E : Enum<E>> addCase(state: E, block: Consumer<CaseDsl>): JavaBuilder =
+            addCase(State.of(state), block)
+
         /** The shared [Blackboard] cases read and write (defaults to a fresh one). */
         fun blackboard(blackboard: Blackboard): JavaBuilder {
             this.blackboard = blackboard
@@ -1033,6 +1354,10 @@ object StateMachines {
             return this
         }
 
+        /** Adds a case built from lambdas for this state name (see [caseBuilder]). */
+        fun caseBuilder(name: String, block: Consumer<CaseBuilder>): JavaBuilder =
+            caseBuilder(State.of(requireBuilderName("caseBuilder state", name)), block)
+
         /** Adds a case built from lambdas (see [CaseBuilder]). */
         fun caseBuilder(state: State, block: Consumer<CaseBuilder>): JavaBuilder {
             val builder = CaseBuilder(state)
@@ -1043,9 +1368,34 @@ object StateMachines {
 
         /** Adds a [WaitCase]: waits [millis], then advances to the next case. */
         fun waitMs(state: State, millis: Long): JavaBuilder {
+            requireWaitMs("waitMs case \"${state.name()}\"", millis)
             cases.add(WaitCase(state, millis))
             return this
         }
+
+        /** Adds a [WaitCase] for this state name. See [waitMs]. */
+        fun waitMs(name: String, millis: Long): JavaBuilder =
+            waitMs(State.of(requireBuilderName("waitMs case state", name)), millis)
+
+        /** Adds a [WaitUntilCase] for this state name. See [waitUntil]. */
+        fun waitUntil(name: String, condition: Supplier<Boolean>): JavaBuilder =
+            waitUntil(State.of(requireBuilderName("waitUntil case state", name)), condition)
+
+        /** Adds a [RunCase] for this state name. See [run]. */
+        fun run(name: String, action: Runnable): JavaBuilder =
+            run(State.of(requireBuilderName("run case state", name)), action)
+
+        /** Adds an [InstantCase] for this state name. See [instant]. */
+        fun instant(name: String, action: Runnable): JavaBuilder =
+            instant(State.of(requireBuilderName("instant case state", name)), action)
+
+        /** Adds a [StartEndCase] for this state name. See [startEnd]. */
+        fun startEnd(name: String, onStart: Runnable, onEnd: Runnable): JavaBuilder =
+            startEnd(State.of(requireBuilderName("startEnd case state", name)), onStart, onEnd)
+
+        /** Adds a [PrintCase] for this state name. See [print]. */
+        fun print(name: String, message: String): JavaBuilder =
+            print(State.of(requireBuilderName("print case state", name)), message)
 
         /** Adds a [WaitUntilCase]: waits for [condition], then advances. */
         fun waitUntil(state: State, condition: Supplier<Boolean>): JavaBuilder {
@@ -1126,33 +1476,48 @@ class CommandsBuilder {
     private val steps = mutableListOf<ICommand>()
     private var priority: Int = 0
     private var interruptionBehavior: InterruptionBehavior = InterruptionBehavior.CANCEL_SELF
+    private var blockedBehavior: BlockedBehavior = BlockedBehavior.CANCEL
+    private var conflictBehavior: ConflictBehavior = ConflictBehavior.OVERRIDE
+    private var runsWhenDisabled: Boolean = false
+    private var name: String? = null
+
+    private fun checkTokens(step: String, tokens: Array<out Any>) {
+        require(tokens.none { (it as Any?) == null }) {
+            "CommandsBuilder.$step requirement tokens must not contain null"
+        }
+    }
 
     /** Runs [action] once, then finishes. */
     fun runOnce(action: Runnable, vararg tokens: Any): CommandsBuilder {
+        checkTokens("runOnce", tokens)
         steps.add(Commands.runOnce(action, *tokens))
         return this
     }
 
     /** Runs [action] on every tick, forever. */
     fun run(action: Runnable, vararg tokens: Any): CommandsBuilder {
+        checkTokens("run", tokens)
         steps.add(Commands.run(action, *tokens))
         return this
     }
 
     /** Runs [start] once on start and [end] once on end, never finishing alone. */
     fun startEnd(start: Runnable, end: Runnable, vararg tokens: Any): CommandsBuilder {
+        checkTokens("startEnd", tokens)
         steps.add(Commands.startEnd(start, end, *tokens))
         return this
     }
 
     /** Runs [run] on every tick and [end] once on end, never finishing alone. */
     fun runEnd(run: Runnable, end: Runnable, vararg tokens: Any): CommandsBuilder {
+        checkTokens("runEnd", tokens)
         steps.add(Commands.runEnd(run, end, *tokens))
         return this
     }
 
     /** Runs [start] once on start, then [run] on every tick, never finishing alone. */
     fun startRun(start: Runnable, run: Runnable, vararg tokens: Any): CommandsBuilder {
+        checkTokens("startRun", tokens)
         steps.add(Commands.startRun(start, run, *tokens))
         return this
     }
@@ -1165,6 +1530,7 @@ class CommandsBuilder {
 
     /** Finishes after [millis] milliseconds, then moves to the next step. */
     fun waitMs(millis: Long): CommandsBuilder {
+        requireWaitMs("CommandsBuilder", millis)
         steps.add(Commands.waitMs(millis))
         return this
     }
@@ -1181,7 +1547,96 @@ class CommandsBuilder {
         return this
     }
 
+    /** Does nothing and finishes immediately, as a step. */
+    fun none(): CommandsBuilder {
+        steps.add(Commands.none())
+        return this
+    }
+
+    /** Holds [tokens] and never finishes on its own, as a step. */
+    fun idle(vararg tokens: Any): CommandsBuilder {
+        checkTokens("idle", tokens)
+        steps.add(Commands.idle(*tokens))
+        return this
+    }
+
+    /**
+     * Runs [onTrue] or [onFalse] as a step, chosen once when the step
+     * starts, by [selector] (see [Commands.either]).
+     */
+    fun either(onTrue: ICommand, onFalse: ICommand, selector: BooleanSupplier): CommandsBuilder {
+        steps.add(Commands.either(onTrue, onFalse, selector))
+        return this
+    }
+
+    /**
+     * Builds both branches with nested builders and runs one as a step,
+     * chosen once when the step starts, by [selector].
+     */
+    @JvmName("eitherDsl")
+    fun either(
+        selector: BooleanSupplier,
+        onTrue: CommandsBuilder.() -> Unit,
+        onFalse: CommandsBuilder.() -> Unit
+    ): CommandsBuilder {
+        steps.add(
+            Commands.either(
+                CommandsBuilder().apply(onTrue).build(),
+                CommandsBuilder().apply(onFalse).build(),
+                selector
+            )
+        )
+        return this
+    }
+
+    /** Builds both branches with nested builders (Java-facing overload). See [either]. */
+    fun either(
+        selector: BooleanSupplier,
+        onTrue: Consumer<CommandsBuilder>,
+        onFalse: Consumer<CommandsBuilder>
+    ): CommandsBuilder {
+        val trueBuilder = CommandsBuilder()
+        onTrue.accept(trueBuilder)
+        val falseBuilder = CommandsBuilder()
+        onFalse.accept(falseBuilder)
+        steps.add(Commands.either(trueBuilder.build(), falseBuilder.build(), selector))
+        return this
+    }
+
+    /**
+     * Builds the step's command lazily: [supplier] runs when the step
+     * starts, not when this builder runs (see [Commands.defer]).
+     */
+    fun defer(supplier: Supplier<ICommand>, vararg tokens: Any): CommandsBuilder {
+        checkTokens("defer", tokens)
+        steps.add(Commands.defer(supplier, *tokens))
+        return this
+    }
+
+    /** Waits for [command] (scheduled elsewhere) to finish, as a step. */
+    fun await(command: ICommand): CommandsBuilder {
+        steps.add(Commands.await(command))
+        return this
+    }
+
+    /** Runs the block's steps in order, repeating forever, as one step. */
+    @JvmName("repeatingSequenceDsl")
+    fun repeatingSequence(init: CommandsBuilder.() -> Unit): CommandsBuilder {
+        val nested = CommandsBuilder().apply(init)
+        steps.add(Commands.repeatingSequence(*nested.steps.toTypedArray()))
+        return this
+    }
+
+    /** Runs the block's steps in order, repeating forever (Java-facing overload). */
+    fun repeatingSequence(block: Consumer<CommandsBuilder>): CommandsBuilder {
+        val nested = CommandsBuilder()
+        block.accept(nested)
+        steps.add(Commands.repeatingSequence(*nested.steps.toTypedArray()))
+        return this
+    }
+
     /** Runs the block's steps in order, as one step. */
+    @JvmName("sequenceDsl")
     fun sequence(init: CommandsBuilder.() -> Unit): CommandsBuilder {
         steps.add(CommandsBuilder().apply(init).build())
         return this
@@ -1196,6 +1651,7 @@ class CommandsBuilder {
     }
 
     /** Runs the block's steps at the same time, as one step; finishes when all finish. */
+    @JvmName("parallelDsl")
     fun parallel(init: CommandsBuilder.() -> Unit): CommandsBuilder {
         val nested = CommandsBuilder().apply(init)
         steps.add(ParallelCommandGroup(*nested.steps.toTypedArray()))
@@ -1211,6 +1667,7 @@ class CommandsBuilder {
     }
 
     /** Runs the block's steps at the same time, as one step; finishes when the first finishes. */
+    @JvmName("raceDsl")
     fun race(init: CommandsBuilder.() -> Unit): CommandsBuilder {
         val nested = CommandsBuilder().apply(init)
         steps.add(ParallelRaceGroup(*nested.steps.toTypedArray()))
@@ -1229,6 +1686,7 @@ class CommandsBuilder {
      * Runs [deadline] alongside the block's steps, as one step; finishes
      * when [deadline] finishes (the other steps are interrupted then).
      */
+    @JvmName("deadlineDsl")
     fun deadline(deadline: ICommand, init: CommandsBuilder.() -> Unit): CommandsBuilder {
         val nested = CommandsBuilder().apply(init)
         steps.add(ParallelDeadlineGroup(deadline, *nested.steps.toTypedArray()))
@@ -1258,6 +1716,33 @@ class CommandsBuilder {
         return this
     }
 
+    /** What happens when the built command cannot be scheduled right now. Applied by [build]. */
+    fun blockedBehavior(behavior: BlockedBehavior): CommandsBuilder {
+        this.blockedBehavior = behavior
+        return this
+    }
+
+    /** What happens at a same-priority requirement conflict. Applied by [build]. */
+    fun conflictBehavior(behavior: ConflictBehavior): CommandsBuilder {
+        this.conflictBehavior = behavior
+        return this
+    }
+
+    /** Whether the built command may run while the OpMode is inactive. Applied by [build]. */
+    fun runsWhenDisabled(runsWhenDisabled: Boolean): CommandsBuilder {
+        this.runsWhenDisabled = runsWhenDisabled
+        return this
+    }
+
+    /**
+     * The built command's name (scheduler events, error messages). Applied
+     * by [build]; with a single step, that step command is renamed.
+     */
+    fun name(name: String): CommandsBuilder {
+        this.name = requireBuilderName("CommandsBuilder", name)
+        return this
+    }
+
     /**
      * Builds the command: no steps becomes [Commands.none]; one step is
      * returned as-is (wrapped in a one-command group only if it is a bare
@@ -1276,6 +1761,10 @@ class CommandsBuilder {
         }
         built.priority = priority
         built.interruptionBehavior = interruptionBehavior
+        built.blockedBehavior = blockedBehavior
+        built.conflictBehavior = conflictBehavior
+        built.runsWhenDisabled = runsWhenDisabled
+        name?.let { built.name = it }
         return built
     }
 }

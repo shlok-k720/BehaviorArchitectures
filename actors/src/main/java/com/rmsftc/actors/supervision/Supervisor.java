@@ -4,6 +4,7 @@ import com.rmsftc.actors.behavior.Behavior;
 import com.rmsftc.actors.behavior.FunctionalActor;
 import com.rmsftc.actors.core.Actor;
 import com.rmsftc.actors.core.ActorRef;
+import com.rmsftc.actors.core.Validate;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -53,8 +54,9 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
             public final M message;
 
             public Tell(String child, M message) {
-                this.child = child;
-                this.message = message;
+                this.child = Validate.requireName("child", child);
+                this.message = Validate.requireNonNull("message", message,
+                        "pass the message to route to '" + child + "'; null messages are not delivered");
             }
         }
 
@@ -63,7 +65,8 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
             public final M message;
 
             public Broadcast(M message) {
-                this.message = message;
+                this.message = Validate.requireNonNull("message", message,
+                        "pass the message to broadcast; null messages are not delivered");
             }
         }
 
@@ -72,7 +75,7 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
             public final String child;
 
             public Restart(String child) {
-                this.child = child;
+                this.child = Validate.requireName("child", child);
             }
         }
     }
@@ -96,6 +99,9 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
      * this supervisor's system) and replaced — it is not leaked.
      */
     public Supervisor<M> supervise(String childName, Supplier<? extends Actor<M>> factory) {
+        Validate.requireName("childName", childName);
+        Validate.requireNonNull("factory", factory,
+                "pass a factory that creates the child, e.g. supervise(\"shooter\", ShooterActor::new)");
         Actor<M> old = childrenByName.remove(childName);
         if (old != null) {
             stopChild(old);
@@ -107,19 +113,63 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
 
     /** Adds a supervised child defined by a behavior table. */
     public Supervisor<M> supervise(String childName, Consumer<Behavior<M>> behavior) {
+        Validate.requireName("childName", childName);
+        Validate.requireNonNull("behavior", behavior,
+                "pass a behavior table for the child, e.g. supervise(\"shooter\", b -> b.on(...))");
         return supervise(childName, () -> FunctionalActor.of(childName, behavior));
     }
 
+    /**
+     * Removes a child and stops it, forgetting its factory so it is
+     * not restarted. Returns true if a child by that name existed;
+     * removing an unknown name is a no-op returning false.
+     */
+    public boolean unsupervise(String childName) {
+        Validate.requireName("childName", childName);
+        factories.remove(childName);
+        Actor<M> old = childrenByName.remove(childName);
+        if (old == null) {
+            return false;
+        }
+        stopChild(old);
+        return true;
+    }
+
     private void spawnNamed(String childName) {
-        Actor<M> child = factories.get(childName).get();
+        Actor<M> child = Validate.requireNonNull(
+                "factory result for child '" + childName + "'",
+                factories.get(childName).get(),
+                "the factory must return a new child actor, e.g. supervise(\"" + childName + "\", ShooterActor::new)");
         childrenByName.put(childName, child);
         spawnChild(child);
     }
 
     /** The named child's ref, or null if there is no such child. */
     public ActorRef<M> child(String childName) {
+        Validate.requireName("childName", childName);
         Actor<M> child = childrenByName.get(childName);
         return child == null ? null : child.ref();
+    }
+
+    /**
+     * The named child's ref, throwing if there is no such child. The
+     * error names the missing child and lists the known children, so
+     * a typo fails here instead of as a silent dead letter:
+     *
+     * <pre>
+     * ActorRef&lt;RobotMessage&gt; shooter = robot.requireChild("shooter");
+     * </pre>
+     */
+    public ActorRef<M> requireChild(String childName) {
+        Validate.requireName("childName", childName);
+        ActorRef<M> ref = child(childName);
+        if (ref == null) {
+            throw new IllegalArgumentException(
+                    "supervisor '" + getName() + "' has no child named \"" + childName
+                            + "\"; known children: " + childNames()
+                            + " — check the spelling or supervise it first");
+        }
+        return ref;
     }
 
     public List<String> childNames() {
@@ -128,16 +178,22 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
 
     /** Routes a message to one child. Unknown names go to dead letters. */
     public void tell(String childName, M message) {
+        Validate.requireName("childName", childName);
+        Validate.requireNonNull("message", message,
+                "pass the message to route to '" + childName + "'; null messages are not delivered");
         ref().tell(new Command.Tell<>(childName, message));
     }
 
     /** Routes a message to every child. */
     public void broadcast(M message) {
+        Validate.requireNonNull("message", message,
+                "pass the message to broadcast; null messages are not delivered");
         ref().tell(new Command.Broadcast<>(message));
     }
 
     /** Recreates the named child fresh from its factory. */
     public void restart(String childName) {
+        Validate.requireName("childName", childName);
         ref().tell(new Command.Restart<>(childName));
     }
 

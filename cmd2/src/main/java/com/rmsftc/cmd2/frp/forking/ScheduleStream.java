@@ -3,6 +3,7 @@ package com.rmsftc.cmd2.frp.forking;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.scheduler.Scheduler;
+import com.rmsftc.cmd2.validation.Validate;
 
 /**
  * Schedules a command on the shared scheduler and finishes immediately.
@@ -14,7 +15,7 @@ public class ScheduleStream extends Stream<Boolean> {
 
     public ScheduleStream(Command inner) {
         super("Schedule");
-        this.inner = inner;
+        this.inner = Validate.notNull(inner, "ScheduleStream inner");
         completeWhen(v -> v);
     }
 

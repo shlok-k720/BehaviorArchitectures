@@ -16,12 +16,14 @@ import java.util.function.BooleanSupplier;
  *     }
  *
  *     &#64;Override
- *     protected void build(ArchitectureManager manager) {
+ *     protected void build() {
  *         manager.tree(b -&gt; b.action("score", () -&gt; NodeStatus.SUCCESS));
  *         manager.commands(b -&gt; b
  *                 .runOnce(() -&gt; intake.start(), "intake")
  *                 .waitMs(500)
  *                 .runOnce(() -&gt; shooter.fire(), "shooter"));
+ *         gamepad1Triggers().getA()
+ *                 .onTrue(Commands.runOnce(() -&gt; intake.start(), "intake"));
  *     }
  * }
  * </pre>
@@ -30,8 +32,10 @@ import java.util.function.BooleanSupplier;
  * the hooks instead of overriding it:
  * <ul>
  *   <li>{@link #onInit} — hardware setup, once, before {@link #build}.</li>
- *   <li>{@link #build} — build trees, machines, and commands on the manager,
- *       once, after {@link #onInit} and before {@link #waitForStart()}.</li>
+ *   <li>{@link #build()} — build trees, machines, and commands on
+ *       {@link #manager}, once, after {@link #onInit} and before
+ *       {@link #waitForStart()}. ({@link #build(ArchitectureManager)} is
+ *       the same hook with the manager passed in; override either one.)</li>
  *   <li>{@link #onInitLoop} — extra work repeated while waiting for start,
  *       after {@link #build}. Telemetry is updated automatically after it.
  *       Nothing on the manager ticks during init.</li>
@@ -97,11 +101,53 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
     }
 
     /**
-     * Build the architectures (trees, machines, commands) on {@code manager}.
-     * Called once from {@link #runOpMode}, after {@link #onInit} and before
-     * {@code waitForStart()}.
+     * Build the architectures (trees, machines, commands) on
+     * {@link #manager}. Called once from {@link #runOpMode}, after
+     * {@link #onInit} and before {@code waitForStart()}. The default does
+     * nothing; override this or {@link #build(ArchitectureManager)}.
      */
-    protected abstract void build(ArchitectureManager manager);
+    protected void build() {
+    }
+
+    /**
+     * The same build hook with the manager passed in, for code that
+     * prefers the parameter over the {@link #manager} field. The default
+     * calls {@link #build()}; if a subclass overrides both, this one is
+     * what {@link #runOpMode} calls, so the no-arg override only runs if
+     * this override calls it (or {@code super.build(manager)}).
+     */
+    protected void build(ArchitectureManager manager) {
+        build();
+    }
+
+    /**
+     * cmd1 triggers over {@code gamepad1}'s buttons and analog triggers,
+     * bound to {@link #manager}'s scheduler:
+     * {@code gamepad1Triggers().getA().onTrue(...)}. See
+     * {@link GamepadTriggers}.
+     */
+    protected final GamepadTriggers gamepad1Triggers() {
+        return manager.gamepadTriggers(gamepad1);
+    }
+
+    /** cmd1 triggers over {@code gamepad2}. See {@link #gamepad1Triggers()}. */
+    protected final GamepadTriggers gamepad2Triggers() {
+        return manager.gamepadTriggers(gamepad2);
+    }
+
+    /**
+     * cmd2 (stream) triggers over {@code gamepad1}:
+     * {@code gamepad1StreamTriggers().getA().onTrue(Streams.runOnce(...))}.
+     * See {@link GamepadStreamTriggers}.
+     */
+    protected final GamepadStreamTriggers gamepad1StreamTriggers() {
+        return manager.gamepadStreamTriggers(gamepad1);
+    }
+
+    /** cmd2 (stream) triggers over {@code gamepad2}. See {@link #gamepad1StreamTriggers()}. */
+    protected final GamepadStreamTriggers gamepad2StreamTriggers() {
+        return manager.gamepadStreamTriggers(gamepad2);
+    }
 
     /**
      * Extra work once per loop, after {@link ArchitectureManager#tickAll}.

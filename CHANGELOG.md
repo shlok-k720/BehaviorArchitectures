@@ -6,6 +6,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-13
+
+User-API pass across the new modules, plus the multiline-comment work
+that was unreleased on main. Java and Kotlin are both first-class.
+
+### Added
+
+- `cmd2`: covariant fluent config (`Streams.run(...).withName("x")
+  .withPriority(5)` keeps `Stream<Boolean>`); `runUntil`, `runFor`,
+  `waitSeconds`; list-based groups; `Streams.and/or/xor/not`;
+  `SelectBuilder`; subsystem `run { }` factories that auto-require the
+  subsystem; Trigger fresh-instance bindings (`onTrueFresh`, ...);
+  typed DSL verbs (`registerInt("spinup", ...)`) validated by
+  `TextScript.check` with line numbers; `AutoScript.using(verbs)`;
+  Kotlin `parallelBlock`/`untilTrue`/`onTrueFresh`.
+- `cmd2` scripts: `'''` multiline block comments in `.auto` files,
+  the checker, the generated editor, and the VS Code extension.
+- `actors`: Kotlin single-arg `onMessage<T>` (nested `becomeStacked`
+  included) via a `BehaviorBuilder<M>` receiver; Java Runnable/Consumer
+  handlers; `behavior<Msg> { }`; supervisor Kotlin DSL;
+  `unsupervise`/`requireChild`; `ref.ask(500, replyTo -> ...)`;
+  `Actors.stop(ref)`.
+- `dataflow`: scalar arithmetic (`power.plus(0.1).div(TICKS)`);
+  Int/Long nodes at parity; `BooleanNode.all/any/toggle`;
+  `mapToDouble` and friends; `Nodes` constants; Kotlin `intNode { }`,
+  `onChange`, scalar-left operators.
+- `goap`: named facts (`Fact.flag("hasPollen")`, states print
+  `{hasPollen=true}`); `PlanResult` diagnostics naming the missing
+  fact; `requiresTrue`/`effectTrue`; goal builder without a pre-built
+  `WorldState`; Kotlin `goapGoal("score") { SCORED to 1 }`.
+- `ftc`: gamepad triggers (`gamepad1Triggers().getA().onTrue(...)`,
+  analog thresholds, cmd2 twin); no-arg `build()` hook;
+  `enableLogging(telemetry)`; builder parity; converter bridges
+  (GOAP agent to command, cmd1 <-> cmd2).
+
+### Changed
+
+- `ftc`: Java entry points fixed - `manager.tree(...)`,
+  `manager.stateMachine(...)`, and `manager.commands(b -> ...)` now
+  bind from Java (JVM names `jTree`/`jStateMachine` renamed to the
+  plain names; Kotlin call sites unchanged).
+- Kotlin `actor { }` receiver is now `BehaviorBuilder<M>`; the old
+  two-arg `onMessage<M, T>` still compiles (deprecated).
+- `CommandBuilder.requiring` accumulates instead of replacing;
+  `setName` deprecated in favor of `named`.
+- Invalid input throws eagerly everywhere with messages naming the
+  value and the fix: negative durations, `clamp(5, 1)`, blank names,
+  `setDefaultCommand` without the requirement, nulls.
+- `telemetryLogger` second call replaces instead of doubling.
+
+
 ### Fixed
 
 - `cmd2` text scripts: `TextScript.parseFile` no longer uses

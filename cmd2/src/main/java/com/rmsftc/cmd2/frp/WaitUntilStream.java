@@ -1,5 +1,7 @@
 package com.rmsftc.cmd2.frp;
 
+import com.rmsftc.cmd2.validation.Validate;
+
 import java.util.function.BooleanSupplier;
 
 /** A stream that finishes as soon as the condition becomes true. */
@@ -8,7 +10,7 @@ public class WaitUntilStream extends Stream<Boolean> {
 
     public WaitUntilStream(BooleanSupplier condition) {
         super("WaitUntil");
-        this.condition = condition;
+        this.condition = Validate.notNull(condition, "WaitUntilStream condition");
         completeWhen(v -> v);
     }
 

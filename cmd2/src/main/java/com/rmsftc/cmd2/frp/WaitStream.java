@@ -1,6 +1,7 @@
 package com.rmsftc.cmd2.frp;
 
 import com.rmsftc.cmd2.behavior.EndCondition;
+import com.rmsftc.cmd2.validation.Validate;
 
 /**
  * A stream that finishes after a fixed number of milliseconds.
@@ -12,7 +13,7 @@ public class WaitStream extends Stream<Boolean> {
     private long remainingMs;
 
     public WaitStream(long durationMs) {
-        super("Wait(" + durationMs + "ms)");
+        super("Wait(" + Validate.durationMs(durationMs, "WaitStream durationMs") + "ms)");
         this.durationMs = durationMs;
         this.remainingMs = durationMs;
         completeWhen(v -> v);

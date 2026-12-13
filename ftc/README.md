@@ -48,7 +48,15 @@ manager.schedule(Commands.runOnce({ shooter.fire() }, "shooter"))
 - `resetAndInitialize()` clears everything and starts fresh with a new
   board; `invalidateAll()` / `resetAll()` abort or reset everything.
 - `telemetryLogger(telemetry)` writes every log line (tree, machine, and
-  command events) to OpMode telemetry.
+  command events) to OpMode telemetry. Only one telemetry logger is
+  attached at a time — calling it again replaces the previous one instead
+  of doubling output. `enableLogging(telemetry)` is the one-call version:
+  it also routes every module's log hook into the same logger.
+- `gamepadTriggers(gamepad)` / `gamepadStreamTriggers(gamepad)` give
+  button and analog-threshold triggers over a gamepad, for cmd1 commands
+  and cmd2 streams respectively:
+  `manager.gamepadTriggers(gamepad1).getA().onTrue(...)`,
+  `manager.gamepadTriggers(gamepad1).leftTrigger(0.5).whileTrue(...)`.
 
 ## Builders
 
@@ -68,13 +76,18 @@ val cmd = CommandsBuilder()
 ```
 
 ```java
-// Java
-ReactiveSelectorNode tree = Trees.JavaBuilder.rootTree(board, root -> ...);
-StateMachine machine = StateMachines.JavaBuilder.stateMachine(b -> b.waitMs(State.of("wait"), 500));
-Command cmd = new CommandsBuilder()
+// Java — the manager's plain names take Java lambdas directly
+ReactiveSelectorNode tree = manager.tree(b -> b
+        .action("score", () -> NodeStatus.SUCCESS));
+StateMachine machine = manager.stateMachine(b -> b
+        .instant("go", () -> intake.start())
+        .waitMs("wait", 500));
+Command cmd = manager.commands(b -> b
         .runOnce(() -> intake.start(), "intake")
-        .waitMs(500)
-        .build();
+        .waitMs(500));
+// Standalone builders work the same way:
+ReactiveSelectorNode tree2 = Trees.JavaBuilder.rootTree(board, root -> ...);
+StateMachine machine2 = StateMachines.JavaBuilder.stateMachine(b -> b.waitMs(State.of("wait"), 500));
 ```
 
 Build through the manager when the tree, machine, or command should share
@@ -91,14 +104,23 @@ the architectures in `build()`:
 @Autonomous
 public class MyAuto extends ArchitecturalOpMode {
     @Override
-    protected void build(ArchitectureManager manager) {
+    protected void build() {
+        manager.enableLogging(telemetry);
         manager.commands(b -> b
                 .runOnce(() -> intake.start(), "intake")
                 .waitMs(500)
                 .runOnce(() -> shooter.fire(), "shooter"));
+        gamepad1Triggers().getA()
+                .onTrue(Commands.runOnce(() -> intake.start(), "intake"));
     }
 }
 ```
+
+`build()` is the no-arg hook (the manager is the `manager` field);
+`build(ArchitectureManager)` is the same hook with the manager passed
+in — override either one. `gamepad1Triggers()` / `gamepad2Triggers()`
+(and the `...StreamTriggers()` cmd2 twins) bind gamepad buttons to
+commands/streams.
 
 `runOpMode()` is final: it calls `onInit()`, then `build()`, then
 `waitForStart()`, then `manager.startAll()`, then loops `tickAll()` (plus
@@ -115,6 +137,9 @@ case, a tree as a command, and so on:
 val command = ArchitectureConverter.toCommand(machine)   // StateMachine -> Command
 val case = ArchitectureConverter.toCase(command, State.of("run"))  // Command -> Case
 val node = ArchitectureConverter.toNode(machine, board)   // StateMachine -> BehaviorNode
+val agentCmd = ArchitectureConverter.toCommand(agent)    // GoapAgent -> cmd1 Command
+val stream = ArchitectureConverter.toStream(command)     // cmd1 Command -> cmd2 Stream
+val wrapped = ArchitectureConverter.toCommand(stream)    // cmd2 Stream -> cmd1 Command
 ```
 
 See the converter's docs for the rules: a converted thing runs inline

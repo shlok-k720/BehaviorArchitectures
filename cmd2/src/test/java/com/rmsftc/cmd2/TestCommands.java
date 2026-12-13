@@ -20,7 +20,7 @@ final class TestCommands {
         return new Recording(name, requirements);
     }
 
-    static class Recording extends CommandBase {
+    static class Recording extends CommandBase<Recording> {
         int initializeCount;
         int loopCount;
         int resumeCount;

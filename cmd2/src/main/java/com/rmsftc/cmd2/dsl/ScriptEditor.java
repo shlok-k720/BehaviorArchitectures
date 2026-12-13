@@ -1,5 +1,7 @@
 package com.rmsftc.cmd2.dsl;
 
+import com.rmsftc.cmd2.validation.Validate;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -7,7 +9,9 @@ import java.util.List;
 /**
  * Generates a standalone HTML editor for your text scripts, built from
  * your verb registry: verb autocomplete, syntax highlighting, and the
- * same checks as {@link TextScript#check} running live as you type.
+ * same checks as {@link TextScript#check} running live as you type —
+ * including typed-verb argument types, so {@code spinup fast} is
+ * flagged in the editor, not on the robot.
  * Save the HTML to a file and open it in any browser — no server, no
  * internet. Copy the finished script back into your code or script file.
  *
@@ -25,17 +29,27 @@ public final class ScriptEditor {
     }
 
     public static String html(VerbRegistry verbs, ScriptSyntax syntax, String initialScript) {
+        Validate.notNull(verbs, "ScriptEditor.html verbs");
+        Validate.notNull(syntax, "ScriptEditor.html syntax");
         List<String> names = new ArrayList<>(verbs.verbs());
         Collections.sort(names);
         StringBuilder verbJson = new StringBuilder("[");
+        StringBuilder typeJson = new StringBuilder("{");
         for (int i = 0; i < names.size(); i++) {
-            if (i > 0) verbJson.append(",");
+            if (i > 0) {
+                verbJson.append(",");
+                typeJson.append(",");
+            }
             verbJson.append('"').append(escapeJson(names.get(i))).append('"');
+            typeJson.append('"').append(escapeJson(names.get(i))).append("\":\"")
+                    .append(verbs.argType(names.get(i)).name()).append('"');
         }
         verbJson.append("]");
+        typeJson.append("}");
 
         return TEMPLATE
                 .replace("__VERBS__", verbJson.toString())
+                .replace("__VERBTYPES__", typeJson.toString())
                 .replace("__COMMENT__", escapeJson(syntax.comment))
                 .replace("__BLOCKCOMMENT__", escapeJson(syntax.blockComment))
                 .replace("__PARALLEL__", escapeJson(syntax.parallelKeyword))
@@ -71,7 +85,7 @@ public final class ScriptEditor {
             + "<button onclick=\"copyScript()\">Copy</button></div>"
             + "<div id=\"ok\"></div><div id=\"problems\"></div>"
             + "<script>"
-            + "const VERBS=__VERBS__;"
+            + "const VERBS=__VERBS__,VERBTYPES=__VERBTYPES__;"
             + "const COMMENT=\"__COMMENT__\",BLOCKCOMMENT=\"__BLOCKCOMMENT__\",PARALLEL=\"__PARALLEL__\",REPEAT=\"__REPEAT__\","
             + "WAIT=\"__WAIT__\",OPEN=\"__OPEN__\",CLOSE=\"__CLOSE__\";"
             + "const verbsEl=document.getElementById('verbs');"
@@ -110,7 +124,17 @@ public final class ScriptEditor {
             + "else if(head===WAIT){"
             + "if(!/^\\d+$/.test(args[0]||''))problems.push('line '+n+': '+WAIT+' needs non-negative milliseconds');"
             + "else if(args.length>1||open)problems.push('line '+n+': trailing tokens after '+WAIT+' '+args[0]);}"
-            + "else if(!VERBS.includes(head))problems.push('line '+n+': unknown verb '+head);});"
+            + "else if(!VERBS.includes(head))problems.push('line '+n+': unknown verb '+head);"
+            + "else{const t=VERBTYPES[head];"
+            + "if(t==='NONE'&&args.length)problems.push('line '+n+': verb '+head+' takes no arguments');"
+            + "else if(t&&t!=='ANY'&&t!=='NONE'){"
+            + "if(args.length!==1)problems.push('line '+n+': verb '+head+' needs one argument');"
+            + "else if((t==='INT'||t==='LONG')&&!/^[+-]?\\d+$/.test(args[0]))"
+            + "problems.push('line '+n+': verb '+head+' needs an integer argument, got '+args[0]);"
+            + "else if(t==='DOUBLE'&&!/^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?$/.test(args[0]))"
+            + "problems.push('line '+n+': verb '+head+' needs a number argument, got '+args[0]);"
+            + "else if(t==='BOOLEAN'&&!/^(true|false)$/i.test(args[0]))"
+            + "problems.push('line '+n+': verb '+head+' needs true or false, got '+args[0]);}}});"
             + "if(depth>0)problems.push('unclosed block: '+depth+' '+OPEN+' without '+CLOSE);"
             + "document.getElementById('problems').textContent=problems.join('\\n');"
             + "document.getElementById('ok').textContent=problems.length?'':'Script checks out.';}"

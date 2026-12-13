@@ -5,6 +5,7 @@ import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.behavior.ScheduleResult;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.scheduler.Scheduler;
+import com.rmsftc.cmd2.validation.Validate;
 
 /**
  * Schedules another command directly on the scheduler and finishes when
@@ -25,7 +26,7 @@ public class ProxyStream extends Stream<Boolean> {
     private boolean suspended;
 
     public ProxyStream(Command inner) {
-        super("Proxy(" + inner.getName() + ")");
+        super("Proxy(" + Validate.notNull(inner, "ProxyStream inner").getName() + ")");
         this.inner = inner;
         completeWhen(v -> v);
     }

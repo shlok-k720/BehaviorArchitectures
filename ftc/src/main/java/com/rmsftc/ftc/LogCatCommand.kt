@@ -35,6 +35,8 @@ class LogCatCommand(
     constructor(tag: String, message: String) : this(tag, message, Log.INFO)
 
     init {
+        require(tag.isNotBlank()) { "LogCatCommand tag must not be blank" }
+        require(message.isNotBlank()) { "LogCatCommand message must not be blank" }
         runsWhenDisabled = true
     }
 

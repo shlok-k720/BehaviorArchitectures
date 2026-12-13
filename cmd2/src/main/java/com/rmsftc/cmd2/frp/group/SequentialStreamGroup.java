@@ -2,11 +2,18 @@ package com.rmsftc.cmd2.frp.group;
 
 import com.rmsftc.cmd2.command.Command;
 
+import java.util.List;
+
 /** Runs children one at a time, in order. Finishes when the last one does. */
 public class SequentialStreamGroup extends StreamGroupBase {
     private int index = -1;
 
     public SequentialStreamGroup(Command... children) {
+        super("Sequential", children);
+    }
+
+    /** List form: {@code new SequentialStreamGroup(stepList)}. */
+    public SequentialStreamGroup(List<? extends Command> children) {
         super("Sequential", children);
     }
 

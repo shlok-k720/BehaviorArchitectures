@@ -8,6 +8,9 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToIntFunction;
+import java.util.function.ToLongFunction;
 
 /**
  * A value that updates every tick, computed from other nodes.
@@ -49,7 +52,7 @@ public abstract class Node<T> {
 
     /** Names this node for its runtime's {@code dump()} telemetry. Returns this. */
     public Node<T> named(String name) {
-        this.name = name;
+        this.name = Checks.name(name, "node");
         runtime.registerNamed(this);
         return this;
     }
@@ -96,6 +99,7 @@ public abstract class Node<T> {
     }
 
     public <R> Node<R> map(Function<T, R> function) {
+        Checks.nonNull(function, "map function");
         Node<T> self = this;
         return new Node<R>(runtime) {
             @Override
@@ -107,6 +111,9 @@ public abstract class Node<T> {
 
     public static <A, B, R> Node<R> combine(Node<A> a, Node<B> b,
                                             BiFunction<A, B, R> function) {
+        Checks.nonNull(a, "first node");
+        Checks.nonNull(b, "second node");
+        Checks.nonNull(function, "combine function");
         a.requireSameRuntime(b);
         return new Node<R>(a.runtime) {
             @Override
@@ -116,8 +123,42 @@ public abstract class Node<T> {
         };
     }
 
+    /**
+     * Maps to a {@link DoubleNode}, so the result keeps the primitive
+     * operators ({@code plus}, {@code clamp}, {@code lowPass}, ...)
+     * instead of dropping to a plain {@code Node<Double>}:
+     * {@code pose.mapToDouble(Pose::x).plus(0.1)}.
+     */
+    public DoubleNode mapToDouble(ToDoubleFunction<? super T> function) {
+        Checks.nonNull(function, "mapToDouble function");
+        Node<T> self = this;
+        return DoubleNode.source(runtime, () -> function.applyAsDouble(self.get()));
+    }
+
+    /** Maps to an {@link IntNode}; see {@link #mapToDouble}. */
+    public IntNode mapToInt(ToIntFunction<? super T> function) {
+        Checks.nonNull(function, "mapToInt function");
+        Node<T> self = this;
+        return IntNode.source(runtime, () -> function.applyAsInt(self.get()));
+    }
+
+    /** Maps to a {@link LongNode}; see {@link #mapToDouble}. */
+    public LongNode mapToLong(ToLongFunction<? super T> function) {
+        Checks.nonNull(function, "mapToLong function");
+        Node<T> self = this;
+        return LongNode.source(runtime, () -> function.applyAsLong(self.get()));
+    }
+
+    /** Maps to a {@link BooleanNode}; see {@link #mapToDouble}. */
+    public BooleanNode mapToBoolean(Predicate<? super T> function) {
+        Checks.nonNull(function, "mapToBoolean function");
+        Node<T> self = this;
+        return BooleanNode.source(runtime, () -> function.test(self.get()));
+    }
+
     /** Holds the last value that passed the filter; initial until one does. */
     public Node<T> filter(Predicate<T> predicate, T initial) {
+        Checks.nonNull(predicate, "filter predicate");
         Node<T> self = this;
         return new Node<T>(runtime) {
             private T held = initial;
@@ -175,8 +216,21 @@ public abstract class Node<T> {
         return this;
     }
 
+    /**
+     * Same as {@link #subscribe}: calls {@code consumer} during
+     * {@code tick()} whenever the value changes. Reads better at call
+     * sites that react to a value rather than drive hardware:
+     * {@code speed.onChange(v -> telemetry.addData("speed", v))}.
+     * Primitive nodes override it to keep their type for chaining.
+     */
+    public Node<T> onChange(Consumer<T> consumer) {
+        subscribe(consumer);
+        return this;
+    }
+
     /** Accumulates state: output = accumulator(previous output, input). */
     public <R> Node<R> scan(R seed, BiFunction<R, T, R> accumulator) {
+        Checks.nonNull(accumulator, "scan accumulator");
         Node<T> self = this;
         return new Node<R>(runtime) {
             private R state = seed;
@@ -203,6 +257,8 @@ public abstract class Node<T> {
 
     /** Follows {@code other} while {@code condition} is true, else this node. */
     public Node<T> switchTo(BooleanNode condition, Node<T> other) {
+        Checks.nonNull(condition, "switchTo condition");
+        Checks.nonNull(other, "switchTo other node");
         requireSameRuntime(condition);
         requireSameRuntime(other);
         Node<T> self = this;

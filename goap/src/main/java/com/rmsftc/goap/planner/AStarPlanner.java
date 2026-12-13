@@ -17,6 +17,10 @@ import java.util.PriorityQueue;
  * Action costs must be {@code >= 0} (validated by
  * {@link GoapAction#getCost(WorldState)} and re-checked here);
  * {@code maxCost} must be {@code >= 0} too.
+ *
+ * <p>{@link #planWithDiagnostics} additionally explains failure: an
+ * unreachable goal names the missing fact no action produces, and an
+ * over-cap goal reports the cheapest cost found.
  */
 public final class AStarPlanner implements IPlanner {
     @Override
@@ -28,16 +32,50 @@ public final class AStarPlanner implements IPlanner {
     @Override
     public List<GoapAction> plan(WorldState start, WorldState goal,
                                  List<GoapAction> actions, double maxCost) {
-        Objects.requireNonNull(start, "start");
-        Objects.requireNonNull(goal, "goal");
-        Objects.requireNonNull(actions, "actions");
+        return planWithDiagnostics(start, goal, actions, maxCost).getActions();
+    }
+
+    @Override
+    public PlanResult planWithDiagnostics(WorldState start, WorldState goal,
+                                          List<GoapAction> actions, double maxCost) {
+        Objects.requireNonNull(start, "start state must not be null");
+        Objects.requireNonNull(goal, "goal state must not be null");
+        Objects.requireNonNull(actions, "actions must not be null");
+        for (int i = 0; i < actions.size(); i++) {
+            if (actions.get(i) == null) {
+                throw new IllegalArgumentException(
+                        "actions[" + i + "] is null; remove it or build the "
+                                + "action before planning");
+            }
+        }
         if (!(maxCost >= 0)) {
             throw new IllegalArgumentException(
-                    "maxCost must be >= 0, was " + maxCost);
+                    "maxCost must be >= 0 and not NaN, was " + maxCost
+                            + "; use Double.POSITIVE_INFINITY for no cap");
         }
         if (start.satisfies(goal)) {
-            return Collections.emptyList();
+            return PlanResult.alreadySatisfied(start, goal);
         }
+        SearchOutcome outcome = search(start, goal, actions, maxCost);
+        if (outcome != null) {
+            return PlanResult.found(outcome.actions, outcome.cost);
+        }
+        if (Double.isFinite(maxCost)) {
+            // Distinguish "too expensive" from "impossible": one more
+            // search without the cap. GOAP graphs here are small, and
+            // this only runs on failure.
+            SearchOutcome uncapped =
+                    search(start, goal, actions, Double.POSITIVE_INFINITY);
+            if (uncapped != null) {
+                return PlanResult.overMaxCost(start, goal, uncapped.cost, maxCost);
+            }
+        }
+        return PlanResult.unreachable(start, goal, actions);
+    }
+
+    /** Cheapest plan within {@code maxCost}, or null if there is none. */
+    private SearchOutcome search(WorldState start, WorldState goal,
+                                 List<GoapAction> actions, double maxCost) {
         PriorityQueue<Node> open = new PriorityQueue<>(
                 Comparator.comparingDouble(node -> node.cost));
         Map<WorldState, Double> best = new HashMap<>();
@@ -46,7 +84,7 @@ public final class AStarPlanner implements IPlanner {
         while (!open.isEmpty()) {
             Node current = open.poll();
             if (current.state.satisfies(goal)) {
-                return reconstruct(current);
+                return new SearchOutcome(reconstruct(current), current.cost);
             }
             for (GoapAction action : actions) {
                 if (!action.canRun(current.state)) continue;
@@ -55,7 +93,7 @@ public final class AStarPlanner implements IPlanner {
                 if (!(actionCost >= 0)) {
                     throw new IllegalStateException("action '"
                             + action.getName() + "' returned invalid cost "
-                            + actionCost + " (costs must be >= 0)");
+                            + actionCost + " (costs must be >= 0 and not NaN)");
                 }
                 double cost = current.cost + actionCost;
                 if (cost > maxCost) continue;
@@ -65,7 +103,7 @@ public final class AStarPlanner implements IPlanner {
                 }
             }
         }
-        return Collections.emptyList();
+        return null;
     }
 
     private List<GoapAction> reconstruct(Node goal) {
@@ -75,6 +113,16 @@ public final class AStarPlanner implements IPlanner {
         }
         Collections.reverse(plan);
         return plan;
+    }
+
+    private static final class SearchOutcome {
+        final List<GoapAction> actions;
+        final double cost;
+
+        SearchOutcome(List<GoapAction> actions, double cost) {
+            this.actions = actions;
+            this.cost = cost;
+        }
     }
 
     private static final class Node {

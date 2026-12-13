@@ -1,5 +1,7 @@
 package com.rmsftc.cmd2.requirements;
 
+import com.rmsftc.cmd2.validation.Validate;
+
 import java.util.function.Supplier;
 
 public abstract class Token implements Supplier<String> {
@@ -11,12 +13,18 @@ public abstract class Token implements Supplier<String> {
     }
 
     public static Token of(String name) {
+        String checked = Validate.name(name, "Token.of name");
         return new Token() {
             @Override
             public String getName() {
-                return name;
+                return checked;
             }
         };
+    }
+
+    @Override
+    public String toString() {
+        return "Token(" + getName() + ")";
     }
 
     @Override

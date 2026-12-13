@@ -5,6 +5,7 @@ import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.scheduler.ComposedStreams;
+import com.rmsftc.cmd2.validation.Validate;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -35,9 +36,14 @@ public class RepeatStream extends Stream<Boolean> {
 
     private RepeatStream(Supplier<Command> factory, int times, BooleanSupplier until) {
         super("Repeat");
-        this.factory = factory;
+        this.factory = Validate.notNull(factory, "RepeatStream factory");
+        if (times < 0) {
+            throw new IllegalArgumentException(
+                    "RepeatStream times must not be negative (was " + times
+                            + "); pass 0 to finish immediately or a positive count");
+        }
         this.times = times;
-        this.until = until;
+        this.until = Validate.notNull(until, "RepeatStream until");
         completeWhen(v -> v);
     }
 
@@ -66,6 +72,11 @@ public class RepeatStream extends Stream<Boolean> {
 
     private void startCycle() {
         current = factory.get();
+        if (current == null) {
+            throw new IllegalStateException(
+                    "RepeatStream factory returned null; return a fresh command"
+                            + " from the factory on every cycle");
+        }
         ComposedStreams.markComposed(current, getName());
         addRequirements(current.getRequirements().toArray(new Token[0]));
         current.initialize();

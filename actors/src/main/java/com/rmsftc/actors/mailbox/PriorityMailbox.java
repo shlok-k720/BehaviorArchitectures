@@ -1,5 +1,7 @@
 package com.rmsftc.actors.mailbox;
 
+import com.rmsftc.actors.core.Validate;
+
 import java.util.Comparator;
 import java.util.PriorityQueue;
 
@@ -9,6 +11,9 @@ public final class PriorityMailbox<M> implements IMailbox<M> {
     private long sequence;
 
     public PriorityMailbox(Comparator<M> priority) {
+        Validate.requireNonNull("priority", priority,
+                "pass a comparator ordering messages by priority, "
+                        + "e.g. new PriorityMailbox<>(Comparator.comparingInt(m -> m.priority))");
         this.queue = new PriorityQueue<>((a, b) -> {
             int byPriority = priority.compare(b.message, a.message);
             return byPriority != 0 ? byPriority : Long.compare(a.sequence, b.sequence);
@@ -17,6 +22,8 @@ public final class PriorityMailbox<M> implements IMailbox<M> {
 
     @Override
     public void offer(M message) {
+        Validate.requireNonNull("message", message,
+                "pass a real message; null messages are not queued");
         queue.add(new Entry<>(message, sequence++));
     }
 

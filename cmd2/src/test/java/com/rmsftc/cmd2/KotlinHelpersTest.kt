@@ -1,6 +1,7 @@
 package com.rmsftc.cmd2
 
 import com.rmsftc.cmd2.dsl.autoScript
+import com.rmsftc.cmd2.dsl.parallelBlock
 import com.rmsftc.cmd2.dsl.plusAssign
 import com.rmsftc.cmd2.frp.idleStream
 import com.rmsftc.cmd2.frp.runEndStream
@@ -86,7 +87,9 @@ class KotlinHelpersTest {
         val script = autoScript {
             runOnce { count++ }
             this += runOnceStream { count++ }
-            parallel {
+            // parallelBlock, not parallel { }: the Java Consumer form
+            // would add these steps to the outer script instead.
+            parallelBlock {
                 runOnce { count++ }
             }
         }

@@ -5,6 +5,7 @@ import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.scheduler.ComposedStreams;
+import com.rmsftc.cmd2.validation.Validate;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -36,10 +37,16 @@ public abstract class StreamGroupBase extends Stream<Boolean> {
     private final List<Command> suspendedChildren = new ArrayList<>();
 
     protected StreamGroupBase(String name, Command... children) {
+        this(name, Arrays.asList(Validate.noNulls(children, name + " children")));
+    }
+
+    /** List form: build the child list however you like, no toArray. */
+    protected StreamGroupBase(String name, List<? extends Command> children) {
         super(name);
         // group value is its done state; see compute() in subclasses
         completeWhen(v -> v);
-        this.children = new ArrayList<>(Arrays.asList(children));
+        Validate.noNulls(children, name + " children");
+        this.children = new ArrayList<>(children);
         for (Command child : this.children) {
             ComposedStreams.markComposed(child, name);
             addRequirements(child.getRequirements().toArray(new Token[0]));

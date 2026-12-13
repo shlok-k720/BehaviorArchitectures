@@ -5,6 +5,7 @@ import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.scheduler.ComposedStreams;
+import com.rmsftc.cmd2.validation.Validate;
 
 /**
  * Runs a command forever, restarting it each time it finishes. The
@@ -17,7 +18,7 @@ public class PerpetualStream extends Stream<Boolean> {
 
     public PerpetualStream(Command child) {
         super("Perpetual");
-        this.child = child;
+        this.child = Validate.notNull(child, "PerpetualStream child");
         completeWhen(v -> v);
         ComposedStreams.markComposed(child, getName());
         addRequirements(child.getRequirements().toArray(new Token[0]));

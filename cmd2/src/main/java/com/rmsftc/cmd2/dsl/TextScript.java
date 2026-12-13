@@ -5,6 +5,7 @@ import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.frp.Streams;
 import com.rmsftc.cmd2.frp.group.ParallelStreamGroup;
 import com.rmsftc.cmd2.frp.group.SequentialStreamGroup;
+import com.rmsftc.cmd2.validation.Validate;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -40,6 +41,10 @@ import java.util.List;
  * with the offending line number; verb factories are only invoked for a
  * valid script, exactly once per step the script builds (a
  * {@code repeat 3} block invokes its verbs three times, not four).
+ *
+ * <p>Typed verbs ({@link VerbRegistry#registerInt} and friends) are
+ * checked by argument type too: {@code spinup fast} is a line-numbered
+ * check error, found before the script ever runs.
  */
 public final class TextScript {
     private TextScript() {
@@ -50,6 +55,9 @@ public final class TextScript {
     }
 
     public static Stream<Boolean> parse(VerbRegistry verbs, ScriptSyntax syntax, String text) {
+        Validate.notNull(verbs, "TextScript.parse verbs");
+        Validate.notNull(syntax, "TextScript.parse syntax");
+        Validate.notNull(text, "TextScript.parse text");
         List<String> problems = check(verbs, syntax, text);
         if (!problems.isEmpty()) {
             StringBuilder message = new StringBuilder();
@@ -62,7 +70,7 @@ public final class TextScript {
         List<Line> lines = cleanLines(syntax, text);
         int[] index = {0};
         List<Command> steps = parseBlock(verbs, syntax, lines, index, 0);
-        return new SequentialStreamGroup(steps.toArray(new Command[0]));
+        return new SequentialStreamGroup(steps);
     }
 
     /** Parses a script file (UTF-8), e.g. from the Robot Controller storage. */
@@ -72,23 +80,31 @@ public final class TextScript {
 
     public static Stream<Boolean> parseFile(VerbRegistry verbs, ScriptSyntax syntax, File file)
             throws IOException {
+        Validate.notNull(verbs, "TextScript.parseFile verbs");
+        Validate.notNull(syntax, "TextScript.parseFile syntax");
+        Validate.notNull(file, "TextScript.parseFile file");
         try (InputStream in = new FileInputStream(file)) {
             return parse(verbs, syntax, readUtf8(in));
         }
     }
 
     /**
-     * Checks a script without building it: unknown verbs, missing or
-     * negative counts/durations, missing block-open, trailing tokens,
-     * unbalanced blocks. Returns one problem per line found, each with
-     * its line number; empty means the script parses. Use it in tests, in
-     * an IDE checker, or before running a pit-edited file.
+     * Checks a script without building it: unknown verbs, typed-verb
+     * argument mistakes ({@code spinup fast} for an integer verb),
+     * missing or negative counts/durations, missing block-open,
+     * trailing tokens, unbalanced blocks. Returns one problem per line
+     * found, each with its line number; empty means the script parses.
+     * Use it in tests, in an IDE checker, or before running a
+     * pit-edited file.
      */
     public static List<String> check(VerbRegistry verbs, String text) {
         return check(verbs, ScriptSyntax.defaults(), text);
     }
 
     public static List<String> check(VerbRegistry verbs, ScriptSyntax syntax, String text) {
+        Validate.notNull(verbs, "TextScript.check verbs");
+        Validate.notNull(syntax, "TextScript.check syntax");
+        Validate.notNull(text, "TextScript.check text");
         List<String> problems = new ArrayList<>();
         List<Integer> openBlocks = new ArrayList<>();
         for (Line line : cleanLines(syntax, text)) {
@@ -240,12 +256,18 @@ public final class TextScript {
         }
 
         String problem = null;
-        if (!verbs.has(head)) {
-            problem = "line " + line.number + ": unknown verb '" + head
-                    + "' (registered: " + verbs.verbs() + ")";
-        } else if (blockOpen) {
+        if (blockOpen && verbs.has(head)) {
             problem = "line " + line.number + ": unexpected '" + syntax.blockOpen
                     + "' after verb '" + head + "'";
+        } else {
+            // Unknown verb, or a typed verb with a bad argument
+            // (e.g. "spinup fast" for registerInt): validateArgs
+            // reports both, check adds the line number. Untyped
+            // verbs accept any arguments, as before.
+            String detail = verbs.validateArgs(head, argArray);
+            if (detail != null) {
+                problem = "line " + line.number + ": " + detail;
+            }
         }
         return new LineInfo(Kind.VERB, head, argArray, problem);
     }
@@ -375,7 +397,7 @@ public final class TextScript {
                 case PARALLEL: {
                     List<Command> inner = parseBlock(verbs, syntax, lines, index,
                             line.number);
-                    steps.add(new ParallelStreamGroup(inner.toArray(new Command[0])));
+                    steps.add(new ParallelStreamGroup(inner));
                     break;
                 }
                 case REPEAT: {

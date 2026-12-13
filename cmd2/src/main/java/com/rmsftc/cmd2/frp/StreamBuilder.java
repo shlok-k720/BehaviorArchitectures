@@ -5,6 +5,7 @@ import com.rmsftc.cmd2.behavior.ConflictBehavior;
 import com.rmsftc.cmd2.behavior.InterruptionBehavior;
 import com.rmsftc.cmd2.priority.Priority;
 import com.rmsftc.cmd2.requirements.Token;
+import com.rmsftc.cmd2.validation.Validate;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -38,29 +39,35 @@ public class StreamBuilder<T> {
     private ConflictBehavior conflictBehavior = ConflictBehavior.OVERRIDE;
 
     public StreamBuilder<T> named(String name) {
-        this.name = name;
+        this.name = Validate.name(name, "StreamBuilder named name");
         return this;
     }
 
     public StreamBuilder<T> source(Supplier<T> source) {
-        this.source = source;
+        this.source = Validate.notNull(source, "StreamBuilder source");
         return this;
     }
 
     /** The stream finishes when its value satisfies the condition. */
     public StreamBuilder<T> until(Predicate<T> completion) {
-        this.completion = completion;
+        this.completion = Validate.notNull(completion, "StreamBuilder until completion");
         return this;
+    }
+
+    /** Kotlin-friendly alias of {@link #until(Predicate)}. */
+    public StreamBuilder<T> untilTrue(Predicate<T> completion) {
+        return until(completion);
     }
 
     /** Called on every value change while scheduled. */
     public StreamBuilder<T> onValue(Consumer<T> subscriber) {
-        this.subscriber = subscriber;
+        this.subscriber = Validate.notNull(subscriber, "StreamBuilder onValue subscriber");
         return this;
     }
 
+    /** Accumulates: calling it twice claims both sets of tokens. */
     public StreamBuilder<T> requiring(Token... tokens) {
-        for (Token token : tokens) {
+        for (Token token : Validate.noNulls(tokens, "StreamBuilder requiring tokens")) {
             requirements.add(token);
         }
         return this;
@@ -72,23 +79,28 @@ public class StreamBuilder<T> {
     }
 
     public StreamBuilder<T> interruptionBehavior(InterruptionBehavior behavior) {
-        this.interruptionBehavior = behavior;
+        this.interruptionBehavior = Validate.notNull(
+                behavior, "StreamBuilder interruptionBehavior behavior");
         return this;
     }
 
     public StreamBuilder<T> blockedBehavior(BlockedBehavior behavior) {
-        this.blockedBehavior = behavior;
+        this.blockedBehavior = Validate.notNull(
+                behavior, "StreamBuilder blockedBehavior behavior");
         return this;
     }
 
     public StreamBuilder<T> conflictBehavior(ConflictBehavior behavior) {
-        this.conflictBehavior = behavior;
+        this.conflictBehavior = Validate.notNull(
+                behavior, "StreamBuilder conflictBehavior behavior");
         return this;
     }
 
     public Stream<T> build() {
         if (source == null) {
-            throw new IllegalStateException("StreamBuilder needs a source()");
+            throw new IllegalStateException(
+                    "StreamBuilder needs a source: call .source(() -> value)"
+                            + " before build()");
         }
         Stream<T> stream = Streams.source(source);
         stream.withName(name);

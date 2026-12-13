@@ -21,6 +21,8 @@ public final class ActorSystem implements IActorSystem {
      */
     @Override
     public <M> ActorRef<M> spawn(Actor<M> actor) {
+        Validate.requireNonNull("actor", actor,
+                "pass the actor to spawn, e.g. system.spawn(new ShooterActor())");
         actor.attach(this);
         if (!actors.contains(actor)) {
             actors.add(actor);
@@ -30,6 +32,8 @@ public final class ActorSystem implements IActorSystem {
 
     @Override
     public void stop(Actor<?> actor) {
+        Validate.requireNonNull("actor", actor,
+                "pass the actor to stop, or stop by ref: stop(shooterRef)");
         actors.remove(actor);
         actor.stop();
     }
@@ -57,6 +61,8 @@ public final class ActorSystem implements IActorSystem {
 
     @Override
     public void setMessageBudget(int budget) {
+        Validate.requireNonNegative("budget", budget,
+                "pass 0 or more messages per actor per tick (0 is clamped to 1), e.g. setMessageBudget(16)");
         messageBudget = Math.max(1, budget);
     }
 

@@ -5,10 +5,12 @@ import com.rmsftc.goap.core.WorldState;
 import com.rmsftc.goap.logging.Log;
 import com.rmsftc.goap.planner.AStarPlanner;
 import com.rmsftc.goap.planner.IPlanner;
+import com.rmsftc.goap.planner.PlanResult;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
@@ -51,6 +53,7 @@ public final class GoapAgent implements IGoapAgent {
     private GoapAction current;
     private int replans;
     private int ticksUntilReplan;
+    private PlanResult lastPlanResult;
     private int noPlanStreak;
     private boolean noPlanLogged;
 
@@ -68,10 +71,20 @@ public final class GoapAgent implements IGoapAgent {
 
     public GoapAgent(Supplier<WorldState> sense, List<GoapGoal> goals,
                      List<GoapAction> actions, IPlanner planner) {
-        this.sense = sense;
-        this.goals = goals;
-        this.actions = actions;
-        this.planner = planner;
+        this.sense = Objects.requireNonNull(sense,
+                "sense supplier must not be null");
+        this.goals = Objects.requireNonNull(goals,
+                "goals must not be null; pass at least one GoapGoal");
+        this.actions = Objects.requireNonNull(actions,
+                "actions must not be null; pass the actions the agent may use");
+        this.planner = Objects.requireNonNull(planner,
+                "planner must not be null; use new AStarPlanner() for the default");
+        for (int i = 0; i < goals.size(); i++) {
+            Objects.requireNonNull(goals.get(i), "goals[" + i + "] must not be null");
+        }
+        for (int i = 0; i < actions.size(); i++) {
+            Objects.requireNonNull(actions.get(i), "actions[" + i + "] must not be null");
+        }
     }
 
     private GoapGoal selectGoal(WorldState world) {
@@ -136,8 +149,9 @@ public final class GoapAgent implements IGoapAgent {
             ticksUntilReplan--;
             return;
         }
-        plan = new ArrayList<>(planner.plan(
-                world, activeGoal.getState(), actions, activeGoal.getMaxCost()));
+        lastPlanResult = planner.planWithDiagnostics(
+                world, activeGoal.getState(), actions, activeGoal.getMaxCost());
+        plan = new ArrayList<>(lastPlanResult.getActions());
         replans++;
         if (plan.isEmpty()) {
             // Goal is unsatisfied, so empty means no plan (unreachable
@@ -148,8 +162,8 @@ public final class GoapAgent implements IGoapAgent {
             if (!noPlanLogged) {
                 noPlanLogged = true;
                 Log.log("goap", "no plan for goal " + activeGoal.getName()
-                        + " (unreachable or over maxCost "
-                        + activeGoal.getMaxCost() + "); backing off");
+                        + ": " + lastPlanResult.getExplanation()
+                        + " Backing off.");
             }
             return;
         }
@@ -192,6 +206,16 @@ public final class GoapAgent implements IGoapAgent {
     /** How many times the planner has run (successful or not). */
     public int replans() {
         return replans;
+    }
+
+    /**
+     * Diagnostics from the most recent planning attempt (status,
+     * missing facts, explanation), or null if the planner has not run
+     * yet. When no plan exists, {@code lastPlanResult().getExplanation()}
+     * names the missing fact to check.
+     */
+    public PlanResult lastPlanResult() {
+        return lastPlanResult;
     }
 
     /** Ticks left in no-plan backoff before the planner runs again. */
