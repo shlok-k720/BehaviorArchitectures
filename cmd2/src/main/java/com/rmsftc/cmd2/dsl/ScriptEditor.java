@@ -37,6 +37,7 @@ public final class ScriptEditor {
         return TEMPLATE
                 .replace("__VERBS__", verbJson.toString())
                 .replace("__COMMENT__", escapeJson(syntax.comment))
+                .replace("__BLOCKCOMMENT__", escapeJson(syntax.blockComment))
                 .replace("__PARALLEL__", escapeJson(syntax.parallelKeyword))
                 .replace("__REPEAT__", escapeJson(syntax.repeatKeyword))
                 .replace("__WAIT__", escapeJson(syntax.waitKeyword))
@@ -71,7 +72,7 @@ public final class ScriptEditor {
             + "<div id=\"ok\"></div><div id=\"problems\"></div>"
             + "<script>"
             + "const VERBS=__VERBS__;"
-            + "const COMMENT=\"__COMMENT__\",PARALLEL=\"__PARALLEL__\",REPEAT=\"__REPEAT__\","
+            + "const COMMENT=\"__COMMENT__\",BLOCKCOMMENT=\"__BLOCKCOMMENT__\",PARALLEL=\"__PARALLEL__\",REPEAT=\"__REPEAT__\","
             + "WAIT=\"__WAIT__\",OPEN=\"__OPEN__\",CLOSE=\"__CLOSE__\";"
             + "const verbsEl=document.getElementById('verbs');"
             + "VERBS.concat([PARALLEL,REPEAT,WAIT]).forEach(v=>{"
@@ -80,10 +81,21 @@ public final class ScriptEditor {
             + "const ta=document.getElementById('script');"
             + "function insert(t){const p=ta.selectionStart;"
             + "ta.value=ta.value.slice(0,p)+t+ta.value.slice(p);ta.focus();check();}"
+            + "function cleanLines(){let inBlock=false,blockStart=0;const out=[];"
+            + "ta.value.split(/\\r?\\n/).forEach((raw,i)=>{let kept='',pos=0;"
+            + "while(pos<raw.length){if(inBlock){const end=BLOCKCOMMENT?raw.indexOf(BLOCKCOMMENT,pos):-1;"
+            + "if(end<0)pos=raw.length;else{inBlock=false;pos=end+BLOCKCOMMENT.length;}}"
+            + "else{const start=BLOCKCOMMENT?raw.indexOf(BLOCKCOMMENT,pos):-1;"
+            + "const lc=raw.indexOf(COMMENT,pos);"
+            + "if(lc>=0&&(start<0||lc<start)){kept+=raw.slice(pos,lc);pos=raw.length;}"
+            + "else if(start>=0){kept+=raw.slice(pos,start);inBlock=true;blockStart=i+1;pos=start+BLOCKCOMMENT.length;}"
+            + "else{kept+=raw.slice(pos);pos=raw.length;}}}"
+            + "out.push({text:kept.trim(),n:i+1});});"
+            + "if(inBlock)out.push({text:'\\u0000',n:blockStart});return out;}"
             + "function check(){const problems=[];let depth=0;"
-            + "ta.value.split(/\\r?\\n/).forEach((raw,i)=>{"
-            + "let line=raw.split(COMMENT)[0].trim();if(!line)return;"
-            + "const n=i+1;"
+            + "cleanLines().forEach(({text:line,n})=>{"
+            + "if(line==='\\u0000'){problems.push('line '+n+': unclosed multiline comment');return;}"
+            + "if(!line)return;"
             + "if(line===CLOSE){depth--;if(depth<0){problems.push('line '+n+': '+CLOSE+' with no open block');depth=0;}return;}"
             + "const parts=line.split(/\\s+/);let head=parts[0];"
             + "let open=parts[parts.length-1]===OPEN||head.endsWith(OPEN);"

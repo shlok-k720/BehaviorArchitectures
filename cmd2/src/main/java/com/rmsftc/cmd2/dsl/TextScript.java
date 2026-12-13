@@ -16,7 +16,8 @@ import java.util.List;
 
 /**
  * Parses a text auto into a stream. One step per line; {@code #} starts a
- * comment. Built-in lines:
+ * line comment and triple-quotes start/end a multiline comment (like
+ * Python). Built-in lines:
  *
  * <pre>
  * collect partner        # a registered verb with arguments
@@ -91,6 +92,11 @@ public final class TextScript {
         List<String> problems = new ArrayList<>();
         List<Integer> openBlocks = new ArrayList<>();
         for (Line line : cleanLines(syntax, text)) {
+            if (line.text.startsWith("\u0000")) {
+                problems.add("line " + line.number + ": unclosed multiline comment, missing '"
+                        + syntax.blockComment + "'");
+                continue;
+            }
             LineInfo info = analyze(verbs, syntax, line);
             if (info.problem != null) {
                 problems.add(info.problem);
@@ -301,11 +307,46 @@ public final class TextScript {
     private static List<Line> cleanLines(ScriptSyntax syntax, String text) {
         List<Line> lines = new ArrayList<>();
         String[] rawLines = text.split("\\R");
+        String block = syntax.blockComment;
+        boolean inBlock = false;
+        int blockStartLine = 0;
         for (int i = 0; i < rawLines.length; i++) {
-            String line = stripComment(syntax, rawLines[i]).trim();
+            String raw = rawLines[i];
+            StringBuilder kept = new StringBuilder();
+            int pos = 0;
+            while (pos < raw.length()) {
+                if (inBlock) {
+                    int end = block.isEmpty() ? -1 : raw.indexOf(block, pos);
+                    if (end < 0) {
+                        pos = raw.length();
+                    } else {
+                        inBlock = false;
+                        pos = end + block.length();
+                    }
+                } else {
+                    int start = block.isEmpty() ? -1 : raw.indexOf(block, pos);
+                    int lineComment = raw.indexOf(syntax.comment, pos);
+                    if (lineComment >= 0 && (start < 0 || lineComment < start)) {
+                        kept.append(raw, pos, lineComment);
+                        pos = raw.length();
+                    } else if (start >= 0) {
+                        kept.append(raw, pos, start);
+                        inBlock = true;
+                        blockStartLine = i + 1;
+                        pos = start + block.length();
+                    } else {
+                        kept.append(raw, pos, raw.length());
+                        pos = raw.length();
+                    }
+                }
+            }
+            String line = kept.toString().trim();
             if (!line.isEmpty()) {
                 lines.add(new Line(line, i + 1));
             }
+        }
+        if (inBlock) {
+            lines.add(new Line("\u0000unclosed-block-comment", blockStartLine));
         }
         return lines;
     }

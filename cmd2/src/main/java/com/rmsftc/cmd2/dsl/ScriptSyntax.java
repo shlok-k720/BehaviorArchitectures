@@ -2,7 +2,8 @@ package com.rmsftc.cmd2.dsl;
 
 /**
  * The characters and keywords a text script uses. Defaults:
- * {@code #} comments, {@code parallel { }}, {@code repeat N { }},
+ * {@code #} line comments, triple-quote multiline comments (like Python),
+ * {@code parallel { }}, {@code repeat N { }},
  * {@code wait <ms>}, whitespace between arguments.
  *
  * <pre>
@@ -20,6 +21,8 @@ package com.rmsftc.cmd2.dsl;
  */
 public final class ScriptSyntax {
     public final String comment;
+    /** Delimiter opening and closing a multiline comment. Default triple-quote. */
+    public final String blockComment;
     public final String parallelKeyword;
     public final String repeatKeyword;
     public final String waitKeyword;
@@ -30,6 +33,7 @@ public final class ScriptSyntax {
 
     private ScriptSyntax(Builder builder) {
         this.comment = builder.comment;
+        this.blockComment = builder.blockComment;
         this.parallelKeyword = builder.parallelKeyword;
         this.repeatKeyword = builder.repeatKeyword;
         this.waitKeyword = builder.waitKeyword;
@@ -48,6 +52,7 @@ public final class ScriptSyntax {
 
     public static final class Builder {
         private String comment = "#";
+        private String blockComment = "'''";
         private String parallelKeyword = "parallel";
         private String repeatKeyword = "repeat";
         private String waitKeyword = "wait";
@@ -56,6 +61,8 @@ public final class ScriptSyntax {
         private String argSeparator = "\\s+";
 
         public Builder comment(String comment) { this.comment = comment; return this; }
+        /** Multiline comment delimiter (default triple-quote). Empty disables. */
+        public Builder blockComment(String delimiter) { this.blockComment = delimiter; return this; }
         public Builder parallelKeyword(String keyword) { this.parallelKeyword = keyword; return this; }
         public Builder repeatKeyword(String keyword) { this.repeatKeyword = keyword; return this; }
         public Builder waitKeyword(String keyword) { this.waitKeyword = keyword; return this; }

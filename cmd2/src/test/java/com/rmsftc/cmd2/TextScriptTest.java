@@ -371,4 +371,13 @@ class TextScriptTest {
         String custom = ScriptEditor.html(verbs, syntax, null);
         assertTrue(custom.contains("together"));
     }
+    @Test
+    void multilineComments() {
+        String script = "'''\ncollect flower\nshoot\n'''\nshoot\n"
+                + "wait 5 ''' inline ''' \n# ''' not a block\nshoot";
+        assertEquals(Collections.emptyList(), TextScript.check(verbs, script));
+        assertFalse(TextScript.check(verbs, "''' never closed\nshoot").isEmpty());
+        assertTrue(TextScript.check(verbs, "''' never closed\nshoot")
+                .get(0).contains("unclosed multiline comment"));
+    }
 }
