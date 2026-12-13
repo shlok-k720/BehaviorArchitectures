@@ -7,10 +7,13 @@ class StreamEntry {
     final Command command;
     CommandLifecycle lifecycle;
     boolean initialized;
+    /** Promoted from SUSPENDED this tick; resume() is owed before execute(). */
+    boolean resuming;
 
-    public StreamEntry(Command command, CommandLifecycle lifecycle) {
+    StreamEntry(Command command, CommandLifecycle lifecycle) {
         this.command = command;
         this.lifecycle = lifecycle;
         this.initialized = false;
+        this.resuming = false;
     }
 }

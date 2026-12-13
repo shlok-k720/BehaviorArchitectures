@@ -31,6 +31,13 @@ public final class ActorRef<M> {
      * </pre>
      *
      * The actor replies with {@code replyTo.tell(value)}.
+     *
+     * <p>The actor must already be spawned (the reply actor is spawned
+     * into its system); asking an unspawned actor throws
+     * {@link IllegalStateException} instead of silently binding it to
+     * the global system. Asking a stopped actor queues nothing: the
+     * message goes to dead letters and the handle never completes —
+     * pair it with {@link AskHandle#withTimeout(long)}.
      */
     public <R> AskHandle<R> ask(Function<ActorRef<R>, M> messageFactory) {
         AskHandle<R> handle = new AskHandle<>();

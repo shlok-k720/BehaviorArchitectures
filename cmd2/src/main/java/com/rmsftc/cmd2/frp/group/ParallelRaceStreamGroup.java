@@ -4,7 +4,7 @@ import com.rmsftc.cmd2.command.Command;
 
 /**
  * Runs all children at the same time. Finishes when the first child does;
- * the rest are interrupted.
+ * the rest are interrupted. An empty race finishes immediately.
  */
 public class ParallelRaceStreamGroup extends ParallelStreamGroup {
     public ParallelRaceStreamGroup(Command... children) {
@@ -13,6 +13,8 @@ public class ParallelRaceStreamGroup extends ParallelStreamGroup {
 
     @Override
     public boolean done() {
-        return runningChildCount() < children.size();
+        return children.isEmpty()
+                || (suspendedChildCount() == 0
+                        && runningChildCount() < children.size());
     }
 }

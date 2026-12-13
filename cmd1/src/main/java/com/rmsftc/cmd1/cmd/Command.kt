@@ -37,6 +37,11 @@ import java.util.function.Consumer
  * Subclasses declare their requirements in the constructor with
  * [addRequirements]. Use the decorator methods below (or the [Commands]
  * factories) to compose commands instead of subclassing where possible.
+ *
+ * WARNING — polarity: in cmd1, [execute] returns `true` while the
+ * command is **still running** and `false` once it has finished. cmd2
+ * is the exact opposite (`true` means finished). Do not carry the
+ * check from one framework to the other without flipping it.
  */
 abstract class Command : ICommand {
     private var isStarted = false

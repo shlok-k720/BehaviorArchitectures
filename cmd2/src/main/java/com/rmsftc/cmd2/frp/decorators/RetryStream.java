@@ -3,6 +3,7 @@ package com.rmsftc.cmd2.frp.decorators;
 import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
+import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.scheduler.ComposedStreams;
 
 import java.util.function.BooleanSupplier;
@@ -12,6 +13,9 @@ import java.util.function.Supplier;
  * Runs a command, checks a success condition when it finishes, and
  * retries up to {@code maxRetries} times. Total attempts = 1 + maxRetries.
  * Exhausting retries finishes normally. (Marrow/SolversLib RetryCommand.)
+ * Attempts' requirements are added as each attempt starts — declare them
+ * up front with {@code requiring(...)} on the result if they matter for
+ * conflicts.
  */
 public class RetryStream extends Stream<Boolean> {
     private final Supplier<Command> factory;
@@ -20,6 +24,7 @@ public class RetryStream extends Stream<Boolean> {
     private Command current;
     private int attempts;
     private boolean finished;
+    private boolean suspended;
 
     public RetryStream(Supplier<Command> factory, BooleanSupplier success, int maxRetries) {
         super("Retry");
@@ -27,20 +32,31 @@ public class RetryStream extends Stream<Boolean> {
         this.factory = factory;
         this.success = success;
         this.maxRetries = maxRetries;
+        completeWhen(v -> v);
     }
 
     @Override
     public void initialize() {
+        super.initialize();
         attempts = 0;
         finished = false;
+        suspended = false;
         startAttempt();
+    }
+
+    @Override
+    public void resume() {
+        super.resume();
+        if (suspended) {
+            suspended = false;
+            if (current != null && !finished) current.resume();
+        }
     }
 
     private void startAttempt() {
         current = factory.get();
         ComposedStreams.markComposed(current, getName());
-        addRequirements(current.getRequirements().toArray(
-                new com.rmsftc.cmd2.requirements.Token[0]));
+        addRequirements(current.getRequirements().toArray(new Token[0]));
         current.initialize();
         attempts++;
     }
@@ -48,8 +64,7 @@ public class RetryStream extends Stream<Boolean> {
     @Override
     protected Boolean compute() {
         if (finished) return true;
-        boolean childDone = current.execute() || current.done();
-        if (childDone) {
+        if (current.execute()) {
             current.end(EndCondition.NATURALLY);
             if (success.getAsBoolean() || attempts > maxRetries) {
                 finished = true;
@@ -67,8 +82,12 @@ public class RetryStream extends Stream<Boolean> {
 
     @Override
     public void end(EndCondition condition) {
-        if (current != null && !finished) {
-            current.end(condition);
+        if (current == null || finished) return;
+        if (suspended && condition != EndCondition.SUSPENDED) {
+            suspended = false;
+            return;
         }
+        suspended = condition == EndCondition.SUSPENDED;
+        current.end(condition);
     }
 }

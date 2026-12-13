@@ -29,9 +29,16 @@ import java.util.function.Supplier;
  *
  * Children are created from factories, so a child that stops (its
  * supervision strategy said STOP, or it was stopped) is recreated fresh
- * by {@link #restart(String)} or automatically on the next tick when
- * {@link #setAutoRestart(boolean)} is on. The supervisor is itself an
- * actor: stopping it stops every child.
+ * by {@link #restart(String)} or, when {@link #setAutoRestart(boolean)}
+ * is on (the default), automatically: the supervisor checks its
+ * children in its per-tick hook, so a stopped child is recreated
+ * within one tick even if the supervisor receives no messages.
+ * Supervising a name that already has a child stops and replaces the
+ * old child instead of leaking it. Telling (or restarting) an unknown
+ * child name sends the message to dead letters. The supervisor is
+ * itself an actor: stopping it stops every child. Children may be
+ * supervised before the supervisor itself is spawned; they start when
+ * it is spawned, in its system.
  */
 public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
 
@@ -83,8 +90,16 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
         return new Supervisor<>(name);
     }
 
-    /** Adds a supervised child, created now and recreated on restart. */
+    /**
+     * Adds a supervised child, created now and recreated on restart.
+     * If the name already has a child, the old child is stopped (in
+     * this supervisor's system) and replaced — it is not leaked.
+     */
     public Supervisor<M> supervise(String childName, Supplier<? extends Actor<M>> factory) {
+        Actor<M> old = childrenByName.remove(childName);
+        if (old != null) {
+            stopChild(old);
+        }
         factories.put(childName, factory);
         spawnNamed(childName);
         return this;
@@ -111,7 +126,7 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
         return new ArrayList<>(childrenByName.keySet());
     }
 
-    /** Routes a message to one child. Unknown names go to dead letters via the child check. */
+    /** Routes a message to one child. Unknown names go to dead letters. */
     public void tell(String childName, M message) {
         ref().tell(new Command.Tell<>(childName, message));
     }
@@ -126,7 +141,11 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
         ref().tell(new Command.Restart<>(childName));
     }
 
-    /** When on (default), stopped children are recreated on the next tick. */
+    /**
+     * When on (default), stopped children are recreated automatically:
+     * checked every tick in the supervisor's tick hook, so no message
+     * to the supervisor is needed to trigger it.
+     */
     public void setAutoRestart(boolean autoRestart) {
         this.autoRestart = autoRestart;
     }
@@ -136,12 +155,28 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
     }
 
     @Override
+    protected void onTick() {
+        if (!autoRestart) {
+            return;
+        }
+        for (Map.Entry<String, Actor<M>> entry
+                : new ArrayList<>(childrenByName.entrySet())) {
+            if (entry.getValue().isStopped()) {
+                restartNow(entry.getKey());
+            }
+        }
+    }
+
+    @Override
     protected void receive(Command<M> command) {
         if (command instanceof Command.Tell) {
             Command.Tell<M> tell = (Command.Tell<M>) command;
             ActorRef<M> target = child(tell.child);
             if (target != null) {
                 target.tell(tell.message);
+            } else {
+                deadLetter(tell.child, tell.message,
+                        "unknown child of supervisor '" + getName() + "'");
             }
         } else if (command instanceof Command.Broadcast) {
             M message = ((Command.Broadcast<M>) command).message;
@@ -149,13 +184,12 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
                 child.ref().tell(message);
             }
         } else if (command instanceof Command.Restart) {
-            restartNow(((Command.Restart<M>) command).child);
-        }
-        if (autoRestart) {
-            for (Map.Entry<String, Actor<M>> entry : new ArrayList<>(childrenByName.entrySet())) {
-                if (entry.getValue().isStopped()) {
-                    restartNow(entry.getKey());
-                }
+            String childName = ((Command.Restart<M>) command).child;
+            if (factories.containsKey(childName)) {
+                restartNow(childName);
+            } else {
+                deadLetter(childName, command,
+                        "restart of unknown child of supervisor '" + getName() + "'");
             }
         }
     }
@@ -164,9 +198,11 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
         if (!factories.containsKey(childName)) {
             return;
         }
-        Actor<M> old = childrenByName.get(childName);
-        if (old != null && !old.isStopped()) {
-            com.rmsftc.actors.core.Actors.stop(old);
+        Actor<M> old = childrenByName.remove(childName);
+        if (old != null) {
+            // Own system, never the global one; also deregisters an
+            // already-stopped child so it does not linger in the registry.
+            stopChild(old);
         }
         restarts++;
         spawnNamed(childName);

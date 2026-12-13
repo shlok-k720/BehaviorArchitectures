@@ -35,10 +35,15 @@ import com.rmsftc.fsm.cases.StartEndCase
 import com.rmsftc.fsm.cases.WaitCase
 import com.rmsftc.fsm.cases.WaitUntilCase
 import com.rmsftc.actors.core.Actors
+import com.rmsftc.actors.logging.Log as ActorsLog
+import com.rmsftc.cmd2.behavior.ScheduleResult as StreamScheduleResult
 import com.rmsftc.cmd2.frp.Stream
+import com.rmsftc.cmd2.logging.Log as Cmd2Log
 import com.rmsftc.cmd2.scheduler.Scheduler as StreamScheduler
 import com.rmsftc.dataflow.Dataflow
+import com.rmsftc.dataflow.logging.Log as DataflowLog
 import com.rmsftc.goap.agent.GoapAgent
+import com.rmsftc.goap.logging.Log as GoapLog
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.utils.logger.LogSystem
 import com.rmsftc.utils.logger.Logger
@@ -114,6 +119,7 @@ class ArchitectureManager @JvmOverloads constructor(
         invalidateAll()
         trees.clear()
         machines.clear()
+        agents.clear()
         blackboard = Blackboard()
         scheduler = Scheduler(clock, isOpModeActive, blackboard)
     }
@@ -251,7 +257,16 @@ class ArchitectureManager @JvmOverloads constructor(
 
     /**
      * One loop tick for everything managed here: ticks every tree, updates
-     * every machine, then executes the scheduler. Call once per OpMode loop.
+     * every machine, executes both schedulers (cmd1 and cmd2 streams),
+     * ticks actors and the shared dataflow graph, and ticks every
+     * registered GOAP agent. Call once per OpMode loop.
+     *
+     * This is the one place those shared runtimes are ticked: do not also
+     * schedule [ArchitectureConverter.tickActors] / `fromNode` / `runNode`
+     * streams, or call `Actors.tick()` / `Dataflow.tick()` yourself, in
+     * the same OpMode — actors and dataflow would advance twice per loop.
+     * Those converter streams are for OpModes that drive everything
+     * through the stream scheduler instead of [tickAll].
      */
     fun tickAll() {
         trees.forEach { it.tick() }
@@ -263,16 +278,38 @@ class ArchitectureManager @JvmOverloads constructor(
         agents.forEach { it.tick() }
     }
 
-    /** Schedules a cmd2 stream on the shared stream scheduler. */
-    fun scheduleStream(stream: Stream<Boolean>) {
+    /**
+     * Schedules a cmd2 stream on the shared stream scheduler and returns
+     * the result: check it — a stream can be [StreamScheduleResult.QUEUED],
+     * [StreamScheduleResult.REJECTED] (a conflicting stream that cannot be
+     * interrupted), or [StreamScheduleResult.ALREADY_RUNNING] instead of
+     * [StreamScheduleResult.SCHEDULED]. (This is cmd2's ScheduleResult;
+     * [schedule] returns cmd1's.)
+     */
+    fun scheduleStream(stream: Stream<Boolean>): StreamScheduleResult =
         StreamScheduler.getInstance().schedule(stream)
+
+    /** Cancels a stream scheduled with [scheduleStream] (no-op if not scheduled). */
+    fun cancelStream(stream: Stream<Boolean>) {
+        StreamScheduler.getInstance().cancel(stream)
     }
 
-    /** Registers a GOAP agent to tick every loop. Returns it. */
+    /**
+     * Registers a GOAP agent to tick every loop. Returns it. Registering
+     * the same agent twice is a no-op (it would otherwise tick twice).
+     */
     fun agent(agent: GoapAgent): GoapAgent {
-        agents.add(agent)
+        if (agent !in agents) {
+            agents.add(agent)
+        }
         return agent
     }
+
+    /**
+     * Stops ticking [agent] (it is not stopped or reset — tick it yourself
+     * or drop it). Returns true if it was registered.
+     */
+    fun removeAgent(agent: GoapAgent): Boolean = agents.remove(agent)
 
     fun agents(): List<GoapAgent> = agents.toList()
 
@@ -289,26 +326,79 @@ class ArchitectureManager @JvmOverloads constructor(
         scheduler.execute()
     }
 
-    /** Aborts every managed tree and machine and cancels every scheduled command. */
+    /**
+     * Aborts every managed tree and machine, cancels every scheduled
+     * command, and resets every shared runtime (cmd2 stream scheduler,
+     * actors, dataflow) so no subscriptions, triggers, or stateful nodes
+     * leak into the next OpMode. Registered agents are dropped. Every
+     * step runs even if an earlier one throws; the first exception is
+     * rethrown afterward. Dataflow graphs and streams built before this
+     * call are dead afterward — rebuild them for the next run.
+     */
     fun invalidateAll() {
-        trees.forEach { it.invalidate() }
-        machines.forEach { it.stop() }
-        scheduler.cancelAll()
-        StreamScheduler.getInstance().cancelAll()
-        Actors.reset()
-        Dataflow.reset()
-        agents.clear()
+        runAllCleanup(
+            { trees.forEach { it.invalidate() } },
+            { machines.forEach { it.stop() } },
+            { scheduler.cancelAll() },
+            { StreamScheduler.getInstance().reset() },
+            { Actors.reset() },
+            { Dataflow.reset() },
+            { agents.clear() }
+        )
     }
 
-    /** Returns every managed tree and machine to its never-started state, and cancels every command. */
+    /**
+     * Returns every managed tree and machine to its never-started state,
+     * cancels every command, and resets every shared runtime (see
+     * [invalidateAll] — dataflow graphs and streams must be rebuilt
+     * afterward; trees and machines may be reused). Registered agents
+     * are dropped. Every step runs even if an earlier one throws.
+     */
     fun resetAll() {
-        trees.forEach { it.reset() }
-        machines.forEach { it.reset() }
-        scheduler.reset()
-        StreamScheduler.getInstance().cancelAll()
-        Actors.reset()
-        Dataflow.reset()
-        agents.clear()
+        runAllCleanup(
+            { trees.forEach { it.reset() } },
+            { machines.forEach { it.reset() } },
+            { scheduler.reset() },
+            { StreamScheduler.getInstance().reset() },
+            { Actors.reset() },
+            { Dataflow.reset() },
+            { agents.clear() }
+        )
+    }
+
+    /** Runs every cleanup step, then rethrows the first failure, if any. */
+    private fun runAllCleanup(vararg steps: () -> Unit) {
+        var failure: Throwable? = null
+        for (step in steps) {
+            try {
+                step()
+            } catch (t: Throwable) {
+                if (failure == null) {
+                    failure = t
+                }
+            }
+        }
+        failure?.let { throw it }
+    }
+
+    /**
+     * Routes every module's log hook into FTCUtils' Logger, so cmd2,
+     * actors, dataflow, and GOAP events land in the same log systems as
+     * everything else. Call once, e.g. in build().
+     */
+    fun wireLogging() {
+        Cmd2Log.setSink { caption, message ->
+            Logger.log(caption, message)
+        }
+        ActorsLog.setSink { caption, message ->
+            Logger.log(caption, message)
+        }
+        DataflowLog.setSink { caption, message ->
+            Logger.log(caption, message)
+        }
+        GoapLog.setSink { caption, message ->
+            Logger.log(caption, message)
+        }
     }
 
     /**
@@ -317,26 +407,6 @@ class ArchitectureManager @JvmOverloads constructor(
      * returned instance and call `Logger.removeLogger(it)` to detach it —
      * calling this twice attaches two loggers and doubles the output.
      */
-    /**
-     * Routes every module's log hook into FTCUtils' Logger, so cmd2,
-     * actors, dataflow, and GOAP events land in the same log systems as
-     * everything else. Call once, e.g. in build().
-     */
-    fun wireLogging() {
-        com.rmsftc.cmd2.logging.Log.setSink { caption, message ->
-            com.rmsftc.utils.logger.Logger.log(caption, message)
-        }
-        com.rmsftc.actors.logging.Log.setSink { caption, message ->
-            com.rmsftc.utils.logger.Logger.log(caption, message)
-        }
-        com.rmsftc.dataflow.logging.Log.setSink { caption, message ->
-            com.rmsftc.utils.logger.Logger.log(caption, message)
-        }
-        com.rmsftc.goap.logging.Log.setSink { caption, message ->
-            com.rmsftc.utils.logger.Logger.log(caption, message)
-        }
-    }
-
     fun telemetryLogger(telemetry: Telemetry): LogSystem {
         return LogSystem { caption, data, timeStampMS ->
             telemetry.addData("$caption ($timeStampMS)", data)

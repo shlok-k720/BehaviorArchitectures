@@ -2,7 +2,6 @@ package com.rmsftc.cmd2.frp;
 
 import com.rmsftc.cmd2.behavior.BlockedBehavior;
 import com.rmsftc.cmd2.behavior.ConflictBehavior;
-import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.behavior.InterruptionBehavior;
 import com.rmsftc.cmd2.priority.Priority;
 import com.rmsftc.cmd2.requirements.Token;

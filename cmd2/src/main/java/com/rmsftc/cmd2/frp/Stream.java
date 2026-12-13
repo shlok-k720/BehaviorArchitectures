@@ -1,9 +1,11 @@
 package com.rmsftc.cmd2.frp;
 
+import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.command.CommandBase;
 import com.rmsftc.cmd2.requirements.Token;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -15,9 +17,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import com.rmsftc.cmd2.behavior.EndCondition;
-import java.util.ArrayDeque;
-import java.util.function.BooleanSupplier;
 
 /**
  * A stream of values over time — and a command. FRP is cmd2's main way of
@@ -38,6 +37,16 @@ import java.util.function.BooleanSupplier;
  * condition holds (see {@link #until} / {@link #take}); a plain stream
  * runs until interrupted, which is what you want for wiring like
  * "feeder power follows atSpeed and trigger".
+ *
+ * <p><b>Configure before composing.</b> Operators, groups, and decorators
+ * snapshot a stream's requirements and scheduling metadata (priority,
+ * interruption/conflict/blocked behavior) at composition time. Calling
+ * {@link #requiring} or a {@code withX} method on the source afterwards
+ * does not change the composed stream — configure the source first, or
+ * configure the composed result before scheduling it.
+ *
+ * <p>Subclasses that override {@link #initialize} or {@link #resume}
+ * must call the {@code super} method so the per-tick value cache resets.
  */
 public abstract class Stream<T> extends CommandBase {
     private long computedAtTick = -1;
@@ -46,12 +55,22 @@ public abstract class Stream<T> extends CommandBase {
     private T lastNotified;
     private boolean hasNotified;
     private Predicate<T> completion;
+    private boolean completionMet;
 
     protected Stream(String name) {
         super(name);
     }
 
     protected abstract T compute();
+
+    /**
+     * Sets the completion condition evaluated once per tick, right after
+     * {@link #compute}. For boolean streams whose value is their done
+     * state: {@code completeWhen(v -> v)}.
+     */
+    protected final void completeWhen(Predicate<T> completion) {
+        this.completion = completion;
+    }
 
     /**
      * Builds a stream from lifecycle pieces — the bridge for code that
@@ -62,10 +81,31 @@ public abstract class Stream<T> extends CommandBase {
                                             Runnable loop,
                                             BooleanSupplier done,
                                             Consumer<EndCondition> end) {
+        return lifecycle(name, initialize, loop, done, end, () -> {
+        });
+    }
+
+    /** Like {@link #lifecycle(String, Runnable, Runnable, BooleanSupplier, Consumer)}, with a resume hook. */
+    public static Stream<Boolean> lifecycle(String name, Runnable initialize,
+                                            Runnable loop,
+                                            BooleanSupplier done,
+                                            Consumer<EndCondition> end,
+                                            Runnable resume) {
         return new Stream<Boolean>(name) {
+            {
+                completeWhen(v -> v);
+            }
+
             @Override
             public void initialize() {
+                super.initialize();
                 initialize.run();
+            }
+
+            @Override
+            public void resume() {
+                super.resume();
+                resume.run();
             }
 
             @Override
@@ -75,15 +115,24 @@ public abstract class Stream<T> extends CommandBase {
             }
 
             @Override
-            public boolean done() {
-                return get();
-            }
-
-            @Override
             public void end(EndCondition condition) {
                 end.accept(condition);
             }
         };
+    }
+
+    @Override
+    public void initialize() {
+        computedAtTick = -1;
+        completionMet = false;
+        hasNotified = false;
+    }
+
+    @Override
+    public void resume() {
+        computedAtTick = -1;
+        completionMet = false;
+        hasNotified = false;
     }
 
     /** Current value, computed (with dependencies) at most once per tick. */
@@ -92,21 +141,36 @@ public abstract class Stream<T> extends CommandBase {
         if (computedAtTick != now) {
             value = compute();
             computedAtTick = now;
+            // Completion is decided here, once per tick, alongside the
+            // value — done() only reports the cached result, so neither
+            // the predicate nor compute() is polled a second time.
+            completionMet = completion != null && completion.test(value);
             notifySubscribers(value);
         }
         return value;
     }
 
-    /** Declares the tokens this stream needs while scheduled. Returns this. */
+    /**
+     * Declares the tokens this stream needs while scheduled. Returns this.
+     * Call before composing this stream into an operator/group, or on the
+     * composed result: composition snapshots requirements.
+     */
     public Stream<T> requiring(Token... tokens) {
         addRequirements(tokens);
         return this;
     }
 
-    /** Finishes the stream command when the predicate holds for its value. */
+    /**
+     * A derived stream that finishes when the predicate holds for this
+     * stream's value. This stream is not mutated and can still be used
+     * (or scheduled) on its own; the derived stream snapshots this
+     * stream's requirements and scheduling metadata.
+     */
     public Stream<T> until(Predicate<T> predicate) {
-        this.completion = predicate;
-        return this;
+        Stream<T> self = this;
+        Stream<T> result = derived("until", self::get);
+        result.completion = v -> predicate.test(v) || self.completionMet;
+        return result;
     }
 
     @Override
@@ -118,15 +182,23 @@ public abstract class Stream<T> extends CommandBase {
         if (!hasNotified || !Objects.equals(current, lastNotified)) {
             lastNotified = current;
             hasNotified = true;
-            for (Consumer<T> subscriber : subscribers) {
+            for (Consumer<T> subscriber : new ArrayList<>(subscribers)) {
                 subscriber.accept(current);
             }
         }
     }
 
+    /**
+     * Whether the completion condition held at the last computation.
+     * Computes the value first if this tick has not computed it yet;
+     * after {@code execute()} in the same tick this is a cached read.
+     */
     @Override
     public boolean done() {
-        return completion != null && completion.test(get());
+        if (computedAtTick != Streams.tickId()) {
+            get();
+        }
+        return completionMet;
     }
 
     /** Calls {@code consumer} each tick the value changes, while scheduled. */
@@ -153,13 +225,24 @@ public abstract class Stream<T> extends CommandBase {
         return subscribe(value -> factory.get().schedule());
     }
 
-    // Operators. Each returns a new stream carrying this stream's
-    // requirements; the source stream is composed into it and must not be
-    // scheduled separately.
+    // Operators. Each returns a new stream snapshot-carrying this stream's
+    // requirements and scheduling metadata; configure this stream before
+    // composing it. The source is pulled by the derived stream and should
+    // not also be scheduled separately (both would claim the same tokens).
 
     private <R> Stream<R> derived(String name, Supplier<R> compute) {
+        Stream<T> self = this;
         Stream<R> result = Streams.derived(name, compute);
         result.addRequirements(getRequirements().toArray(new Token[0]));
+        result.withPriority(priority().getValue());
+        result.withInterruptionBehavior(getInterruptionBehavior());
+        result.withConflictBehavior(getConflictBehavior());
+        result.withBlockedBehavior(getBlockedBehavior());
+        if (completion != null) {
+            // Completion carries through operators: if the source stream
+            // finishes, the derived stream finishes with it.
+            result.completion = v -> self.completionMet;
+        }
         return result;
     }
 
@@ -278,10 +361,21 @@ public abstract class Stream<T> extends CommandBase {
         });
     }
 
-    /** Finishes after {@code count} ticks. */
+    /**
+     * A derived stream that finishes after {@code count} ticks of being
+     * pulled (a count of 0 or less finishes on the first tick). This
+     * stream is not mutated. The count advances in compute, once per
+     * tick, not in a completion predicate.
+     */
     public Stream<T> take(long count) {
+        Stream<T> self = this;
         long[] seen = {0};
-        return until(v -> ++seen[0] >= count);
+        Stream<T> result = derived("take", () -> {
+            seen[0]++;
+            return self.get();
+        });
+        result.completion = v -> seen[0] >= count || self.completionMet;
+        return result;
     }
 
     /** Skips the first {@code count} ticks, holding {@code initial}. */
@@ -298,7 +392,7 @@ public abstract class Stream<T> extends CommandBase {
         });
     }
 
-    /** True only after the value has held for {@code millis} (boolean streams). */
+    /** Emits a value only after it has held for {@code millis}. */
     public Stream<T> debounce(long millis) {
         Stream<T> self = this;
         return derived("debounce", new Supplier<T>() {

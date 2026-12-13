@@ -18,6 +18,7 @@ private class TestOpMode : ArchitecturalOpMode() {
     var machine: StateMachine? = null
     var stuckCase: TestCase? = null
     var interruptAfterFirstLoop = false
+    var loopsRemaining = 0
 
     override fun onInit() {
         events.add("init")
@@ -28,7 +29,7 @@ private class TestOpMode : ArchitecturalOpMode() {
         manager.tree {
             action("count", tick = {
                 treeTicks++
-                Nodetrue
+                NodeStatus.RUNNING
             })
         }
         val stuck = TestCase(State.of("stuck"))
@@ -49,6 +50,7 @@ private class TestOpMode : ArchitecturalOpMode() {
 
     override fun onLoop() {
         events.add("loop")
+        loopsRemaining--
         if (interruptAfterFirstLoop && events.count { it == "loop" } == 1) {
             interrupt()
         }
@@ -66,8 +68,10 @@ private class TestOpMode : ArchitecturalOpMode() {
         build(manager)
         var initLeft = initTicks
         runInitLoop { initLeft-- > 0 }
-        var left = ticks
-        runLoop { left-- > 0 && !isStopRequested() }
+        loopsRemaining = ticks
+        // opModeIsActive() is a repeatable state query, so the supplier
+        // must be one too: it reads state, onLoop() advances it.
+        runLoop { loopsRemaining > 0 && !isStopRequested() }
     }
 }
 
@@ -105,9 +109,16 @@ class ArchitecturalOpModeTest {
 
     @Test
     fun `base class with no overrides runs cleanly`() {
-        val opMode = ArchitecturalOpMode()
-        var left = 2
-        opMode.runLoop { left-- > 0 }
+        var loops = 0
+        val opMode = object : ArchitecturalOpMode() {
+            override fun build(manager: ArchitectureManager) {}
+            override fun onLoop() {
+                loops++
+            }
+        }
+        opMode.telemetry = RecordingTelemetry()
+        opMode.runLoop { loops < 2 }
+        assertEquals(2, loops)
     }
 }
 

@@ -6,6 +6,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `cmd2` text scripts: `TextScript.parseFile` no longer uses
+  `java.nio.file` (API 26+), so it works on FTC's minSdk 24. This fix
+  is not in a release yet; v1.0.2 still has the old code.
+
+## [1.0.2] - 2026-12-12
+
+### Added
+
+- `actors` Kotlin DSL: `onMessage` for handling messages, and
+  `become` / `becomeStacked` handler-table lambdas for switching an
+  actor's behavior. (`onMessage` exists because a member `on()` hid the
+  extension function of the same name.)
+
+## [1.0.1] - 2026-12-12
+
+### Added
+
+- `cmd2`: a default stream/command now registers its subsystem, so it
+  starts on its own; `Stream.subscribe(Command)` (and a supplier form)
+  to run a command from a stream.
+- `goap`: `maxCost` on goals — a plan that costs more than the budget
+  is rejected instead of returned.
+- `dataflow`: a Kotlin layer (`node { }`, `booleanNode`, value and
+  operator helpers) over the Java nodes.
+- `actors`: a `Behavior` handler table with functional spawn, and a
+  `Supervisor` with named children, tell/broadcast routing, and restart
+  from a factory.
+- `cmd2` text scripts: configurable syntax, `parseFile`, a `check()`
+  that reports problems without running the script, an HTML editor,
+  and a VS Code extension (highlighting and snippets) for `.auto`
+  files.
+
+## [1.0.0] - 2026-12-12
+
+### Added
+
+- `cmd2`: the second command framework, built around streams. Streams
+  are the main way to build work; they compile down to a basic command
+  the scheduler runs. Includes groups, selectors, decorators, triggers,
+  a text-script DSL for autos, and bridges to the other architectures
+  through `ArchitectureConverter` in `ftc`.
+- `dataflow`: a graph of value nodes that update when their inputs
+  change.
+- `actors`: actors with mailboxes, routing, supervision, and metrics.
+- `goap`: goal-oriented action planning with typed facts, an A*
+  planner, and a replanning agent.
+- Logging hooks: `cmd2`, `dataflow`, `actors`, and `goap` each have a
+  small `logging/Log` class with a `setSink(...)` hook (they depend on
+  nothing but the Kotlin standard library, so there is no shared
+  logging module); `ftc` points all four sinks at the FTCUtils
+  `Logger`.
+
 ### Changed
 
 - The `cmdlib` module is renamed to `cmd1` (JitPack artifact
@@ -13,10 +67,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Kotlin/Java package is renamed with it: `com.rmsftc.cmdlib` →
   `com.rmsftc.cmd1`. Consumers must update their imports; only the
   Gradle project/artifact name changed besides the package.
-
-### Added
-
-- New empty `cmd2` module, reserved for the second command framework.
 
 ## [0.2.4] - 2026-11-24
 

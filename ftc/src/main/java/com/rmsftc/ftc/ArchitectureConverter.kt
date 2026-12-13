@@ -12,16 +12,19 @@ import com.rmsftc.fsm.StateMachine
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.actors.core.ActorRef
 import com.rmsftc.actors.core.Actors
-import com.rmsftc.cmd2.command.CommandBase
+import com.rmsftc.cmd2.behavior.CommandLifecycle
+import com.rmsftc.cmd2.behavior.ScheduleResult as StreamScheduleResult
+import com.rmsftc.cmd2.command.Command as StreamCommand
 import com.rmsftc.cmd2.frp.Stream
 import com.rmsftc.cmd2.frp.Streams
 import com.rmsftc.cmd2.requirements.Token
 import com.rmsftc.cmd2.scheduler.Scheduler as StreamScheduler
 import com.rmsftc.dataflow.BooleanNode
-import com.rmsftc.dataflow.Dataflow
 import com.rmsftc.dataflow.Node
 import com.rmsftc.goap.agent.GoapAgent
 import com.rmsftc.goap.core.GoapAction
+import com.rmsftc.utils.logger.Logger
+import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 import java.util.function.Supplier
 
@@ -73,7 +76,11 @@ class TreeCommand(val root: BehaviorNode, name: String = "TreeCommand") : Comman
     }
 
     override fun start(): Unit {
-        // Nothing to do: the first tick() starts the tree.
+        // Reset the remembered status so a finished TreeCommand can be
+        // scheduled again: without this, isRunning() would still report
+        // the previous run's terminal status and the command would end
+        // before ticking the tree. The first loop() tick starts the tree.
+        lastRunning = NodeStatus.RUNNING
     }
 
     override fun loop(): Unit {
@@ -207,6 +214,15 @@ class StateMachineNode(
  *   that is not in that one-case machine throws.
  * - Commands have no FAILURE: a finished command-as-node reports SUCCESS,
  *   and a FAILED tree-as-command still counts as finished.
+ * - The stream factories below ([tickActors], [fromNode], [runNode],
+ *   [runAgent], [tickAgent]) tick their runtime/agent themselves. That
+ *   is for OpModes driven purely by the stream scheduler: if you also
+ *   call [ArchitectureManager.tickAll] (which ticks actors, dataflow,
+ *   and registered agents) or registered the agent with the manager,
+ *   do not schedule these streams — the runtime/agent would advance
+ *   twice per loop. Pick one driver per runtime. (The ticking is kept,
+ *   rather than removed, because stream-only OpModes have no other
+ *   tick; removing it would silently freeze their actors/subscriptions.)
  */
 object ArchitectureConverter {
 
@@ -282,7 +298,12 @@ object ArchitectureConverter {
 
     // ---- cmd2 streams / actors / dataflow / GOAP ----
 
-    /** A stream that ticks every actor mailbox each loop. Schedule once. */
+    /**
+     * A stream that ticks every actor mailbox each loop. Schedule once —
+     * and only if nothing else ticks actors: [ArchitectureManager.tickAll]
+     * already does, so scheduling this alongside tickAll double-ticks
+     * every mailbox. For stream-scheduler-only OpModes.
+     */
     @JvmStatic
     fun tickActors(): Stream<Boolean> = Streams.run(Runnable { Actors.tick() })
 
@@ -291,52 +312,96 @@ object ArchitectureConverter {
     fun <M> tell(ref: ActorRef<M>, message: M): Stream<Boolean> =
         Streams.runOnce(Runnable { ref.tell(message) })
 
-    /** Runs a dataflow graph as a stream until [done] is true. */
+    /**
+     * Runs a dataflow graph as a stream until [done] is true: each tick
+     * advances [output]'s runtime (the shared Dataflow runtime unless the
+     * graph was built on its own) and reads [output]. [done] must be on
+     * the same runtime. Do not also tick that runtime elsewhere
+     * ([ArchitectureManager.tickAll] ticks the shared one) or the graph
+     * advances twice per loop.
+     */
     @JvmStatic
     fun <T> fromNode(output: Node<T>, done: BooleanNode,
-                     vararg requirements: Token): Stream<Boolean> =
-        Streams.run(Runnable {
-            Dataflow.tick()
+                     vararg requirements: Token): Stream<Boolean> {
+        require(output.runtime() === done.runtime()) {
+            "fromNode: output and done are on different dataflow runtimes"
+        }
+        return Streams.run(Runnable {
+            output.runtime().tick()
             output.get()
-        }).requiring(*requirements).until(java.util.function.BooleanSupplier { done.getAsBoolean() })
+        }).requiring(*requirements).until(BooleanSupplier { done.getAsBoolean() })
+    }
 
-    /** Runs a dataflow graph forever, writing output to [sink]. */
+    /**
+     * Runs a dataflow graph forever, writing output to [sink] each tick.
+     * Ticks [output]'s runtime itself — same one-driver rule as [fromNode]:
+     * do not combine with [ArchitectureManager.tickAll] for the shared
+     * runtime.
+     */
     @JvmStatic
     fun <T> runNode(output: Node<T>, sink: Consumer<T>,
                     vararg requirements: Token): Stream<Boolean> =
         Streams.run(Runnable {
-            Dataflow.tick()
+            output.runtime().tick()
             sink.accept(output.get())
         }).requiring(*requirements)
 
-    /** A stream that ticks a GOAP agent until its goal is reached. */
+    /**
+     * A stream that ticks a GOAP agent until its goal is reached. Do not
+     * also register the agent with [ArchitectureManager.agent] +
+     * [ArchitectureManager.tickAll], or it ticks twice per loop.
+     */
     @JvmStatic
     fun runAgent(agent: GoapAgent): Stream<Boolean> =
-        Streams.run(Runnable { agent.tick() }).until(java.util.function.BooleanSupplier { agent.goalReached() })
+        Streams.run(Runnable { agent.tick() }).until(BooleanSupplier { agent.goalReached() })
 
-    /** A stream that ticks a GOAP agent forever (replanning as needed). */
+    /** A stream that ticks a GOAP agent forever (replanning as needed). Same one-driver rule as [runAgent]. */
     @JvmStatic
     fun tickAgent(agent: GoapAgent): Stream<Boolean> =
         Streams.run(Runnable { agent.tick() })
 
-    /** A GOAP action whose work is a cmd2 stream. */
+    /**
+     * A GOAP action whose work is a cmd2 stream: [stream] is built and
+     * scheduled when the action starts, the action is done when the
+     * stream finishes, and leaving the action early cancels the stream.
+     *
+     * If the scheduler rejects the stream (a conflicting stream that
+     * cannot be interrupted), the rejection is logged and the action
+     * reports done immediately so the agent replans instead of waiting
+     * forever on a stream that never started. A queued stream simply
+     * waits: it is not done until it runs and finishes.
+     */
     @JvmStatic
     fun streamAction(name: String,
                      stream: Supplier<Stream<Boolean>>): GoapAction.Builder {
-        var running: com.rmsftc.cmd2.command.Command? = null
+        var running: StreamCommand? = null
         return GoapAction.named(name)
             .perform {
-                running = stream.get()
-                StreamScheduler.getInstance().schedule(running)
+                val command = stream.get()
+                running = command
+                val result = StreamScheduler.getInstance().schedule(command)
+                if (result == StreamScheduleResult.REJECTED) {
+                    Logger.log(
+                        "ArchitectureConverter",
+                        "streamAction \"$name\": stream rejected by scheduler; " +
+                            "action reports done so the agent can replan"
+                    )
+                    running = null
+                }
             }
             .doneWhen {
-                running == null || StreamScheduler.getInstance()
-                    .getLifecycle(running) ==
-                    com.rmsftc.cmd2.behavior.CommandLifecycle.FINISHED
+                val command = running
+                // UNKNOWN: scheduler has no record (e.g. it was reset
+                // under us) — the stream is gone, so the action is done.
+                command == null || StreamScheduler.getInstance()
+                    .getLifecycle(command).let {
+                        it == CommandLifecycle.FINISHED || it == CommandLifecycle.UNKNOWN
+                    }
             }
             .onEnd { finished ->
-                if (!finished && running != null) {
-                    StreamScheduler.getInstance().cancel(running)
+                val command = running
+                if (!finished && command != null) {
+                    StreamScheduler.getInstance().cancel(command)
                 }
             }
     }

@@ -7,18 +7,27 @@ import com.rmsftc.cmd2.scheduler.ComposedStreams;
 
 import java.util.function.Supplier;
 
-/** Builds the real command at initialize, from state at start time. */
+/**
+ * Builds the real command at initialize, from state at start time. The
+ * built command's requirements are not claimed by this stream (they are
+ * unknown until initialize) — declare them on the result with
+ * {@code requiring(...)} if they matter for conflicts.
+ */
 public class DeferredStream extends Stream<Boolean> {
     private final Supplier<Command> supplier;
     private Command inner;
+    private boolean suspended;
 
     public DeferredStream(Supplier<Command> supplier) {
         super("Deferred");
         this.supplier = supplier;
+        completeWhen(v -> v);
     }
 
     @Override
     public void initialize() {
+        super.initialize();
+        suspended = false;
         inner = supplier.get();
         if (inner != null) {
             ComposedStreams.markComposed(inner, getName());
@@ -27,18 +36,28 @@ public class DeferredStream extends Stream<Boolean> {
     }
 
     @Override
-    protected Boolean compute() {
-        if (inner == null) return true;
-        return inner.execute() || inner.done();
+    public void resume() {
+        super.resume();
+        if (suspended) {
+            suspended = false;
+            if (inner != null) inner.resume();
+        }
     }
 
     @Override
-    public boolean done() {
-        return get();
+    protected Boolean compute() {
+        if (inner == null) return true;
+        return inner.execute();
     }
 
     @Override
     public void end(EndCondition condition) {
-        if (inner != null) inner.end(condition);
+        if (inner == null) return;
+        if (suspended && condition != EndCondition.SUSPENDED) {
+            suspended = false;
+            return;
+        }
+        suspended = condition == EndCondition.SUSPENDED;
+        inner.end(condition);
     }
 }

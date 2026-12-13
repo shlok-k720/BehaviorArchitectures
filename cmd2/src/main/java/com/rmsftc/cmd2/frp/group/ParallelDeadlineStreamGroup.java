@@ -23,7 +23,9 @@ public class ParallelDeadlineStreamGroup extends ParallelStreamGroup {
 
     @Override
     public boolean done() {
-        return !isChildRunning(deadline) && runningChildCount() < children.size()
-                || runningChildCount() == 0;
+        return suspendedChildCount() == 0
+                && ((!isChildRunning(deadline)
+                        && runningChildCount() < children.size())
+                        || runningChildCount() == 0);
     }
 }

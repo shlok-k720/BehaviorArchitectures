@@ -3,18 +3,28 @@ package com.rmsftc.dataflow;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Supplier;
-import java.util.function.BiFunction;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * A value that updates every tick, computed from other nodes.
  * Reading a node with {@link #get()} pulls its dependencies in order;
  * each node computes at most once per tick.
+ *
+ * <p>Every node belongs to exactly one {@link IDataflowRuntime}: the
+ * shared static {@link Dataflow} runtime by default, or the runtime
+ * passed to a factory overload such as
+ * {@code Nodes.doubleSource(runtime, supplier)}. Derived nodes
+ * ({@link #map}, {@code lowPass}, {@code and}, ...) inherit their
+ * parent's runtime, and combining nodes from two runtimes throws
+ * {@link IllegalArgumentException} — tick and reset the runtime the
+ * graph was built on, not the static facade, for an isolated graph.
  */
 public abstract class Node<T> {
+    private final IDataflowRuntime runtime;
     private long computedAtTick = -1;
     private T value;
     private final List<Consumer<T>> subscribers = new ArrayList<>();
@@ -22,10 +32,25 @@ public abstract class Node<T> {
     private boolean hasNotified;
     private String name;
 
-    /** Names this node for {@link Dataflow#dump()} telemetry. Returns this. */
+    /** A node on the shared static {@link Dataflow} runtime. */
+    protected Node() {
+        this(Dataflow.runtime());
+    }
+
+    /** A node on {@code runtime} (for isolated graphs; see class docs). */
+    protected Node(IDataflowRuntime runtime) {
+        this.runtime = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    /** The runtime this node ticks, subscribes, and resets with. */
+    public final IDataflowRuntime runtime() {
+        return runtime;
+    }
+
+    /** Names this node for its runtime's {@code dump()} telemetry. Returns this. */
     public Node<T> named(String name) {
         this.name = name;
-        Dataflow.registerNamed(this);
+        runtime.registerNamed(this);
         return this;
     }
 
@@ -36,7 +61,7 @@ public abstract class Node<T> {
     protected abstract T compute();
 
     public final T get() {
-        long now = Dataflow.tickId();
+        long now = runtime.tickId();
         if (computedAtTick != now) {
             value = compute();
             computedAtTick = now;
@@ -46,7 +71,13 @@ public abstract class Node<T> {
 
     /** A node whose value comes from a supplier (a sensor, a pose, a clock). */
     public static <T> Node<T> source(Supplier<T> supplier) {
-        return new Node<T>() {
+        return source(Dataflow.runtime(), supplier);
+    }
+
+    /** A source node on {@code runtime}; see the class docs on isolation. */
+    public static <T> Node<T> source(IDataflowRuntime runtime, Supplier<T> supplier) {
+        Objects.requireNonNull(supplier, "supplier");
+        return new Node<T>(runtime) {
             @Override
             protected T compute() {
                 return supplier.get();
@@ -59,9 +90,14 @@ public abstract class Node<T> {
         return source(() -> value);
     }
 
+    /** A constant node on {@code runtime}. */
+    public static <T> Node<T> constant(IDataflowRuntime runtime, T value) {
+        return source(runtime, () -> value);
+    }
+
     public <R> Node<R> map(Function<T, R> function) {
         Node<T> self = this;
-        return new Node<R>() {
+        return new Node<R>(runtime) {
             @Override
             protected R compute() {
                 return function.apply(self.get());
@@ -71,7 +107,8 @@ public abstract class Node<T> {
 
     public static <A, B, R> Node<R> combine(Node<A> a, Node<B> b,
                                             BiFunction<A, B, R> function) {
-        return new Node<R>() {
+        a.requireSameRuntime(b);
+        return new Node<R>(a.runtime) {
             @Override
             protected R compute() {
                 return function.apply(a.get(), b.get());
@@ -82,8 +119,12 @@ public abstract class Node<T> {
     /** Holds the last value that passed the filter; initial until one does. */
     public Node<T> filter(Predicate<T> predicate, T initial) {
         Node<T> self = this;
-        return new Node<T>() {
+        return new Node<T>(runtime) {
             private T held = initial;
+
+            {
+                runtime().registerReset(() -> held = initial);
+            }
 
             @Override
             protected T compute() {
@@ -99,9 +140,16 @@ public abstract class Node<T> {
     /** Only reports a new value when it differs from the previous tick's. */
     public Node<T> distinctUntilChanged() {
         Node<T> self = this;
-        return new Node<T>() {
+        return new Node<T>(runtime) {
             private T previous;
             private boolean first = true;
+
+            {
+                runtime().registerReset(() -> {
+                    previous = null;
+                    first = true;
+                });
+            }
 
             @Override
             protected T compute() {
@@ -116,24 +164,26 @@ public abstract class Node<T> {
     }
 
     /**
-     * Calls {@code consumer} during {@link Dataflow#tick()} whenever this
-     * node's value changes. For writing to hardware: motors, servos, LEDs.
+     * Calls {@code consumer} during this node's runtime {@code tick()}
+     * whenever this node's value changes. For writing to hardware:
+     * motors, servos, LEDs. Subscriptions are cleared by the runtime's
+     * {@code reset()} (end-of-run teardown); rebuild the graph afterward.
      */
     public Node<T> subscribe(Consumer<T> consumer) {
-        subscribers.add(consumer);
-        Dataflow.registerSubscription(this);
+        subscribers.add(Objects.requireNonNull(consumer, "consumer"));
+        runtime.registerSubscription(this);
         return this;
     }
 
     /** Accumulates state: output = accumulator(previous output, input). */
     public <R> Node<R> scan(R seed, BiFunction<R, T, R> accumulator) {
         Node<T> self = this;
-        return new Node<R>() {
+        return new Node<R>(runtime) {
             private R state = seed;
             private long lastTick = -1;
 
             {
-                Dataflow.registerReset(() -> {
+                runtime().registerReset(() -> {
                     state = seed;
                     lastTick = -1;
                 });
@@ -141,7 +191,7 @@ public abstract class Node<T> {
 
             @Override
             protected R compute() {
-                long now = Dataflow.tickId();
+                long now = runtime().tickId();
                 if (lastTick != now) {
                     lastTick = now;
                     state = accumulator.apply(state, self.get());
@@ -153,8 +203,10 @@ public abstract class Node<T> {
 
     /** Follows {@code other} while {@code condition} is true, else this node. */
     public Node<T> switchTo(BooleanNode condition, Node<T> other) {
+        requireSameRuntime(condition);
+        requireSameRuntime(other);
         Node<T> self = this;
-        return new Node<T>() {
+        return new Node<T>(runtime) {
             @Override
             protected T compute() {
                 return condition.getAsBoolean() ? other.get() : self.get();
@@ -162,14 +214,31 @@ public abstract class Node<T> {
         };
     }
 
+    /** Throws if {@code other} belongs to a different runtime than this node. */
+    final void requireSameRuntime(Node<?> other) {
+        Objects.requireNonNull(other, "other node");
+        if (other.runtime != runtime) {
+            throw new IllegalArgumentException(
+                    "cannot combine dataflow nodes from different runtimes; "
+                            + "build the whole graph on one IDataflowRuntime");
+        }
+    }
+
     void evaluateSubscription() {
         T current = get();
         if (!hasNotified || !Objects.equals(current, lastNotified)) {
             lastNotified = current;
             hasNotified = true;
-            for (Consumer<T> subscriber : subscribers) {
+            for (Consumer<T> subscriber : new ArrayList<>(subscribers)) {
                 subscriber.accept(current);
             }
         }
+    }
+
+    /** Drops subscribers and notification state; called by runtime reset. */
+    void clearSubscriptionState() {
+        subscribers.clear();
+        lastNotified = null;
+        hasNotified = false;
     }
 }

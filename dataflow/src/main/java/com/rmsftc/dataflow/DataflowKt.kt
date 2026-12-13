@@ -21,6 +21,18 @@ fun booleanNode(supplier: () -> Boolean): BooleanNode = Nodes.booleanSource(supp
 /** A constant DoubleNode. */
 fun constantNode(value: Double): DoubleNode = DoubleNode.constant(value)
 
+/** A DoubleNode on [runtime] reading [supplier] each tick (isolated graph). */
+fun node(runtime: IDataflowRuntime, supplier: () -> Double): DoubleNode =
+    Nodes.doubleSource(runtime, supplier)
+
+/** A BooleanNode on [runtime] reading [supplier] each tick (isolated graph). */
+fun booleanNode(runtime: IDataflowRuntime, supplier: () -> Boolean): BooleanNode =
+    Nodes.booleanSource(runtime, supplier)
+
+/** A constant DoubleNode on [runtime]. */
+fun constantNode(runtime: IDataflowRuntime, value: Double): DoubleNode =
+    DoubleNode.constant(runtime, value)
+
 /** Current value, computing if needed this tick. */
 val DoubleNode.value: Double get() = asDouble
 

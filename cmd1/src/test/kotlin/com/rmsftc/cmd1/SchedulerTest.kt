@@ -1,6 +1,7 @@
 package com.rmsftc.cmd1
 
 import com.rmsftc.cmd1.cmd.Commands
+import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.cmd1.cmd.InstantCommand
 import com.rmsftc.cmd1.cmd.RunCommand
 import com.rmsftc.cmd1.scheduler.QueueScheduler
@@ -189,15 +190,15 @@ class SchedulerTest {
         val s = scheduler()
         val events = ArrayList<String>()
         s.addEventListener(object : SchedulerEventListener {
-            override fun onScheduled(command: com.rmsftc.cmd1.cmd.ICommand) {
+            override fun onScheduled(command: ICommand) {
                 events.add("scheduled")
             }
 
-            override fun onFinished(command: com.rmsftc.cmd1.cmd.ICommand) {
+            override fun onFinished(command: ICommand) {
                 events.add("finished")
             }
 
-            override fun onCancelled(command: com.rmsftc.cmd1.cmd.ICommand) {
+            override fun onCancelled(command: ICommand) {
                 events.add("cancelled")
             }
         })

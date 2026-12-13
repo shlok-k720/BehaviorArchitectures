@@ -2,11 +2,12 @@ package com.rmsftc.goap.agent;
 
 import com.rmsftc.goap.core.GoapAction;
 import com.rmsftc.goap.core.WorldState;
-import com.rmsftc.goap.planner.AStarPlanner;
 import com.rmsftc.goap.logging.Log;
+import com.rmsftc.goap.planner.AStarPlanner;
 import com.rmsftc.goap.planner.IPlanner;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -19,8 +20,28 @@ import java.util.function.Supplier;
  * // each loop:
  * agent.tick();
  * </pre>
+ *
+ * <p>The plan is kept and executed to the end: when an action finishes,
+ * the next planned action starts (same tick) as long as its
+ * preconditions hold in the sensed world — the agent does not throw the
+ * plan away and replan after every action. It replans only when the
+ * goal changes, when the running action's preconditions stop holding
+ * before it is done (the world diverged), or when the next planned
+ * action's preconditions do not hold.
+ *
+ * <p>If no plan exists (goal unreachable, or every plan costs more than
+ * the goal's maxCost), the agent backs off instead of replanning every
+ * tick: it waits {@link #INITIAL_NO_PLAN_BACKOFF_TICKS} ticks, then
+ * doubles the wait up to {@link #MAX_NO_PLAN_BACKOFF_TICKS}, and logs
+ * the no-plan state once per backoff streak rather than every tick.
+ * A successful plan or a goal change resets the backoff.
  */
 public final class GoapAgent implements IGoapAgent {
+    /** Ticks to wait before retrying after the first no-plan result. */
+    public static final int INITIAL_NO_PLAN_BACKOFF_TICKS = 5;
+    /** Longest wait between no-plan retries. */
+    public static final int MAX_NO_PLAN_BACKOFF_TICKS = 60;
+
     private final Supplier<WorldState> sense;
     private final List<GoapGoal> goals;
     private GoapGoal activeGoal;
@@ -29,10 +50,13 @@ public final class GoapAgent implements IGoapAgent {
     private List<GoapAction> plan = new ArrayList<>();
     private GoapAction current;
     private int replans;
+    private int ticksUntilReplan;
+    private int noPlanStreak;
+    private boolean noPlanLogged;
 
     public GoapAgent(Supplier<WorldState> sense, WorldState goal,
                      List<GoapAction> actions) {
-        this(sense, java.util.Collections.singletonList(
+        this(sense, Collections.singletonList(
                 GoapGoal.named("goal", goal).build()), actions, new AStarPlanner());
     }
 
@@ -61,7 +85,10 @@ public final class GoapAgent implements IGoapAgent {
         return best;
     }
 
-    /** One tick: plan if needed, run the current action, advance when done. */
+    /**
+     * One tick: start/advance the current plan, replan only when the
+     * plan no longer fits the world, and back off when there is no plan.
+     */
     public void tick() {
         WorldState world = sense.get();
         GoapGoal selected = selectGoal(world);
@@ -69,32 +96,73 @@ public final class GoapAgent implements IGoapAgent {
             stopCurrent(true);
             plan.clear();
             activeGoal = null;
+            resetBackoff();
             return;
         }
         if (selected != activeGoal) {
             stopCurrent(false);
             plan.clear();
             activeGoal = selected;
+            resetBackoff();
         }
-        if (current == null) {
-            plan = planner.plan(world, activeGoal.getState(), actions, activeGoal.getMaxCost());
-            replans++;
-            Log.log("goap", "goal " + activeGoal.getName() + " plan " + plan);
-            if (!plan.isEmpty()) {
-                current = plan.remove(0);
+        if (current != null) {
+            if (current.isDone()) {
+                stopCurrent(true);
+                // Fall through: start the next planned action below.
+            } else if (!current.canRun(world)) {
+                // World diverged from the plan: abort, replan next tick.
+                // (doneWhen should fire when the action's effects land;
+                // a precondition the action itself falsifies, checked
+                // before done, reads as divergence.)
+                stopCurrent(false);
+                plan.clear();
+                return;
+            } else {
+                return; // Still running; keep executing the plan.
+            }
+        }
+        if (!plan.isEmpty()) {
+            GoapAction next = plan.get(0);
+            if (next.canRun(world)) {
+                plan.remove(0);
+                current = next;
                 current.perform();
+                return;
+            }
+            // Next step no longer fits the world: discard and replan now.
+            plan.clear();
+        }
+        if (ticksUntilReplan > 0) {
+            ticksUntilReplan--;
+            return;
+        }
+        plan = new ArrayList<>(planner.plan(
+                world, activeGoal.getState(), actions, activeGoal.getMaxCost()));
+        replans++;
+        if (plan.isEmpty()) {
+            // Goal is unsatisfied, so empty means no plan (unreachable
+            // or over maxCost). Back off; log once per streak.
+            noPlanStreak++;
+            ticksUntilReplan = Math.min(MAX_NO_PLAN_BACKOFF_TICKS,
+                    INITIAL_NO_PLAN_BACKOFF_TICKS << Math.min(noPlanStreak - 1, 4));
+            if (!noPlanLogged) {
+                noPlanLogged = true;
+                Log.log("goap", "no plan for goal " + activeGoal.getName()
+                        + " (unreachable or over maxCost "
+                        + activeGoal.getMaxCost() + "); backing off");
             }
             return;
         }
-        if (!current.canRun(world) && !current.isDone()) {
-            // World diverged from the plan: abort and replan next tick.
-            stopCurrent(false);
-            plan.clear();
-            return;
-        }
-        if (current.isDone()) {
-            stopCurrent(true);
-        }
+        resetBackoff();
+        Log.log("goap", "goal " + activeGoal.getName() + " plan " + plan);
+        current = plan.remove(0);
+        current.perform();
+    }
+
+    private void resetBackoff() {
+        ticksUntilReplan = 0;
+        noPlanStreak = 0;
+        noPlanLogged = false;
     }
 
     private void stopCurrent(boolean finished) {
@@ -116,11 +184,18 @@ public final class GoapAgent implements IGoapAgent {
         return current;
     }
 
+    /** Planned actions still to run after the current one. */
     public List<GoapAction> currentPlan() {
         return new ArrayList<>(plan);
     }
 
+    /** How many times the planner has run (successful or not). */
     public int replans() {
         return replans;
+    }
+
+    /** Ticks left in no-plan backoff before the planner runs again. */
+    public int ticksUntilReplan() {
+        return ticksUntilReplan;
     }
 }

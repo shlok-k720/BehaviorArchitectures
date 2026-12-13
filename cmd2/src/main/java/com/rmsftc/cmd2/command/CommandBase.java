@@ -6,12 +6,18 @@ import com.rmsftc.cmd2.behavior.ConflictBehavior;
 import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.behavior.InterruptionBehavior;
 import com.rmsftc.cmd2.behavior.ScheduleResult;
-import com.rmsftc.cmd2.frp.group.ParallelStreamGroup;
+import com.rmsftc.cmd2.frp.ProxyStream;
+import com.rmsftc.cmd2.frp.Stream;
+import com.rmsftc.cmd2.frp.Streams;
+import com.rmsftc.cmd2.frp.WaitStream;
+import com.rmsftc.cmd2.frp.WaitUntilStream;
 import com.rmsftc.cmd2.frp.group.ParallelDeadlineStreamGroup;
 import com.rmsftc.cmd2.frp.group.ParallelRaceStreamGroup;
+import com.rmsftc.cmd2.frp.group.ParallelStreamGroup;
 import com.rmsftc.cmd2.frp.group.SequentialStreamGroup;
 import com.rmsftc.cmd2.priority.Priority;
 import com.rmsftc.cmd2.requirements.Token;
+import com.rmsftc.cmd2.scheduler.ComposedStreams;
 import com.rmsftc.cmd2.scheduler.Scheduler;
 
 import java.util.Collections;
@@ -19,12 +25,6 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import com.rmsftc.cmd2.frp.Stream;
-import com.rmsftc.cmd2.frp.Streams;
-import com.rmsftc.cmd2.scheduler.ComposedStreams;
-import com.rmsftc.cmd2.frp.WaitStream;
-import com.rmsftc.cmd2.frp.WaitUntilStream;
-import com.rmsftc.cmd2.frp.ProxyStream;
 
 /**
  * The full-featured command base class, modeled on SolversLib's
@@ -40,6 +40,11 @@ import com.rmsftc.cmd2.frp.ProxyStream;
  * priority 0, interruption {@link InterruptionBehavior#CANCEL_SELF},
  * conflict {@link ConflictBehavior#OVERRIDE}, blocked
  * {@link BlockedBehavior#CANCEL} — the same behavior as cmd1/WPILib.
+ *
+ * <p><b>Configure before composing.</b> Decorators and groups snapshot
+ * requirements (and, for stream operators, scheduling metadata) at
+ * composition time; changing this command afterwards does not change the
+ * composed result.
  */
 public abstract class CommandBase implements Command {
     protected String name;
@@ -71,6 +76,11 @@ public abstract class CommandBase implements Command {
 
     @Override
     public void initialize() {
+    }
+
+    /** Called instead of {@link #initialize} when resuming from suspend. */
+    @Override
+    public void resume() {
     }
 
     /**
@@ -160,12 +170,15 @@ public abstract class CommandBase implements Command {
 
     public boolean isScheduled() {
         CommandLifecycle lifecycle = Scheduler.getInstance().getLifecycle(this);
-        return lifecycle != CommandLifecycle.FINISHED;
+        return lifecycle == CommandLifecycle.QUEUED
+                || lifecycle == CommandLifecycle.RUNNING
+                || lifecycle == CommandLifecycle.SUSPENDED;
     }
 
     // Decorators. Each returns a new command wrapping this one; the
     // wrapped instance then belongs to the wrapper and must not be
-    // scheduled separately.
+    // scheduled separately. Requirements are snapshot at composition:
+    // configure this command (and any others) before composing.
 
     /** Runs this command, then the others, one at a time. */
     public Stream<Boolean> andThen(Command... next) {
@@ -221,32 +234,78 @@ public abstract class CommandBase implements Command {
     public Stream<Boolean> repeatedly() {
         CommandBase self = this;
         ComposedStreams.markComposed(self, name + " (repeated)");
+        boolean[] suspended = {false};
         Stream<Boolean> stream = Stream.lifecycle(name + " (repeated)",
-                self::initialize,
                 () -> {
-                    self.execute();
-                    if (self.done()) {
+                    suspended[0] = false;
+                    self.initialize();
+                },
+                () -> {
+                    if (self.execute()) {
                         self.end(EndCondition.NATURALLY);
                         self.initialize();
                     }
                 },
                 () -> false,
-                self::end);
+                condition -> {
+                    if (suspended[0] && condition != EndCondition.SUSPENDED) {
+                        suspended[0] = false;
+                        return;
+                    }
+                    suspended[0] = condition == EndCondition.SUSPENDED;
+                    self.end(condition);
+                },
+                () -> {
+                    if (suspended[0]) {
+                        suspended[0] = false;
+                        self.resume();
+                    }
+                });
         stream.addRequirements(self.getRequirements().toArray(new Token[0]));
         return stream;
     }
 
-    /** Runs {@code action} when this command ends, however it ends. */
+    /**
+     * Runs {@code action} once when this command finally ends, however it
+     * ends. Suspending does not fire it; cancelling while suspended does.
+     */
     public Stream<Boolean> finallyDo(Consumer<EndCondition> action) {
         CommandBase self = this;
         ComposedStreams.markComposed(self, name + " (finally)");
+        boolean[] suspended = {false};
+        boolean[] fired = {false};
+        boolean[] childDone = {false};
         Stream<Boolean> stream = Stream.lifecycle(name + " (finally)",
-                self::initialize,
-                self::execute,
-                self::done,
+                () -> {
+                    suspended[0] = false;
+                    fired[0] = false;
+                    childDone[0] = false;
+                    self.initialize();
+                },
+                () -> childDone[0] = self.execute(),
+                () -> childDone[0],
                 condition -> {
-                    self.end(condition);
-                    action.accept(condition);
+                    if (condition == EndCondition.SUSPENDED) {
+                        suspended[0] = true;
+                        self.end(condition);
+                        return;
+                    }
+                    if (suspended[0]) {
+                        // Already ended with SUSPENDED; no second end.
+                        suspended[0] = false;
+                    } else {
+                        self.end(condition);
+                    }
+                    if (!fired[0]) {
+                        fired[0] = true;
+                        action.accept(condition);
+                    }
+                },
+                () -> {
+                    if (suspended[0]) {
+                        suspended[0] = false;
+                        self.resume();
+                    }
                 });
         stream.addRequirements(self.getRequirements().toArray(new Token[0]));
         return stream;

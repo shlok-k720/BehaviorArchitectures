@@ -15,21 +15,43 @@ public class FunctionalStream extends Stream<Boolean> {
     private final Runnable onLoop;
     private final BooleanSupplier doneWhen;
     private final Consumer<EndCondition> onEnd;
+    private final Runnable onResume;
+    private boolean suspended;
 
     public FunctionalStream(String name, Runnable onStart, Runnable onLoop,
                             BooleanSupplier doneWhen, Consumer<EndCondition> onEnd,
                             Token... requirements) {
+        this(name, onStart, onLoop, doneWhen, onEnd, () -> {
+        }, requirements);
+    }
+
+    public FunctionalStream(String name, Runnable onStart, Runnable onLoop,
+                            BooleanSupplier doneWhen, Consumer<EndCondition> onEnd,
+                            Runnable onResume, Token... requirements) {
         super(name);
         this.onStart = onStart;
         this.onLoop = onLoop;
         this.doneWhen = doneWhen;
         this.onEnd = onEnd;
+        this.onResume = onResume;
+        completeWhen(v -> v);
         addRequirements(requirements);
     }
 
     @Override
     public void initialize() {
+        super.initialize();
+        suspended = false;
         onStart.run();
+    }
+
+    @Override
+    public void resume() {
+        super.resume();
+        if (suspended) {
+            suspended = false;
+            onResume.run();
+        }
     }
 
     @Override
@@ -39,12 +61,13 @@ public class FunctionalStream extends Stream<Boolean> {
     }
 
     @Override
-    public boolean done() {
-        return get();
-    }
-
-    @Override
     public void end(EndCondition condition) {
+        if (suspended && condition != EndCondition.SUSPENDED) {
+            // Already ended with SUSPENDED; do not end a second time.
+            suspended = false;
+            return;
+        }
+        suspended = condition == EndCondition.SUSPENDED;
         onEnd.accept(condition);
     }
 }

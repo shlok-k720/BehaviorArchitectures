@@ -61,7 +61,7 @@ class BaseCommandsTest {
         val forever = RunForeverCommand()
         // withTimeout itself uses the real clock, so race the command
         // against a fake-clock wait to test the same semantics.
-        val race = com.rmsftc.cmd1.cmd.groups.ParallelRaceGroup(
+        val race = ParallelRaceGroup(
             forever, WaitCommand(50, clock)
         )
         val s = scheduler()

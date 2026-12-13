@@ -101,7 +101,7 @@ class SelectorsTest {
     fun `match runs the command for the selected enum value`() {
         val s = scheduler()
         val ran = ArrayList<String>()
-        val commands = EnumMap<AutoMode, com.rmsftc.cmd1.cmd.ICommand>(AutoMode::class.java)
+        val commands = EnumMap<AutoMode, ICommand>(AutoMode::class.java)
         commands[AutoMode.SCORE] = Commands.runOnce(Runnable { ran.add("score") })
         commands[AutoMode.PARK] = Commands.runOnce(Runnable { ran.add("park") })
         val cmd = Commands.match(commands, Supplier { AutoMode.SCORE })

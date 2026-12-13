@@ -10,6 +10,7 @@ import java.util.List;
  * OpModes, separate budgets).
  */
 public interface IActorSystem {
+    /** Spawns an actor, or respawns a stopped one (stopped flag cleared). */
     <M> ActorRef<M> spawn(Actor<M> actor);
 
     void stop(Actor<?> actor);

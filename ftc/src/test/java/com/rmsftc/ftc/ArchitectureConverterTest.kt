@@ -137,7 +137,7 @@ class ArchitectureConverterTest {
         val board = Blackboard()
         var ended = false
         val tree = Trees.KotlinBuilder.rootTree(board) {
-            action("running", tick = { Nodetrue }, end = { ended = true })
+            action("running", tick = { NodeStatus.RUNNING }, end = { ended = true })
         }
         val command = ArchitectureConverter.toCommand(tree)
 
@@ -165,7 +165,7 @@ class ArchitectureConverterTest {
         val node = ArchitectureConverter.toNode(command, board)
         val tree = Trees.KotlinBuilder.rootTree(board) { node(node) }
 
-        assertEquals(Nodetrue, tree.tick())
+        assertEquals(NodeStatus.RUNNING, tree.tick())
         tree.invalidate()
         assertEquals(1, command.ends)
         assertEquals(EndCondition.INTERRUPTED, command.lastEnd)
@@ -195,7 +195,7 @@ class ArchitectureConverterTest {
         val node = ArchitectureConverter.toNode(machine, board)
         val tree = Trees.KotlinBuilder.rootTree(board) { node(node) }
 
-        assertEquals(Nodetrue, tree.tick())
+        assertEquals(NodeStatus.RUNNING, tree.tick())
         assertEquals(NodeStatus.SUCCESS, tree.tick())
         assertTrue(machine.isFinished())
     }

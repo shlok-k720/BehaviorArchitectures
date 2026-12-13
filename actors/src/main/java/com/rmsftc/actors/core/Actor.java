@@ -1,46 +1,15 @@
 package com.rmsftc.actors.core;
 
+import com.rmsftc.actors.logging.Log;
 import com.rmsftc.actors.mailbox.FifoMailbox;
 import com.rmsftc.actors.mailbox.IMailbox;
-import com.rmsftc.actors.messaging.AskHandle;
-import com.rmsftc.actors.messaging.DeadLetter;
 import com.rmsftc.actors.messaging.TimerHandle;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
+
 import java.util.ArrayDeque;
-import com.rmsftc.actors.mailbox.FifoMailbox;
-import com.rmsftc.actors.mailbox.IMailbox;
-import com.rmsftc.actors.messaging.AskHandle;
-import com.rmsftc.actors.messaging.DeadLetter;
-import com.rmsftc.actors.messaging.TimerHandle;
-import com.rmsftc.actors.supervision.SupervisionStrategy;
 import java.util.ArrayList;
-import com.rmsftc.actors.mailbox.FifoMailbox;
-import com.rmsftc.actors.mailbox.IMailbox;
-import com.rmsftc.actors.messaging.AskHandle;
-import com.rmsftc.actors.messaging.DeadLetter;
-import com.rmsftc.actors.messaging.TimerHandle;
-import com.rmsftc.actors.supervision.SupervisionStrategy;
 import java.util.Deque;
-import com.rmsftc.actors.mailbox.FifoMailbox;
-import com.rmsftc.actors.mailbox.IMailbox;
-import com.rmsftc.actors.messaging.AskHandle;
-import com.rmsftc.actors.messaging.DeadLetter;
-import com.rmsftc.actors.messaging.TimerHandle;
-import com.rmsftc.actors.supervision.SupervisionStrategy;
 import java.util.List;
-import com.rmsftc.actors.mailbox.FifoMailbox;
-import com.rmsftc.actors.mailbox.IMailbox;
-import com.rmsftc.actors.messaging.AskHandle;
-import com.rmsftc.actors.messaging.DeadLetter;
-import com.rmsftc.actors.messaging.TimerHandle;
-import com.rmsftc.actors.supervision.SupervisionStrategy;
-import java.util.Queue;
-import com.rmsftc.actors.mailbox.FifoMailbox;
-import com.rmsftc.actors.mailbox.IMailbox;
-import com.rmsftc.actors.messaging.AskHandle;
-import com.rmsftc.actors.messaging.DeadLetter;
-import com.rmsftc.actors.messaging.TimerHandle;
-import com.rmsftc.actors.supervision.SupervisionStrategy;
 import java.util.function.Consumer;
 
 /**
@@ -89,6 +58,7 @@ public abstract class Actor<M> {
     private boolean started;
     private boolean stopped;
     private final List<Actor<?>> children = new ArrayList<>();
+    private final List<Actor<?>> pendingChildren = new ArrayList<>();
     private long messagesProcessed;
     private long failures;
 
@@ -114,6 +84,18 @@ public abstract class Actor<M> {
 
     /** Called when the actor stops (and before a restart). */
     protected void onStop() {
+    }
+
+    /**
+     * Called once per system tick, before timers fire and mail is
+     * processed, whether or not the mailbox has anything in it. Use it
+     * for work that must happen even when no message arrives (the
+     * supervisor's auto-restart check lives here). Not called while
+     * stopped. If it throws, the failure is counted and reported like a
+     * throwing handler, but the supervision strategy is not applied and
+     * mail processing continues.
+     */
+    protected void onTick() {
     }
 
     /** What a throwing handler does. Default {@link SupervisionStrategy#RESUME}. */
@@ -180,10 +162,48 @@ public abstract class Actor<M> {
 
     // ---- children ----
 
-    /** Spawns a child actor supervised by this one; stopped with the parent. */
+    /**
+     * Spawns a child actor supervised by this one; stopped with the
+     * parent. May be called before this actor itself is spawned: the
+     * child then starts when the parent is spawned, in the parent's
+     * system — never silently in the global {@link Actors} system.
+     * Messages told to the child before then queue in its mailbox.
+     */
     public final <C> ActorRef<C> spawnChild(Actor<C> child) {
-        children.add(child);
-        return system().spawn(child);
+        if (!children.contains(child)) {
+            children.add(child);
+        }
+        if (system != null) {
+            system.spawn(child);
+        } else if (!pendingChildren.contains(child)) {
+            pendingChildren.add(child);
+        }
+        return child.ref();
+    }
+
+    /** Stops one child and forgets it, in this actor's own system. */
+    protected final void stopChild(Actor<?> child) {
+        children.remove(child);
+        pendingChildren.remove(child);
+        if (system != null) {
+            system.stop(child);
+        } else {
+            child.stop();
+        }
+    }
+
+    /**
+     * Records a dead letter in this actor's own system. If this actor
+     * was never spawned there is no system to record it in, so it is
+     * only logged.
+     */
+    protected final void deadLetter(String recipient, Object message, String reason) {
+        if (system != null) {
+            system.deadLetter(recipient, message, reason);
+        } else {
+            Log.log("actors", "dead letter to " + recipient + ": " + reason
+                    + " (actor " + name + " was never spawned)");
+        }
     }
 
     public final List<Actor<?>> children() {
@@ -205,13 +225,37 @@ public abstract class Actor<M> {
         this.mailbox = mailbox;
     }
 
+    /**
+     * Attaches to a system on spawn. A stopped actor respawns: the
+     * stopped flag and any behavior stack are cleared (mailbox, stash
+     * and timers were cleared by {@link #stop()}), so {@code onStart}
+     * runs again on the next tick. Children spawned before the parent
+     * are spawned into this system now.
+     */
     void attach(ActorSystem system) {
+        boolean wasStopped = stopped;
         this.system = system;
+        stopped = false;
+        if (wasStopped) {
+            behaviors.clear();
+        }
+        for (Actor<?> child : new ArrayList<>(pendingChildren)) {
+            system.spawn(child);
+        }
+        pendingChildren.clear();
     }
 
+    /**
+     * This actor's system. Throws if the actor was never spawned —
+     * there is deliberately no fallback to the global {@link Actors}
+     * system, which used to silently split an actor (and its children)
+     * across two runtimes. Spawn the actor first; {@link #spawnChild}
+     * is the one operation allowed before spawn, and it defers.
+     */
     ActorSystem system() {
         if (system == null) {
-            system = (ActorSystem) Actors.system();
+            throw new IllegalStateException(
+                    "actor '" + name + "' was never spawned; spawn it before use");
         }
         return system;
     }
@@ -220,7 +264,7 @@ public abstract class Actor<M> {
 
     void enqueue(M message) {
         if (stopped) {
-            system().deadLetter(name, message, "actor stopped");
+            deadLetter(name, message, "actor stopped");
             return;
         }
         mailbox.offer(message);
@@ -234,6 +278,15 @@ public abstract class Actor<M> {
         if (!started) {
             started = true;
             onStart();
+        }
+        try {
+            onTick();
+        } catch (RuntimeException failure) {
+            failures++;
+            system().reportFailure(name, null, failure);
+        }
+        if (stopped) {
+            return 0;
         }
         fireTimers();
         int ran = 0;
@@ -298,12 +351,17 @@ public abstract class Actor<M> {
     void stop() {
         stopped = true;
         for (Actor<?> child : new ArrayList<>(children)) {
-            system().stop(child);
+            if (system != null) {
+                system.stop(child);
+            } else {
+                child.stop();
+            }
         }
         children.clear();
+        pendingChildren.clear();
         while (!mailbox.isEmpty()) {
             M message = mailbox.poll();
-            system().deadLetter(name, message, "actor stopped with mail pending");
+            deadLetter(name, message, "actor stopped with mail pending");
         }
         mailbox.clear();
         stash.clear();

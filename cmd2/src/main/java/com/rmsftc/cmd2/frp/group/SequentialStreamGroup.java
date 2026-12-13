@@ -1,8 +1,6 @@
 package com.rmsftc.cmd2.frp.group;
 
-import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.command.Command;
-import java.util.Collections;
 
 /** Runs children one at a time, in order. Finishes when the last one does. */
 public class SequentialStreamGroup extends StreamGroupBase {
@@ -14,6 +12,7 @@ public class SequentialStreamGroup extends StreamGroupBase {
 
     @Override
     public void initialize() {
+        super.initialize();
         index = -1;
         advance();
     }
@@ -28,11 +27,6 @@ public class SequentialStreamGroup extends StreamGroupBase {
     @Override
     protected Boolean compute() {
         if (index >= children.size()) return true;
-        if (!isChildRunning(children.get(index))) {
-            // Resumed after suspend: the child was ended with SUSPENDED and
-            // untracked; re-track it without re-initializing.
-            resumeChildren(Collections.singletonList(children.get(index)));
-        }
         if (executeChild(children.get(index))) {
             advance();
         }

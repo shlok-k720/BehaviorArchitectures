@@ -2,35 +2,43 @@ package com.rmsftc.cmd2.frp.group;
 
 import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.command.Command;
-import com.rmsftc.cmd2.command.CommandBase;
+import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.requirements.Token;
+import com.rmsftc.cmd2.scheduler.ComposedStreams;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import com.rmsftc.cmd2.frp.Stream;
-import com.rmsftc.cmd2.scheduler.ComposedStreams;
 
 /**
  * Base class for command groups: a command made of child commands.
- * The group's requirements are the union of its children's, so the group
- * conflicts with other commands as one unit. Children are driven directly
- * by the group, not scheduled separately — a child instance belongs to its
- * group and must not be scheduled on its own or added to another group.
+ * The group's requirements are the union of its children's, snapshot at
+ * construction, so the group conflicts with other commands as one unit —
+ * configure children before composing them; adding requirements to a
+ * child afterwards does not change the group. Children are driven
+ * directly by the group, not scheduled separately — a child instance
+ * belongs to its group and must not be scheduled on its own or added to
+ * another group.
  *
  * <p>Subclasses decide which children run when, using the helpers here:
  * {@link #initializeChild}, {@link #executeChild} (returns true when the
- * child finished this tick), and {@link #endChild}. {@link #end} ends
- * every child that is still running.
+ * child finished this tick), and {@link #endChild}. Suspend and resume
+ * are handled here: suspending the group ends running children with
+ * {@link EndCondition#SUSPENDED} and remembers them; {@link #resume}
+ * re-tracks them and calls each child's {@code resume()} (not
+ * {@code initialize()} again). {@link #end} ends every child that is
+ * still running; children already suspended are not ended a second time.
  */
 public abstract class StreamGroupBase extends Stream<Boolean> {
     protected final List<Command> children;
     private final List<Command> runningChildren = new ArrayList<>();
+    private final List<Command> suspendedChildren = new ArrayList<>();
 
     protected StreamGroupBase(String name, Command... children) {
         super(name);
         // group value is its done state; see compute() in subclasses
+        completeWhen(v -> v);
         this.children = new ArrayList<>(Arrays.asList(children));
         for (Command child : this.children) {
             ComposedStreams.markComposed(child, name);
@@ -42,6 +50,27 @@ public abstract class StreamGroupBase extends Stream<Boolean> {
         return Collections.unmodifiableList(children);
     }
 
+    /** Clears child bookkeeping for a fresh run. Subclasses call super first. */
+    @Override
+    public void initialize() {
+        super.initialize();
+        runningChildren.clear();
+        suspendedChildren.clear();
+    }
+
+    /** Re-tracks suspended children and resumes each one. */
+    @Override
+    public void resume() {
+        super.resume();
+        if (suspendedChildren.isEmpty()) return;
+        List<Command> resumed = new ArrayList<>(suspendedChildren);
+        suspendedChildren.clear();
+        runningChildren.addAll(resumed);
+        for (Command child : resumed) {
+            child.resume();
+        }
+    }
+
     /** Starts a child: initializes it and tracks it as running. */
     protected void initializeChild(Command child) {
         runningChildren.add(child);
@@ -49,12 +78,13 @@ public abstract class StreamGroupBase extends Stream<Boolean> {
     }
 
     /**
-     * Ticks a running child once. Returns true if the child finished this
-     * tick (it has already been ended with {@link EndCondition#NATURALLY}
-     * and untracked).
+     * Ticks a running child once, trusting its {@code execute()} return
+     * value alone. Returns true if the child finished this tick (it has
+     * already been ended with {@link EndCondition#NATURALLY} and
+     * untracked).
      */
     protected boolean executeChild(Command child) {
-        if (child.execute() || child.done()) {
+        if (child.execute()) {
             runningChildren.remove(child);
             child.end(EndCondition.NATURALLY);
             return true;
@@ -77,14 +107,29 @@ public abstract class StreamGroupBase extends Stream<Boolean> {
         return runningChildren.size();
     }
 
+    protected int suspendedChildCount() {
+        return suspendedChildren.size();
+    }
+
     /**
      * Ends every still-running child with the group's end condition.
-     * A suspended group suspends its children; an interrupted group
-     * interrupts them. Subclasses that override {@code end} must call
+     * A suspended group suspends its children (remembered for
+     * {@link #resume}); an interrupted group interrupts them. A final end
+     * after a suspend does not end the suspended children a second time.
+     * Subclasses that override {@code end} must call
      * {@code super.end(condition)}.
      */
     @Override
     public void end(EndCondition endCondition) {
+        if (endCondition == EndCondition.SUSPENDED) {
+            suspendedChildren.clear();
+            suspendedChildren.addAll(runningChildren);
+            for (Command child : new ArrayList<>(runningChildren)) {
+                endChild(child, EndCondition.SUSPENDED);
+            }
+            return;
+        }
+        suspendedChildren.clear();
         // Children still running when the group ends naturally (race or
         // deadline) did not finish themselves: they were interrupted.
         EndCondition childCondition = endCondition == EndCondition.NATURALLY
@@ -95,19 +140,7 @@ public abstract class StreamGroupBase extends Stream<Boolean> {
         }
     }
 
-    /**
-     * Re-initializes the children that were running when the group was
-     * suspended. Groups call this from {@code loop} on the first tick
-     * after resuming; see {@link SequentialStreamGroup} for the pattern.
-     * Children ended with {@link EndCondition#SUSPENDED} keep their state,
-     * so this only re-tracks them — it does not call {@code initialize}
-     * again.
-     */
-    protected void resumeChildren(List<Command> suspendedChildren) {
-        runningChildren.addAll(suspendedChildren);
-    }
-
-    /** Snapshot of currently running children, for suspend bookkeeping. */
+    /** Snapshot of currently running children, for ticking. */
     protected List<Command> snapshotRunningChildren() {
         return new ArrayList<>(runningChildren);
     }

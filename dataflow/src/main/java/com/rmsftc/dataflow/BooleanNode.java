@@ -14,6 +14,11 @@ public class BooleanNode extends Node<Boolean> {
     private final BooleanSupplier compute;
 
     private BooleanNode(BooleanSupplier compute) {
+        this(Dataflow.runtime(), compute);
+    }
+
+    private BooleanNode(IDataflowRuntime runtime, BooleanSupplier compute) {
+        super(runtime);
         this.compute = compute;
     }
 
@@ -30,27 +35,39 @@ public class BooleanNode extends Node<Boolean> {
         return new BooleanNode(supplier);
     }
 
+    /** A source node on {@code runtime}; derived nodes stay on it. */
+    public static BooleanNode source(IDataflowRuntime runtime, BooleanSupplier supplier) {
+        return new BooleanNode(runtime, supplier);
+    }
+
     public static BooleanNode constant(boolean value) {
         return new BooleanNode(() -> value);
     }
 
+    /** A constant node on {@code runtime}. */
+    public static BooleanNode constant(IDataflowRuntime runtime, boolean value) {
+        return new BooleanNode(runtime, () -> value);
+    }
+
     public BooleanNode and(BooleanNode other) {
-        return new BooleanNode(() -> getAsBoolean() && other.getAsBoolean());
+        requireSameRuntime(other);
+        return new BooleanNode(runtime(), () -> getAsBoolean() && other.getAsBoolean());
     }
 
     public BooleanNode or(BooleanNode other) {
-        return new BooleanNode(() -> getAsBoolean() || other.getAsBoolean());
+        requireSameRuntime(other);
+        return new BooleanNode(runtime(), () -> getAsBoolean() || other.getAsBoolean());
     }
 
     public BooleanNode negate() {
-        return new BooleanNode(() -> !getAsBoolean());
+        return new BooleanNode(runtime(), () -> !getAsBoolean());
     }
 
     /** True only after the input has held true continuously for {@code millis}. */
     public BooleanNode debounce(long millis) {
         long[] since = {-1};
-        Dataflow.registerReset(() -> since[0] = -1);
-        return new BooleanNode(() -> {
+        runtime().registerReset(() -> since[0] = -1);
+        return new BooleanNode(runtime(), () -> {
             if (!getAsBoolean()) {
                 since[0] = -1;
                 return false;
@@ -63,8 +80,8 @@ public class BooleanNode extends Node<Boolean> {
     /** True for one tick on the rising edge. */
     public BooleanNode risingEdge() {
         boolean[] previous = {false};
-        Dataflow.registerReset(() -> previous[0] = false);
-        return new BooleanNode(() -> {
+        runtime().registerReset(() -> previous[0] = false);
+        return new BooleanNode(runtime(), () -> {
             boolean current = getAsBoolean();
             boolean edge = current && !previous[0];
             previous[0] = current;
@@ -75,8 +92,8 @@ public class BooleanNode extends Node<Boolean> {
     /** True for one tick on the falling edge. */
     public BooleanNode fallingEdge() {
         boolean[] previous = {false};
-        Dataflow.registerReset(() -> previous[0] = false);
-        return new BooleanNode(() -> {
+        runtime().registerReset(() -> previous[0] = false);
+        return new BooleanNode(runtime(), () -> {
             boolean current = getAsBoolean();
             boolean edge = !current && previous[0];
             previous[0] = current;

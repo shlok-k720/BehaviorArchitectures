@@ -1,15 +1,16 @@
 package com.rmsftc.cmd2.command;
 
-import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.behavior.BlockedBehavior;
+import com.rmsftc.cmd2.behavior.CommandLifecycle;
 import com.rmsftc.cmd2.behavior.ConflictBehavior;
+import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.behavior.InterruptionBehavior;
+import com.rmsftc.cmd2.behavior.ScheduleResult;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.priority.Priority;
-import com.rmsftc.cmd2.behavior.CommandLifecycle;
-import com.rmsftc.cmd2.behavior.ScheduleResult;
 import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.scheduler.Scheduler;
+
 import java.util.Collections;
 import java.util.Set;
 
@@ -32,8 +33,11 @@ public interface Command {
     /**
      * Called every scheduler tick while the command is running.
      * Return {@code true} when the command is finished, {@code false} to
-     * keep running. (A command may also finish by returning true from
-     * {@link #done}; either one ends it.)
+     * keep running. The scheduler (and groups/decorators driving a child)
+     * trust this return value alone — they do not also poll {@link #done}
+     * after it, so a raw {@code Command} must report completion here.
+     * {@link CommandBase} wires {@code execute()} to {@code loop()} +
+     * {@code done()} for you.
      */
     boolean execute();
 
@@ -45,7 +49,21 @@ public interface Command {
     default void initialize() {
     }
 
-    /** True when the command has finished on its own. */
+    /**
+     * Called when a suspended command starts running again, instead of
+     * {@link #initialize} (which is not called again). State kept across
+     * the pause is still there; override to re-acquire hardware, restart
+     * timers, or reschedule inner commands. The default does nothing.
+     */
+    default void resume() {
+    }
+
+    /**
+     * True when the command has finished on its own. This is a query for
+     * {@link CommandBase} subclasses and manual polling; the scheduler
+     * itself finishes a command based on {@link #execute}'s return value
+     * only, so {@code done()} is never polled a second time per tick.
+     */
     default boolean done() {
         return false;
     }
@@ -54,8 +72,10 @@ public interface Command {
      * Called when the command stops: {@link EndCondition#NATURALLY} if it
      * finished, {@link EndCondition#INTERRUPTED} if it was cancelled or
      * overridden, {@link EndCondition#SUSPENDED} if it was paused and will
-     * resume later (so {@code end} can be called more than once over a
-     * command's life, once per pause plus once at the end).
+     * resume later (see {@link #resume}). So {@code end} can be called
+     * once per pause plus once at the final end — but cancelling a
+     * command while it is suspended does not call {@code end} a second
+     * time: the {@code SUSPENDED} call was the last one.
      */
     default void end(EndCondition endCondition) {
     }
@@ -93,7 +113,10 @@ public interface Command {
 
     /** True while this command is queued, running, or suspended. */
     default boolean isScheduled() {
-        return Scheduler.getInstance().getLifecycle(this) != CommandLifecycle.FINISHED;
+        CommandLifecycle lifecycle = Scheduler.getInstance().getLifecycle(this);
+        return lifecycle == CommandLifecycle.QUEUED
+                || lifecycle == CommandLifecycle.RUNNING
+                || lifecycle == CommandLifecycle.SUSPENDED;
     }
 
     static CommandBuilder builder() {

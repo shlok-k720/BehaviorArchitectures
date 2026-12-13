@@ -1,5 +1,6 @@
 package com.rmsftc.goap.core;
 
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -46,9 +47,22 @@ public final class GoapAction {
         return name;
     }
 
-    /** Cost in the given state — dynamic costs read distance, time, etc. */
+    /**
+     * Cost in the given state — dynamic costs read distance, time, etc.
+     * Costs must be {@code >= 0} (A* assumes it; a negative cost would
+     * make the planner loop or return nonsense). A dynamic cost that
+     * returns a negative number or NaN throws
+     * {@link IllegalStateException} naming this action.
+     * {@code Double.POSITIVE_INFINITY} is allowed and means "never
+     * worth planning through".
+     */
     public double getCost(WorldState state) {
-        return cost.applyAsDouble(state);
+        double value = cost.applyAsDouble(state);
+        if (!(value >= 0)) {
+            throw new IllegalStateException("action '" + name
+                    + "' returned invalid cost " + value + " (costs must be >= 0)");
+        }
+        return value;
     }
 
     public double getCost() {
@@ -77,6 +91,11 @@ public final class GoapAction {
         onEnd.accept(finished);
     }
 
+    @Override
+    public String toString() {
+        return name;
+    }
+
     public static final class Builder {
         private final String name;
         private WorldState preconditions = WorldState.empty();
@@ -103,14 +122,23 @@ public final class GoapAction {
             return this;
         }
 
+        /** Fixed cost. Must be {@code >= 0}; negative or NaN throws. */
         public Builder cost(double cost) {
+            if (!(cost >= 0)) {
+                throw new IllegalArgumentException(
+                        "cost must be >= 0, was " + cost);
+            }
             this.cost = state -> cost;
             return this;
         }
 
-        /** Cost computed from the world state at planning time. */
+        /**
+         * Cost computed from the world state at planning time. The
+         * function must return {@code >= 0} for every state; see
+         * {@link GoapAction#getCost(WorldState)}.
+         */
         public Builder cost(ToDoubleFunction<WorldState> cost) {
-            this.cost = cost;
+            this.cost = Objects.requireNonNull(cost, "cost");
             return this;
         }
 

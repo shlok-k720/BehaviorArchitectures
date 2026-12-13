@@ -1,18 +1,17 @@
 package com.rmsftc.cmd2.dsl;
 
 import com.rmsftc.cmd2.command.Command;
-import com.rmsftc.cmd2.command.CommandBase;
-import com.rmsftc.cmd2.frp.group.ParallelStreamGroup;
+import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.frp.Streams;
 import com.rmsftc.cmd2.frp.group.ParallelDeadlineStreamGroup;
 import com.rmsftc.cmd2.frp.group.ParallelRaceStreamGroup;
+import com.rmsftc.cmd2.frp.group.ParallelStreamGroup;
 import com.rmsftc.cmd2.frp.group.SequentialStreamGroup;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import com.rmsftc.cmd2.frp.Stream;
 
 /**
  * A small builder DSL for autos. Steps are commands or streams (streams
@@ -21,7 +20,7 @@ import com.rmsftc.cmd2.frp.Stream;
  * In Kotlin, use the receiver-lambda form in {@code AutoScriptKt}.
  *
  * <pre>
- * CommandBase auto = AutoScript.script(s -&gt; s
+ * Stream<Boolean> auto = AutoScript.script(s -&gt; s
  *         .step(collect(partnerRow))
  *         .step(shooter.shootAll())
  *         .repeatUntil(() -&gt; elapsed() &gt; 24, r -&gt; r

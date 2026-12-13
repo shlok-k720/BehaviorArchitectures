@@ -61,7 +61,7 @@ class ArchitectureManagerTest {
         manager.tree {
             action("count", tick = {
                 treeTicks++
-                Nodetrue
+                NodeStatus.RUNNING
             })
         }
         val counting = TestCase(State.of("count"))

@@ -2,8 +2,10 @@ package com.rmsftc.cmd2.dsl;
 
 import com.rmsftc.cmd2.command.Command;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -28,8 +30,8 @@ public final class VerbRegistry {
     }
 
     /** All registered verb names, for editors/checkers. */
-    public java.util.Set<String> verbs() {
-        return java.util.Collections.unmodifiableSet(verbs.keySet());
+    public Set<String> verbs() {
+        return Collections.unmodifiableSet(verbs.keySet());
     }
 
     public boolean has(String verb) {

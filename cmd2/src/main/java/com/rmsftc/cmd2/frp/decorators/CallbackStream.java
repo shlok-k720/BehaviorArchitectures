@@ -3,44 +3,66 @@ package com.rmsftc.cmd2.frp.decorators;
 import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
+import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.scheduler.ComposedStreams;
 
 import java.util.function.Consumer;
 
-/** Runs a command and fires a callback when it ends, however it ends. */
+/**
+ * Runs a command and fires a callback once when it finally ends, however
+ * it ends. Suspending does not fire it; cancelling while suspended does
+ * (without ending the child a second time). The child's requirements are
+ * snapshot at construction — configure the child before composing.
+ */
 public class CallbackStream extends Stream<Boolean> {
     private final Command child;
     private final Consumer<EndCondition> callback;
     private boolean fired;
+    private boolean suspended;
 
     public CallbackStream(Command child, Consumer<EndCondition> callback) {
         super("Callback");
         this.child = child;
         this.callback = callback;
+        completeWhen(v -> v);
         ComposedStreams.markComposed(child, getName());
-        addRequirements(child.getRequirements().toArray(
-                new com.rmsftc.cmd2.requirements.Token[0]));
+        addRequirements(child.getRequirements().toArray(new Token[0]));
     }
 
     @Override
     public void initialize() {
+        super.initialize();
         fired = false;
+        suspended = false;
         child.initialize();
     }
 
     @Override
-    protected Boolean compute() {
-        return child.execute() || child.done();
+    public void resume() {
+        super.resume();
+        if (suspended) {
+            suspended = false;
+            child.resume();
+        }
     }
 
     @Override
-    public boolean done() {
-        return get();
+    protected Boolean compute() {
+        return child.execute();
     }
 
     @Override
     public void end(EndCondition condition) {
-        child.end(condition);
+        if (condition == EndCondition.SUSPENDED) {
+            suspended = true;
+            child.end(condition);
+            return;
+        }
+        if (suspended) {
+            suspended = false;
+        } else {
+            child.end(condition);
+        }
         if (!fired) {
             fired = true;
             callback.accept(condition);

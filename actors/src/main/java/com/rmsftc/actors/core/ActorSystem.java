@@ -13,6 +13,12 @@ public final class ActorSystem implements IActorSystem {
     private final List<DeadLetter> deadLetters = new ArrayList<>();
     private int messageBudget = 16;
 
+    /**
+     * Spawns an actor, or respawns one that was stopped (in this or
+     * another system): the stopped flag is cleared, children queued
+     * before the parent was spawned are spawned here, and
+     * {@code onStart} runs again on the next tick.
+     */
     @Override
     public <M> ActorRef<M> spawn(Actor<M> actor) {
         actor.attach(this);
@@ -37,6 +43,11 @@ public final class ActorSystem implements IActorSystem {
         deadLetters.clear();
     }
 
+    /**
+     * One tick: every registered actor gets its {@code onTick} hook,
+     * fires due timers, then processes up to the message budget.
+     * Actors spawned during the tick first run on the next tick.
+     */
     @Override
     public void tick() {
         for (Actor<?> actor : new ArrayList<>(actors)) {

@@ -24,7 +24,9 @@ class ProxyCommand(
     private var scheduledOk = false
 
     init {
-        addRequirements(*inner.requirements.toTypedArray())
+        // The proxy claims NO requirements: the inner command claims its
+        // own when scheduled. Copying them here made scheduling the inner
+        // conflict with the proxy itself, interrupting the proxy.
         priority = inner.priority
         interruptionBehavior = inner.interruptionBehavior
         blockedBehavior = inner.blockedBehavior

@@ -9,9 +9,15 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.PriorityQueue;
 
-/** A* search over world states, cheapest total action cost wins. */
+/**
+ * A* search over world states, cheapest total action cost wins.
+ * Action costs must be {@code >= 0} (validated by
+ * {@link GoapAction#getCost(WorldState)} and re-checked here);
+ * {@code maxCost} must be {@code >= 0} too.
+ */
 public final class AStarPlanner implements IPlanner {
     @Override
     public List<GoapAction> plan(WorldState start, WorldState goal,
@@ -22,6 +28,13 @@ public final class AStarPlanner implements IPlanner {
     @Override
     public List<GoapAction> plan(WorldState start, WorldState goal,
                                  List<GoapAction> actions, double maxCost) {
+        Objects.requireNonNull(start, "start");
+        Objects.requireNonNull(goal, "goal");
+        Objects.requireNonNull(actions, "actions");
+        if (!(maxCost >= 0)) {
+            throw new IllegalArgumentException(
+                    "maxCost must be >= 0, was " + maxCost);
+        }
         if (start.satisfies(goal)) {
             return Collections.emptyList();
         }
@@ -38,7 +51,13 @@ public final class AStarPlanner implements IPlanner {
             for (GoapAction action : actions) {
                 if (!action.canRun(current.state)) continue;
                 WorldState next = action.applyEffects(current.state);
-                double cost = current.cost + action.getCost(current.state);
+                double actionCost = action.getCost(current.state);
+                if (!(actionCost >= 0)) {
+                    throw new IllegalStateException("action '"
+                            + action.getName() + "' returned invalid cost "
+                            + actionCost + " (costs must be >= 0)");
+                }
+                double cost = current.cost + actionCost;
                 if (cost > maxCost) continue;
                 if (cost < best.getOrDefault(next, Double.MAX_VALUE)) {
                     best.put(next, cost);

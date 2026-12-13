@@ -6,6 +6,7 @@ import com.rmsftc.cmd1.ScheduleResult
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd1.cmd.NotifierCommand
+import com.rmsftc.cmd1.cmd.decorators.CallbackCommand
 import com.rmsftc.cmd1.cmd.decorators.RepeatCommand
 import com.rmsftc.cmd1.cmd.decorators.RetryCommand
 import com.rmsftc.cmd1.scheduler.Scheduler
@@ -156,7 +157,7 @@ class NewCommandsTest {
         val s = Scheduler()
         var condition = false
         var ran = 0
-        val callback = com.rmsftc.cmd1.cmd.decorators.CallbackCommand(
+        val callback = CallbackCommand(
             RunForeverCommand(), s
         ).`when`(
             BooleanSupplier { condition },

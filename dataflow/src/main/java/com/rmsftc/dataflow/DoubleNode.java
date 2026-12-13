@@ -17,6 +17,11 @@ public class DoubleNode extends Node<Double> {
     private final DoubleSupplier compute;
 
     private DoubleNode(DoubleSupplier compute) {
+        this(Dataflow.runtime(), compute);
+    }
+
+    private DoubleNode(IDataflowRuntime runtime, DoubleSupplier compute) {
+        super(runtime);
         this.compute = compute;
     }
 
@@ -33,16 +38,27 @@ public class DoubleNode extends Node<Double> {
         return new DoubleNode(supplier);
     }
 
+    /** A source node on {@code runtime}; derived nodes stay on it. */
+    public static DoubleNode source(IDataflowRuntime runtime, DoubleSupplier supplier) {
+        return new DoubleNode(runtime, supplier);
+    }
+
     public static DoubleNode constant(double value) {
         return new DoubleNode(() -> value);
     }
 
+    /** A constant node on {@code runtime}. */
+    public static DoubleNode constant(IDataflowRuntime runtime, double value) {
+        return new DoubleNode(runtime, () -> value);
+    }
+
     public DoubleNode mapDouble(DoubleUnaryOperator function) {
-        return new DoubleNode(() -> function.applyAsDouble(getAsDouble()));
+        return new DoubleNode(runtime(), () -> function.applyAsDouble(getAsDouble()));
     }
 
     public static DoubleNode combineDouble(DoubleNode a, DoubleNode b, DoubleBinaryOperator function) {
-        return new DoubleNode(() -> function.applyAsDouble(a.getAsDouble(), b.getAsDouble()));
+        a.requireSameRuntime(b);
+        return new DoubleNode(a.runtime(), () -> function.applyAsDouble(a.getAsDouble(), b.getAsDouble()));
     }
 
     public DoubleNode plus(DoubleNode other) {
@@ -62,29 +78,30 @@ public class DoubleNode extends Node<Double> {
     }
 
     public BooleanNode greaterThan(double threshold) {
-        return BooleanNode.source(() -> getAsDouble() > threshold);
+        return BooleanNode.source(runtime(), () -> getAsDouble() > threshold);
     }
 
     public BooleanNode lessThan(double threshold) {
-        return BooleanNode.source(() -> getAsDouble() < threshold);
+        return BooleanNode.source(runtime(), () -> getAsDouble() < threshold);
     }
 
-    /** True while this value is within {@code tolerance} of {@code target}. */
     /** True while this value is within {@code tolerance} of {@code target}'s current value. */
     public BooleanNode within(DoubleNode target, double tolerance) {
-        return BooleanNode.source(
+        requireSameRuntime(target);
+        return BooleanNode.source(runtime(),
                 () -> Math.abs(getAsDouble() - target.getAsDouble()) <= tolerance);
     }
 
+    /** True while this value is within {@code tolerance} of {@code target}. */
     public BooleanNode within(double target, double tolerance) {
-        return BooleanNode.source(() -> Math.abs(getAsDouble() - target) <= tolerance);
+        return BooleanNode.source(runtime(), () -> Math.abs(getAsDouble() - target) <= tolerance);
     }
 
     /** Exponential smoothing: output moves {@code alpha} of the way to input each tick. */
     public DoubleNode lowPass(double alpha) {
         double[] state = {Double.NaN};
-        Dataflow.registerReset(() -> state[0] = Double.NaN);
-        return new DoubleNode(() -> {
+        runtime().registerReset(() -> state[0] = Double.NaN);
+        return new DoubleNode(runtime(), () -> {
             double input = getAsDouble();
             state[0] = Double.isNaN(state[0]) ? input : state[0] + alpha * (input - state[0]);
             return state[0];
@@ -95,11 +112,11 @@ public class DoubleNode extends Node<Double> {
     public DoubleNode rateLimit(double maxPerSecond) {
         double[] state = {Double.NaN};
         long[] lastMs = {-1};
-        Dataflow.registerReset(() -> {
+        runtime().registerReset(() -> {
             state[0] = Double.NaN;
             lastMs[0] = -1;
         });
-        return new DoubleNode(() -> {
+        return new DoubleNode(runtime(), () -> {
             double input = getAsDouble();
             long now = System.currentTimeMillis();
             if (Double.isNaN(state[0])) {
@@ -119,16 +136,17 @@ public class DoubleNode extends Node<Double> {
      * (the setpoint). Feedforward is added separately with {@link #plus}.
      */
     public DoubleNode pid(DoubleNode measurement, double kP, double kI, double kD) {
+        requireSameRuntime(measurement);
         DoubleNode setpoint = this;
         double[] integral = {0};
         double[] previousError = {Double.NaN};
         long[] lastMs = {-1};
-        Dataflow.registerReset(() -> {
+        runtime().registerReset(() -> {
             integral[0] = 0;
             previousError[0] = Double.NaN;
             lastMs[0] = -1;
         });
-        return new DoubleNode(() -> {
+        return new DoubleNode(runtime(), () -> {
             double error = setpoint.getAsDouble() - measurement.getAsDouble();
             long now = System.currentTimeMillis();
             double dt = lastMs[0] < 0 ? 0.02 : (now - lastMs[0]) / 1000.0;
@@ -144,8 +162,8 @@ public class DoubleNode extends Node<Double> {
     /** Average of the last {@code window} ticks. */
     public DoubleNode movingAverage(int window) {
         ArrayDeque<Double> samples = new ArrayDeque<>();
-        Dataflow.registerReset(samples::clear);
-        return new DoubleNode(() -> {
+        runtime().registerReset(samples::clear);
+        return new DoubleNode(runtime(), () -> {
             samples.addLast(getAsDouble());
             while (samples.size() > window) samples.removeFirst();
             double sum = 0;
@@ -156,9 +174,10 @@ public class DoubleNode extends Node<Double> {
 
     /** Holds the last value while {@code hold} is true; follows input otherwise. */
     public DoubleNode hold(BooleanNode hold) {
+        requireSameRuntime(hold);
         double[] held = {Double.NaN};
-        Dataflow.registerReset(() -> held[0] = Double.NaN);
-        return new DoubleNode(() -> {
+        runtime().registerReset(() -> held[0] = Double.NaN);
+        return new DoubleNode(runtime(), () -> {
             if (!hold.getAsBoolean() || Double.isNaN(held[0])) {
                 held[0] = getAsDouble();
             }

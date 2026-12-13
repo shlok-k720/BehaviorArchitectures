@@ -34,7 +34,11 @@ import java.util.List;
  * Every character/keyword is configurable via {@link ScriptSyntax}.
  * Scripts can come from a string, a file, {@link #check}ed without
  * running, or edited in the generated HTML editor
- * ({@link ScriptEditor}).
+ * ({@link ScriptEditor}). {@link #parse} validates with the same rules
+ * as {@link #check} first and throws {@link IllegalArgumentException}
+ * with the offending line number; verb factories are only invoked for a
+ * valid script, exactly once per step the script builds (a
+ * {@code repeat 3} block invokes its verbs three times, not four).
  */
 public final class TextScript {
     private TextScript() {
@@ -45,9 +49,18 @@ public final class TextScript {
     }
 
     public static Stream<Boolean> parse(VerbRegistry verbs, ScriptSyntax syntax, String text) {
-        List<String> lines = cleanLines(syntax, text);
+        List<String> problems = check(verbs, syntax, text);
+        if (!problems.isEmpty()) {
+            StringBuilder message = new StringBuilder();
+            for (String problem : problems) {
+                if (message.length() > 0) message.append('\n');
+                message.append(problem);
+            }
+            throw new IllegalArgumentException(message.toString());
+        }
+        List<Line> lines = cleanLines(syntax, text);
         int[] index = {0};
-        List<Command> steps = parseBlock(verbs, syntax, lines, index);
+        List<Command> steps = parseBlock(verbs, syntax, lines, index, 0);
         return new SequentialStreamGroup(steps.toArray(new Command[0]));
     }
 
@@ -64,10 +77,11 @@ public final class TextScript {
     }
 
     /**
-     * Checks a script without building it: unknown verbs, bad numbers,
-     * unbalanced blocks. Returns one problem per line found; empty means
-     * the script parses. Use it in tests, in an IDE checker, or before
-     * running a pit-edited file.
+     * Checks a script without building it: unknown verbs, missing or
+     * negative counts/durations, missing block-open, trailing tokens,
+     * unbalanced blocks. Returns one problem per line found, each with
+     * its line number; empty means the script parses. Use it in tests, in
+     * an IDE checker, or before running a pit-edited file.
      */
     public static List<String> check(VerbRegistry verbs, String text) {
         return check(verbs, ScriptSyntax.defaults(), text);
@@ -75,48 +89,188 @@ public final class TextScript {
 
     public static List<String> check(VerbRegistry verbs, ScriptSyntax syntax, String text) {
         List<String> problems = new ArrayList<>();
-        String[] rawLines = text.split("\\R");
-        int depth = 0;
-        for (int i = 0; i < rawLines.length; i++) {
-            String line = stripComment(syntax, rawLines[i]).trim();
-            if (line.isEmpty()) continue;
-            int lineNo = i + 1;
-            if (line.equals(syntax.blockClose)) {
-                depth--;
-                if (depth < 0) {
-                    problems.add("line " + lineNo + ": '" + syntax.blockClose + "' with no open block");
-                    depth = 0;
-                }
-                continue;
+        List<Integer> openBlocks = new ArrayList<>();
+        for (Line line : cleanLines(syntax, text)) {
+            LineInfo info = analyze(verbs, syntax, line);
+            if (info.problem != null) {
+                problems.add(info.problem);
             }
-            String[] parts = line.split(syntax.argSeparator);
-            String head = parts[0].trim();
-            if (head.endsWith(syntax.blockOpen)) {
-                head = head.substring(0, head.length() - syntax.blockOpen.length()).trim();
-            }
-            if (head.equals(syntax.parallelKeyword)) {
-                depth++;
-            } else if (head.equals(syntax.repeatKeyword)) {
-                depth++;
-                if (parts.length < 2 || !isInteger(parts[1])) {
-                    problems.add("line " + lineNo + ": " + syntax.repeatKeyword
-                            + " needs a count, e.g. '" + syntax.repeatKeyword + " 3 " + syntax.blockOpen + "'");
+            if (info.kind == Kind.PARALLEL || info.kind == Kind.REPEAT) {
+                openBlocks.add(line.number);
+            } else if (info.kind == Kind.CLOSE) {
+                if (openBlocks.isEmpty()) {
+                    problems.add("line " + line.number + ": '" + syntax.blockClose
+                            + "' with no open block");
+                } else {
+                    openBlocks.remove(openBlocks.size() - 1);
                 }
-            } else if (head.equals(syntax.waitKeyword)) {
-                if (parts.length < 2 || !isInteger(parts[1])) {
-                    problems.add("line " + lineNo + ": " + syntax.waitKeyword
-                            + " needs milliseconds, e.g. '" + syntax.waitKeyword + " 500'");
-                }
-            } else if (!verbs.has(head)) {
-                problems.add("line " + lineNo + ": unknown verb '" + head
-                        + "' (registered: " + verbs.verbs() + ")");
             }
         }
-        if (depth > 0) {
-            problems.add("unclosed block: " + depth + " '" + syntax.blockOpen
-                    + "' without '" + syntax.blockClose + "'");
+        for (int openLine : openBlocks) {
+            problems.add("line " + openLine + ": unclosed block, missing '"
+                    + syntax.blockClose + "'");
         }
         return problems;
+    }
+
+    private enum Kind {
+        CLOSE, PARALLEL, REPEAT, WAIT, VERB
+    }
+
+    private static final class Line {
+        final String text;
+        final int number;
+
+        Line(String text, int number) {
+            this.text = text;
+            this.number = number;
+        }
+    }
+
+    private static final class LineInfo {
+        final Kind kind;
+        final String head;
+        final String[] args;
+        final String problem;
+
+        LineInfo(Kind kind, String head, String[] args, String problem) {
+            this.kind = kind;
+            this.head = head;
+            this.args = args;
+            this.problem = problem;
+        }
+    }
+
+    /**
+     * Classifies one line and validates it. Shared by check and parse so
+     * the two can never disagree about what is valid.
+     */
+    private static LineInfo analyze(VerbRegistry verbs, ScriptSyntax syntax, Line line) {
+        String[] tokens = tokens(syntax, line.text);
+        String head = tokens[0];
+        if (head.equals(syntax.blockClose)) {
+            String problem = tokens.length > 1
+                    ? "line " + line.number + ": trailing tokens after '"
+                            + syntax.blockClose + "'"
+                    : null;
+            return new LineInfo(Kind.CLOSE, head, new String[0], problem);
+        }
+
+        // Normalize a trailing block-open: "parallel {", "parallel{",
+        // and "repeat 3{" all count as opening a block.
+        boolean blockOpen = false;
+        List<String> args = new ArrayList<>();
+        for (int i = 1; i < tokens.length; i++) {
+            args.add(tokens[i]);
+        }
+        if (head.length() > syntax.blockOpen.length()
+                && head.endsWith(syntax.blockOpen)) {
+            head = head.substring(0, head.length() - syntax.blockOpen.length());
+            blockOpen = true;
+        }
+        if (!args.isEmpty()) {
+            String last = args.get(args.size() - 1);
+            if (last.equals(syntax.blockOpen)) {
+                args.remove(args.size() - 1);
+                blockOpen = true;
+            } else if (last.length() > syntax.blockOpen.length()
+                    && last.endsWith(syntax.blockOpen)) {
+                args.set(args.size() - 1,
+                        last.substring(0, last.length() - syntax.blockOpen.length()));
+                blockOpen = true;
+            }
+        }
+        String[] argArray = args.toArray(new String[0]);
+
+        if (head.equals(syntax.parallelKeyword)) {
+            String problem = null;
+            if (argArray.length > 0) {
+                problem = "line " + line.number + ": trailing tokens after '"
+                        + syntax.parallelKeyword + "': " + join(argArray);
+            } else if (!blockOpen) {
+                problem = "line " + line.number + ": '" + syntax.parallelKeyword
+                        + "' needs a block-open, e.g. '" + syntax.parallelKeyword
+                        + " " + syntax.blockOpen + "'";
+            }
+            return new LineInfo(Kind.PARALLEL, head, argArray, problem);
+        }
+        if (head.equals(syntax.repeatKeyword)) {
+            String problem = null;
+            if (argArray.length == 0 || !isInteger(argArray[0])) {
+                problem = "line " + line.number + ": " + syntax.repeatKeyword
+                        + " needs a count, e.g. '" + syntax.repeatKeyword
+                        + " 3 " + syntax.blockOpen + "'";
+            } else if (Long.parseLong(argArray[0]) < 0) {
+                problem = "line " + line.number + ": " + syntax.repeatKeyword
+                        + " count must not be negative: " + argArray[0];
+            } else if (Long.parseLong(argArray[0]) > Integer.MAX_VALUE) {
+                problem = "line " + line.number + ": " + syntax.repeatKeyword
+                        + " count is too large: " + argArray[0];
+            } else if (argArray.length > 1) {
+                problem = "line " + line.number + ": trailing tokens after '"
+                        + syntax.repeatKeyword + " " + argArray[0] + "': "
+                        + joinTail(argArray);
+            } else if (!blockOpen) {
+                problem = "line " + line.number + ": '" + syntax.repeatKeyword
+                        + " " + argArray[0] + "' needs a block-open, e.g. '"
+                        + syntax.repeatKeyword + " " + argArray[0] + " "
+                        + syntax.blockOpen + "'";
+            }
+            return new LineInfo(Kind.REPEAT, head, argArray, problem);
+        }
+        if (head.equals(syntax.waitKeyword)) {
+            String problem = null;
+            if (argArray.length == 0 || !isInteger(argArray[0])) {
+                problem = "line " + line.number + ": " + syntax.waitKeyword
+                        + " needs milliseconds, e.g. '" + syntax.waitKeyword + " 500'";
+            } else if (Long.parseLong(argArray[0]) < 0) {
+                problem = "line " + line.number + ": " + syntax.waitKeyword
+                        + " milliseconds must not be negative: " + argArray[0];
+            } else if (argArray.length > 1 || blockOpen) {
+                problem = "line " + line.number + ": trailing tokens after '"
+                        + syntax.waitKeyword + " " + argArray[0] + "'";
+            }
+            return new LineInfo(Kind.WAIT, head, argArray, problem);
+        }
+
+        String problem = null;
+        if (!verbs.has(head)) {
+            problem = "line " + line.number + ": unknown verb '" + head
+                    + "' (registered: " + verbs.verbs() + ")";
+        } else if (blockOpen) {
+            problem = "line " + line.number + ": unexpected '" + syntax.blockOpen
+                    + "' after verb '" + head + "'";
+        }
+        return new LineInfo(Kind.VERB, head, argArray, problem);
+    }
+
+    private static String[] tokens(ScriptSyntax syntax, String line) {
+        List<String> tokens = new ArrayList<>();
+        for (String part : line.split(syntax.argSeparator)) {
+            String token = part.trim();
+            if (!token.isEmpty()) {
+                tokens.add(token);
+            }
+        }
+        return tokens.toArray(new String[0]);
+    }
+
+    private static String join(String[] values) {
+        StringBuilder joined = new StringBuilder();
+        for (String value : values) {
+            if (joined.length() > 0) joined.append(' ');
+            joined.append(value);
+        }
+        return joined.toString();
+    }
+
+    private static String joinTail(String[] values) {
+        StringBuilder joined = new StringBuilder();
+        for (int i = 1; i < values.length; i++) {
+            if (joined.length() > 0) joined.append(' ');
+            joined.append(values[i]);
+        }
+        return joined.toString();
     }
 
     // java.nio.file.Files needs API 26; FTC minSdk is 24.
@@ -144,49 +298,95 @@ public final class TextScript {
         return at >= 0 ? line.substring(0, at) : line;
     }
 
-    private static List<String> cleanLines(ScriptSyntax syntax, String text) {
-        List<String> lines = new ArrayList<>();
-        for (String raw : text.split("\\R")) {
-            String line = stripComment(syntax, raw).trim();
+    private static List<Line> cleanLines(ScriptSyntax syntax, String text) {
+        List<Line> lines = new ArrayList<>();
+        String[] rawLines = text.split("\\R");
+        for (int i = 0; i < rawLines.length; i++) {
+            String line = stripComment(syntax, rawLines[i]).trim();
             if (!line.isEmpty()) {
-                lines.add(line);
+                lines.add(new Line(line, i + 1));
             }
         }
         return lines;
     }
 
+    /**
+     * Parses lines until the matching block-close (or end of input at the
+     * top level, where {@code openingLine} is 0). Assumes check() passed.
+     */
     private static List<Command> parseBlock(VerbRegistry verbs, ScriptSyntax syntax,
-                                            List<String> lines, int[] index) {
+                                            List<Line> lines, int[] index,
+                                            int openingLine) {
         List<Command> steps = new ArrayList<>();
         while (index[0] < lines.size()) {
-            String line = lines.get(index[0]++);
-            if (line.equals(syntax.blockClose)) {
-                break;
+            Line line = lines.get(index[0]++);
+            LineInfo info = analyze(verbs, syntax, line);
+            if (info.problem != null) {
+                throw new IllegalArgumentException(info.problem);
             }
-            String[] parts = line.split(syntax.argSeparator);
-            String head = parts[0].trim();
-            if (head.endsWith(syntax.blockOpen)) {
-                head = head.substring(0, head.length() - syntax.blockOpen.length()).trim();
-            }
-            if (head.equals(syntax.parallelKeyword)) {
-                List<Command> inner = parseBlock(verbs, syntax, lines, index);
-                steps.add(new ParallelStreamGroup(inner.toArray(new Command[0])));
-            } else if (head.equals(syntax.repeatKeyword)) {
-                int times = Integer.parseInt(parts[1]);
-                int start = index[0];
-                parseBlock(verbs, syntax, lines, index);
-                for (int i = 0; i < times; i++) {
-                    int[] replay = {start};
-                    steps.addAll(parseBlock(verbs, syntax, lines, replay));
+            switch (info.kind) {
+                case CLOSE:
+                    if (openingLine == 0) {
+                        throw new IllegalArgumentException("line " + line.number
+                                + ": '" + syntax.blockClose + "' with no open block");
+                    }
+                    return steps;
+                case PARALLEL: {
+                    List<Command> inner = parseBlock(verbs, syntax, lines, index,
+                            line.number);
+                    steps.add(new ParallelStreamGroup(inner.toArray(new Command[0])));
+                    break;
                 }
-            } else if (head.equals(syntax.waitKeyword)) {
-                steps.add(Streams.waitMs(Long.parseLong(parts[1])));
-            } else {
-                String[] args = new String[parts.length - 1];
-                System.arraycopy(parts, 1, args, 0, args.length);
-                steps.add(verbs.create(head, args));
+                case REPEAT: {
+                    int times = Integer.parseInt(info.args[0]);
+                    int start = index[0];
+                    // Skip the block by counting braces, without invoking
+                    // any verb factories; then replay it exactly `times`
+                    // times so factories run once per built step.
+                    skipBlock(verbs, syntax, lines, index, line.number);
+                    for (int i = 0; i < times; i++) {
+                        int[] replay = {start};
+                        steps.addAll(parseBlock(verbs, syntax, lines, replay,
+                                line.number));
+                    }
+                    break;
+                }
+                case WAIT:
+                    steps.add(Streams.waitMs(Long.parseLong(info.args[0])));
+                    break;
+                case VERB:
+                    try {
+                        steps.add(verbs.create(info.head, info.args));
+                    } catch (RuntimeException e) {
+                        throw new IllegalArgumentException("line " + line.number
+                                + ": verb '" + info.head + "' failed: "
+                                + e.getMessage(), e);
+                    }
+                    break;
             }
         }
+        if (openingLine != 0) {
+            throw new IllegalArgumentException("line " + openingLine
+                    + ": unclosed block, missing '" + syntax.blockClose + "'");
+        }
         return steps;
+    }
+
+    /** Advances past the matching block-close, counting nested blocks. */
+    private static void skipBlock(VerbRegistry verbs, ScriptSyntax syntax,
+                                  List<Line> lines, int[] index, int openingLine) {
+        int depth = 1;
+        while (index[0] < lines.size()) {
+            Line line = lines.get(index[0]++);
+            LineInfo info = analyze(verbs, syntax, line);
+            if (info.kind == Kind.PARALLEL || info.kind == Kind.REPEAT) {
+                depth++;
+            } else if (info.kind == Kind.CLOSE) {
+                depth--;
+                if (depth == 0) return;
+            }
+        }
+        throw new IllegalArgumentException("line " + openingLine
+                + ": unclosed block, missing '" + syntax.blockClose + "'");
     }
 }

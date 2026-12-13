@@ -1,8 +1,10 @@
 package com.rmsftc.cmd2.requirements;
+
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.frp.Streams;
 import com.rmsftc.cmd2.scheduler.Scheduler;
+
 import java.util.function.Supplier;
 
 /**
@@ -53,17 +55,19 @@ public abstract class Subsystem extends Token {
     }
 
     /**
-     * Builds a stream command that requires this subsystem. FRP is the
-     * main way to make commands in cmd2; subsystems expose stream
-     * factories and the stream is scheduled directly.
+     * Sets a stream as this subsystem's default command. The stream is
+     * made to require this subsystem; see {@link #setDefaultCommand}.
      */
-    /** Sets a stream as this subsystem's default command. */
     public void setDefaultStream(Stream<?> stream) {
         setDefaultCommand(stream.requiring(this));
     }
 
-    protected <T> Stream<T> stream(
-            Supplier<T> supplier) {
+    /**
+     * Builds a stream command that requires this subsystem. FRP is the
+     * main way to make commands in cmd2; subsystems expose stream
+     * factories and the stream is scheduled directly.
+     */
+    protected <T> Stream<T> stream(Supplier<T> supplier) {
         return Streams.source(supplier).requiring(this);
     }
 }

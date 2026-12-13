@@ -1,14 +1,14 @@
 package com.rmsftc.cmd2.trigger;
 
+import com.rmsftc.cmd2.behavior.CommandLifecycle;
 import com.rmsftc.cmd2.command.Command;
+import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.scheduler.Scheduler;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import com.rmsftc.cmd2.behavior.CommandLifecycle;
-import com.rmsftc.cmd2.frp.Stream;
 
 /**
  * A boolean condition polled every scheduler tick, with bindings that
@@ -110,8 +110,9 @@ public class Trigger {
         return bind((current, rising, falling) -> {
             if (!rising) return;
             Scheduler scheduler = Scheduler.getInstance();
-            if (scheduler.getLifecycle(command)
-                    == CommandLifecycle.FINISHED) {
+            CommandLifecycle lifecycle = scheduler.getLifecycle(command);
+            if (lifecycle == CommandLifecycle.FINISHED
+                    || lifecycle == CommandLifecycle.UNKNOWN) {
                 scheduler.schedule(command);
             } else {
                 scheduler.cancel(command);
@@ -156,7 +157,9 @@ public class Trigger {
         return bind((current, rising, falling) -> {
             if (!falling) return;
             Scheduler scheduler = Scheduler.getInstance();
-            if (scheduler.getLifecycle(command) == CommandLifecycle.FINISHED) {
+            CommandLifecycle lifecycle = scheduler.getLifecycle(command);
+            if (lifecycle == CommandLifecycle.FINISHED
+                    || lifecycle == CommandLifecycle.UNKNOWN) {
                 scheduler.schedule(command);
             } else {
                 scheduler.cancel(command);

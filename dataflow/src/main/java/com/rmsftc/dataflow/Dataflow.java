@@ -12,7 +12,12 @@ import java.util.Map;
  * it depends on, at most once per tick. There is no graph to register and
  * no ordering to get wrong — dependencies pull themselves in order.
  *
- * <p>For isolation, use a {@link DataflowRuntime} instance directly.
+ * <p>Every node created without an explicit runtime belongs to this
+ * shared runtime. For isolation (tests, a second graph), create a
+ * {@link DataflowRuntime} and pass it to a factory overload, e.g.
+ * {@code Nodes.doubleSource(runtime, supplier)}; nodes derived from it
+ * stay on that runtime, and ticking/resetting one runtime never touches
+ * the other's graph.
  */
 public final class Dataflow {
     private static final DataflowRuntime RUNTIME = new DataflowRuntime();
@@ -33,14 +38,18 @@ public final class Dataflow {
         RUNTIME.tick();
     }
 
-    /** Registers a stateful node's reset, run by {@link #reset()}. */
+    /** Registers a stateful node's reset on the shared runtime, run by {@link #reset()}. */
     public static void registerReset(Runnable resetter) {
         RUNTIME.registerReset(resetter);
     }
 
     /**
-     * Resets every stateful node (PID integrals, filters, debounces).
-     * Call at OpMode init so state never carries between runs.
+     * End-of-run teardown of the shared graph: resets every stateful node
+     * (PID integrals, filters, debounces), then clears the subscription,
+     * named-node, and resetter registries so nothing is retained or ticked
+     * after the OpMode stops. Build a fresh graph for the next run; do not
+     * call this after building a graph you still want to tick.
+     * ArchitectureManager's {@code invalidateAll()} calls this for you.
      */
     public static void reset() {
         RUNTIME.reset();
@@ -49,13 +58,5 @@ public final class Dataflow {
     /** Every named node's current value, for telemetry/logging. */
     public static Map<String, Object> dump() {
         return RUNTIME.dump();
-    }
-
-    static void registerNamed(Node<?> node) {
-        RUNTIME.registerNamed(node);
-    }
-
-    static void registerSubscription(Node<?> node) {
-        RUNTIME.registerSubscription(node);
     }
 }

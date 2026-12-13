@@ -50,11 +50,20 @@ import java.util.function.BooleanSupplier;
  * everything is invalidated before {@link #onStop} when the OpMode ends.
  * Commands built in {@link #build} with {@code manager.commands(...)} are
  * scheduled immediately and start running on the first loop tick.
+ *
+ * <p>Stop and exception safety: if stop is pressed during init,
+ * {@link #onStart} and {@code manager.startAll()} never run. Whatever
+ * happens — normal stop, stop during init, or an exception from any hook
+ * or tick — everything is invalidated and {@link #onStop} runs exactly
+ * once before {@link #runOpMode} returns or rethrows.
  */
 public abstract class ArchitecturalOpMode extends LinearOpMode {
 
     /** The manager this OpMode runs: one shared blackboard, one scheduler, one loop call. */
     protected final ArchitectureManager manager = new ArchitectureManager();
+
+    /** True once {@link #runStop} has run for this run, so onStop fires once. */
+    private boolean stopRan;
 
     public ArchitecturalOpMode() {
 
@@ -104,11 +113,38 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
 
     @Override
     public final void runOpMode() {
-        onInit();
-        build(manager);
-        runInitLoop(this::opModeInInit);
-        waitForStart();
-        runLoop(this::opModeIsActive);
+        stopRan = false;
+        Throwable failure = null;
+        try {
+            onInit();
+            build(manager);
+            runInitLoop(this::opModeInInit);
+            waitForStart();
+            runLoop(this::opModeIsActive);
+        } catch (Throwable t) {
+            failure = t;
+        }
+        // runLoop already stopped on the normal/exception path; this
+        // covers onInit/build/init-loop throwing before runLoop ran.
+        // runStop is idempotent per run, so onStop still fires once.
+        try {
+            runStop();
+        } catch (Throwable t) {
+            if (failure == null) {
+                failure = t;
+            } else {
+                failure.addSuppressed(t);
+            }
+        }
+        if (failure instanceof RuntimeException) {
+            throw (RuntimeException) failure;
+        }
+        if (failure instanceof Error) {
+            throw (Error) failure;
+        }
+        if (failure != null) {
+            throw new RuntimeException(failure);
+        }
     }
 
     /**
@@ -125,30 +161,91 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
     }
 
     /**
-     * The loop half of {@link #runOpMode}: calls {@link #onStart}, starts
-     * everything, ticks until {@code active} goes false, then stops (see
-     * {@link #runStop}). Split out (package-private) so unit tests can
-     * drive the lifecycle without a real OpMode start.
+     * The loop half of {@link #runOpMode}: if {@code active} is already
+     * false (stop was pressed during init), {@link #onStart} and
+     * {@code startAll()} are skipped entirely. Otherwise calls
+     * {@link #onStart}, starts everything, and ticks until {@code active}
+     * goes false. Either way — and even if a hook or tick throws — it
+     * stops via {@link #runStop} before returning or rethrowing.
+     * {@code active} must be a repeatable state query (like
+     * {@code opModeIsActive()}), not a counter. Split out
+     * (package-private) so unit tests can drive the lifecycle without a
+     * real OpMode start.
      */
     void runLoop(BooleanSupplier active) {
-        onStart();
-        manager.startAll();
-        while (active.getAsBoolean()) {
-            manager.tickAll();
-            onLoop();
-            telemetry.update();
+        Throwable failure = null;
+        try {
+            if (active.getAsBoolean()) {
+                onStart();
+                // Stop may have been pressed inside onStart: do not
+                // start machines (or tick) for a dead OpMode.
+                if (active.getAsBoolean()) {
+                    manager.startAll();
+                    while (active.getAsBoolean()) {
+                        manager.tickAll();
+                        onLoop();
+                        telemetry.update();
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            failure = t;
         }
-        runStop();
+        try {
+            runStop();
+        } catch (Throwable t) {
+            if (failure == null) {
+                failure = t;
+            } else {
+                failure.addSuppressed(t);
+            }
+        }
+        if (failure instanceof RuntimeException) {
+            throw (RuntimeException) failure;
+        }
+        if (failure instanceof Error) {
+            throw (Error) failure;
+        }
+        if (failure != null) {
+            throw new RuntimeException(failure);
+        }
     }
 
     /**
      * Stops everything: aborts every managed tree and machine, cancels
-     * every scheduled command, then calls {@link #onStop}. Called at the
-     * end of {@link #runLoop}.
+     * every scheduled command, then calls {@link #onStop} — even if
+     * invalidating throws. Idempotent per run: a second call does
+     * nothing, so {@link #onStop} fires exactly once.
      */
     void runStop() {
-        manager.invalidateAll();
-        onStop();
+        if (stopRan) {
+            return;
+        }
+        stopRan = true;
+        Throwable failure = null;
+        try {
+            manager.invalidateAll();
+        } catch (Throwable t) {
+            failure = t;
+        }
+        try {
+            onStop();
+        } catch (Throwable t) {
+            if (failure == null) {
+                failure = t;
+            } else {
+                failure.addSuppressed(t);
+            }
+        }
+        if (failure instanceof RuntimeException) {
+            throw (RuntimeException) failure;
+        }
+        if (failure instanceof Error) {
+            throw (Error) failure;
+        }
+        if (failure != null) {
+            throw new RuntimeException(failure);
+        }
     }
 
     /**
@@ -166,8 +263,12 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
      * a case that detects a fault).
      */
     public void interrupt() {
-        manager.invalidateAll();
-        requestOpModeStop();
+        try {
+            manager.invalidateAll();
+        } finally {
+            // Ask for the stop even if cleanup threw.
+            requestOpModeStop();
+        }
     }
 
 }

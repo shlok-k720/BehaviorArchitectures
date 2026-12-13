@@ -1,8 +1,11 @@
 package com.rmsftc.actors.core;
 
+import com.rmsftc.actors.behavior.Behavior;
+import com.rmsftc.actors.behavior.FunctionalActor;
 import com.rmsftc.actors.messaging.DeadLetter;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Static facade over a shared {@link ActorSystem}, for the common case of
@@ -29,11 +32,14 @@ public final class Actors {
      * Spawns an actor from a behavior table — no subclass needed:
      * {@code Actors.spawn("intake", b -> b.on(Run.class, (ctx, msg) -> ...))}.
      */
-    public static <M> ActorRef<M> spawn(String name,
-                                        java.util.function.Consumer<com.rmsftc.actors.behavior.Behavior<M>> behavior) {
-        return spawn(com.rmsftc.actors.behavior.FunctionalActor.of(name, behavior));
+    public static <M> ActorRef<M> spawn(String name, Consumer<Behavior<M>> behavior) {
+        return spawn(FunctionalActor.of(name, behavior));
     }
 
+    /**
+     * Spawns an actor, or respawns one that was stopped: its stopped
+     * flag is cleared and {@code onStart} runs again on the next tick.
+     */
     public static <M> ActorRef<M> spawn(Actor<M> actor) {
         return SYSTEM.spawn(actor);
     }

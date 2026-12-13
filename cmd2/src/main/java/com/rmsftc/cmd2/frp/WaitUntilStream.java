@@ -9,15 +9,11 @@ public class WaitUntilStream extends Stream<Boolean> {
     public WaitUntilStream(BooleanSupplier condition) {
         super("WaitUntil");
         this.condition = condition;
+        completeWhen(v -> v);
     }
 
     @Override
     protected Boolean compute() {
         return condition.getAsBoolean();
-    }
-
-    @Override
-    public boolean done() {
-        return get();
     }
 }

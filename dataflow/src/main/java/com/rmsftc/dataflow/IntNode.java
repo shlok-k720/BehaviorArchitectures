@@ -15,6 +15,11 @@ public class IntNode extends Node<Integer> {
     private final IntSupplier compute;
 
     private IntNode(IntSupplier compute) {
+        this(Dataflow.runtime(), compute);
+    }
+
+    private IntNode(IDataflowRuntime runtime, IntSupplier compute) {
+        super(runtime);
         this.compute = compute;
     }
 
@@ -31,19 +36,30 @@ public class IntNode extends Node<Integer> {
         return new IntNode(supplier);
     }
 
+    /** A source node on {@code runtime}; derived nodes stay on it. */
+    public static IntNode source(IDataflowRuntime runtime, IntSupplier supplier) {
+        return new IntNode(runtime, supplier);
+    }
+
     public static IntNode constant(int value) {
         return new IntNode(() -> value);
     }
 
+    /** A constant node on {@code runtime}. */
+    public static IntNode constant(IDataflowRuntime runtime, int value) {
+        return new IntNode(runtime, () -> value);
+    }
+
     public IntNode mapInt(IntUnaryOperator function) {
-        return new IntNode(() -> function.applyAsInt(getAsInt()));
+        return new IntNode(runtime(), () -> function.applyAsInt(getAsInt()));
     }
 
     public static IntNode combineInt(IntNode a, IntNode b, IntBinaryOperator function) {
-        return new IntNode(() -> function.applyAsInt(a.getAsInt(), b.getAsInt()));
+        a.requireSameRuntime(b);
+        return new IntNode(a.runtime(), () -> function.applyAsInt(a.getAsInt(), b.getAsInt()));
     }
 
     public DoubleNode toDouble() {
-        return DoubleNode.source(this::getAsInt);
+        return DoubleNode.source(runtime(), this::getAsInt);
     }
 }

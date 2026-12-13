@@ -25,7 +25,7 @@ class StreamTest {
     @BeforeEach
     void setUp() {
         scheduler = Scheduler.getInstance();
-        scheduler.cancelAll();
+        scheduler.reset();
     }
 
     private void ticks(int n) {

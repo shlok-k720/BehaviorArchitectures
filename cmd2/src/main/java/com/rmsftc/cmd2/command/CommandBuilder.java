@@ -4,9 +4,11 @@ import com.rmsftc.cmd2.behavior.BlockedBehavior;
 import com.rmsftc.cmd2.behavior.ConflictBehavior;
 import com.rmsftc.cmd2.behavior.EndCondition;
 import com.rmsftc.cmd2.behavior.InterruptionBehavior;
+import com.rmsftc.cmd2.frp.StreamBuilder;
 import com.rmsftc.cmd2.priority.Priority;
 import com.rmsftc.cmd2.requirements.Token;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -14,7 +16,7 @@ import java.util.function.Consumer;
 
 /**
  * Builds a plain {@link CommandBase} from lifecycle lambdas. For the FRP
- * style, use {@link com.rmsftc.cmd2.frp.StreamBuilder} instead.
+ * style, use {@link StreamBuilder} instead.
  */
 public class CommandBuilder {
     private String name = "CommandBuilder";
@@ -40,7 +42,7 @@ public class CommandBuilder {
     }
 
     public CommandBuilder onLoop(Runnable execute) {
-        this.execute =execute;
+        this.execute = execute;
         return this;
     }
 
@@ -55,7 +57,7 @@ public class CommandBuilder {
     }
 
     public CommandBuilder requiring(Token... requirements) {
-        this.requirements = new java.util.HashSet<>(java.util.Arrays.asList(requirements));
+        this.requirements = new HashSet<>(Arrays.asList(requirements));
         return this;
     }
 

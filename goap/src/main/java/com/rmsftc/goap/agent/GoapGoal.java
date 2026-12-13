@@ -67,6 +67,9 @@ public final class GoapGoal {
         }
 
         public Builder activeWhen(BooleanSupplier activeWhen) {
+            if (activeWhen == null) {
+                throw new NullPointerException("activeWhen");
+            }
             this.activeWhen = activeWhen;
             return this;
         }
@@ -77,6 +80,10 @@ public final class GoapGoal {
          * fit in a 30-second autonomous".
          */
         public Builder maxCost(double maxCost) {
+            if (!(maxCost >= 0)) {
+                throw new IllegalArgumentException(
+                        "maxCost must be >= 0, was " + maxCost);
+            }
             this.maxCost = maxCost;
             return this;
         }

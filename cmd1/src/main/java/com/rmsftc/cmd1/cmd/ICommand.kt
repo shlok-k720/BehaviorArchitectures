@@ -16,7 +16,14 @@ import com.rmsftc.cmd1.scheduler.IScheduler
  * drive lightweight command implementations directly.
  */
 interface ICommand {
-    /** Runs one tick of this command and reports whether it is still running. */
+    /**
+     * Runs one tick of this command. Returns `true` while the command is
+     * **still running** and `false` once it has finished.
+     *
+     * WARNING — polarity: cmd2's `execute()` is the exact opposite
+     * (`true` means finished). Do not carry the check from one
+     * framework to the other without flipping it.
+     */
     fun execute(): Boolean
 
     /** Aborts this command. Must be safe to call on a command that never
