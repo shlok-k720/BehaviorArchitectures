@@ -10,7 +10,7 @@ import com.rmsftc.cmd1.scheduler.ComposedCommands
  * The decorator base (WPILib v2's `WrapperCommand`): runs another command
  * and adds behavior around it. The wrapped command is driven through its
  * own [ICommand.execute], so its lifecycle stays correct; the wrapper's
- * [start]/[loop]/[status]/[end] just delegate (they are never reached
+ * [start]/[loop]/[isRunning]/[end] just delegate (they are never reached
  * through the wrapper's own [execute]).
  *
  * The wrapped command's requirements, priority, interruption behavior,

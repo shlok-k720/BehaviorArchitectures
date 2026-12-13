@@ -30,7 +30,7 @@ import java.util.function.Consumer
  *
  * - [start] runs once, on the first [execute] tick.
  * - [loop] runs on every tick while the command is active.
- * - [status] reports whether the command is still running.
+ * - [isRunning] reports whether the command is still running.
  * - [end] runs once when the command finishes ([EndCondition.NATURALLY]) or
  *   is aborted ([EndCondition.INTERRUPTED]).
  *
