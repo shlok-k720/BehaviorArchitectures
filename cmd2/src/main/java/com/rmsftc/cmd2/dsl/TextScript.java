@@ -6,10 +6,11 @@ import com.rmsftc.cmd2.frp.Streams;
 import com.rmsftc.cmd2.frp.group.ParallelStreamGroup;
 import com.rmsftc.cmd2.frp.group.SequentialStreamGroup;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,8 +58,9 @@ public final class TextScript {
 
     public static Stream<Boolean> parseFile(VerbRegistry verbs, ScriptSyntax syntax, File file)
             throws IOException {
-        return parse(verbs, syntax,
-                new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+        try (InputStream in = new FileInputStream(file)) {
+            return parse(verbs, syntax, readUtf8(in));
+        }
     }
 
     /**
@@ -115,6 +117,17 @@ public final class TextScript {
                     + "' without '" + syntax.blockClose + "'");
         }
         return problems;
+    }
+
+    // java.nio.file.Files needs API 26; FTC minSdk is 24.
+    private static String readUtf8(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        int read;
+        while ((read = in.read(buffer)) != -1) {
+            out.write(buffer, 0, read);
+        }
+        return out.toString("UTF-8");
     }
 
     private static boolean isInteger(String value) {
