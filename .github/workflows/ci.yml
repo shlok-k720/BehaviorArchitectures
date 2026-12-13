@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  # FTC runs on Android with minSdk 24, so library code must not use APIs
+  # that only exist on newer Android versions (API 26+), even though they
+  # compile fine on a desktop JDK. This grep fails the build if one slips
+  # into any module's main sources. Comment lines are excluded, so docs
+  # can still name the banned APIs when explaining why they are banned.
+  api-level:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail on API 26+ APIs in main sources
+        run: |
+          pattern='java\.nio\.file|java\.time|StandardCharsets|String\.join\(|\b(List|Map|Set)\.of\(|\.isBlank\(\)|\.strip\(\)|\bBase64\b'
+          matches=$(grep -rnE "$pattern" --include='*.java' --include='*.kt' */src/main \
+            | grep -vE ':[0-9]+:[[:space:]]*(//|/\*|\*)' || true)
+          if [ -n "$matches" ]; then
+            echo "API 26+ API used in main sources (FTC minSdk is 24):"
+            echo "$matches"
+            exit 1
+          fi
+          echo "No banned APIs found."
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      # The ftc module is an Android library and needs the Android SDK, so
+      # CI runs the plain JVM modules' tests. ftc tests still run locally
+      # in Android Studio / on a machine with the SDK installed.
+      - name: Run JVM module tests
+        run: >
+          ./gradlew
+          :cmd1:test :cmd2:test :fsm:test :behaviorTrees:test
+          :dataflow:test :actors:test :goap:test
+          --console=plain
