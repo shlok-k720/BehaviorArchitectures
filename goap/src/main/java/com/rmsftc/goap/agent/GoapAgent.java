@@ -2,6 +2,8 @@ package com.rmsftc.goap.agent;
 
 import com.rmsftc.goap.core.GoapAction;
 import com.rmsftc.goap.core.WorldState;
+import com.rmsftc.goap.logging.Fault;
+import com.rmsftc.goap.logging.Faults;
 import com.rmsftc.goap.logging.Log;
 import com.rmsftc.goap.planner.AStarPlanner;
 import com.rmsftc.goap.planner.IPlanner;
@@ -178,7 +180,12 @@ public final class GoapAgent implements IGoapAgent {
         replans++;
         if (plan.isEmpty()) {
             // Goal is unsatisfied, so empty means no plan (unreachable
-            // or over maxCost). Back off; log once per streak.
+            // or over maxCost). Back off; log once per streak. The
+            // fault raises per planning attempt (the backoff throttles
+            // attempts), so its count is attempts, not ticks.
+            Faults.raise(Fault.NO_PLAN, "no plan for goal "
+                    + activeGoal.getName() + ": "
+                    + lastPlanResult.getExplanation());
             noPlanStreak++;
             ticksUntilReplan = Math.min(MAX_NO_PLAN_BACKOFF_TICKS,
                     INITIAL_NO_PLAN_BACKOFF_TICKS << Math.min(noPlanStreak - 1, 4));
@@ -204,6 +211,8 @@ public final class GoapAgent implements IGoapAgent {
     }
 
     private void resetBackoff() {
+        // Successful plan, goal change, or goal reached: recovered.
+        Faults.clear(Fault.NO_PLAN);
         ticksUntilReplan = 0;
         noPlanStreak = 0;
         noPlanLogged = false;

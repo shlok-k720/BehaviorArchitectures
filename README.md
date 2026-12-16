@@ -90,9 +90,61 @@ forward to FTCUtils' `Logger` by default (attach a `LogSystem` there),
 while cmd2, dataflow, actors, and goap are silent until you set a sink
 on their `logging.Log` — `Log.setTypedSink((type, level, caption,
 message) -> ...)` for typed events, or the legacy
-`Log.setSink((caption, message) -> ...)`. Each module's `Log` also has
-`setEnabledTypes(...)` for the same quiet/opt-in filtering. A sink that
-throws never breaks the caller.
+`Log.setSink((caption, message) -> ...)`. Every module's `Log` has the
+same surface (`setTypedSink`, `setSink`, `setEnabledTypes(...)`,
+`debug/info/warn/error`), in Java and Kotlin alike. A sink that throws
+never breaks the caller.
+
+### Faults: counted problems, one telemetry line
+
+Some problems are worth counting, not just logging. Scheduler
+rejections (cmd1 and cmd2), actor dead letters, and GOAP no-plan raise
+named faults (`BAFault`) into a registry — counted, and active until
+the module recovers (next accepted command, actor reset, successful
+plan). `enableLogging`/`wireLogging` wire this for you
+(`manager.wireFaults()` alone wires only faults), into FTCUtils'
+shared fault registry (`Logger.faults()`); only transitions log
+(WARN on becoming active, INFO on clearing), never one line per
+raise. Show the summary wherever you like:
+
+```kotlin
+telemetry.addData("Faults", Faults.telemetryLine())
+// faults: GOAP_NO_PLAN x3 (active), CMD2_COMMAND_REJECTED x1
+```
+
+`ArchitecturalOpMode` resets the registry at init, so counts are per
+run. Loop overruns raise `LOOP_OVERRUN` too: `tickAll()` measures its
+own loop time (`manager.lastLoopTimeMs()` / `maxLoopTimeMs()`), and a
+tick over `manager.loopOverrunThresholdMs()` (default 50 ms, 0
+disables) logs a WARN under `BAType.FTC`, throttled to one line per
+second. BA's typed `Faults` surface sits over FTCUtils' registry
+behind a small `FaultRegistry` interface, so tests can swap it.
+
+### Session header, file log, crash capture (all opt-in)
+
+`ArchitecturalOpMode` logs a one-line session header after `build()`
+(OpMode name, start time, opted-in types, fault line); standalone,
+call `manager.logSessionHeader("MyAuto")` after `enableLogging`. The
+header is untagged INFO, so it lands even in the quiet configuration.
+
+For a per-run file on the Control Hub instead of one growing log:
+
+```kotlin
+val fileLog = manager.enableFileLogging("MyAuto") // /sdcard/FIRST/yyyy-MM-dd_HHmmss_MyAuto.log
+// at stop: Logger.removeLogger(fileLog); fileLog?.close()
+```
+
+The file gets what telemetry gets (quiet filtering applies), with
+FTCUtils' session header at the top, flushed per line. It returns
+`null` (with a WARN) if the file cannot be opened — file logging
+never crashes the OpMode.
+
+Crash capture is off unless asked for:
+`manager.enableLogging(telemetry, true, BAType.CMD2)` or
+`manager.installCrashCapture()` installs FTCUtils' crash capture
+(logs the trace and recent ring-buffer lines, flushes sinks, chains
+to the previous handler — the crash still crashes, it is just
+recorded first) and raises the `CRASH` fault.
 
 ## Why do cmd2, dataflow, actors, and goap each have their own `logging/Log.java`?
 

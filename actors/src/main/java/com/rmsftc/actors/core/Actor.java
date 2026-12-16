@@ -1,5 +1,7 @@
 package com.rmsftc.actors.core;
 
+import com.rmsftc.actors.logging.Fault;
+import com.rmsftc.actors.logging.Faults;
 import com.rmsftc.actors.logging.Log;
 import com.rmsftc.actors.mailbox.FifoMailbox;
 import com.rmsftc.actors.mailbox.IMailbox;
@@ -221,6 +223,9 @@ public abstract class Actor<M> {
         } else {
             Log.warn("actors", "dead letter to " + recipient + ": " + reason
                     + " (actor " + name + " was never spawned)");
+            Faults.raise(Fault.DEAD_LETTER, "dead letter to " + recipient
+                    + ": " + reason + " (actor " + name
+                    + " was never spawned)");
         }
     }
 

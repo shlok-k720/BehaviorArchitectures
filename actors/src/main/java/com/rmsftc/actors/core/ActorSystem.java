@@ -1,5 +1,7 @@
 package com.rmsftc.actors.core;
 
+import com.rmsftc.actors.logging.Fault;
+import com.rmsftc.actors.logging.Faults;
 import com.rmsftc.actors.logging.Log;
 
 import com.rmsftc.actors.messaging.DeadLetter;
@@ -55,6 +57,7 @@ public final class ActorSystem implements IActorSystem {
         }
         actors.clear();
         deadLetters.clear();
+        Faults.clear(Fault.DEAD_LETTER);
     }
 
     /**
@@ -89,10 +92,14 @@ public final class ActorSystem implements IActorSystem {
     void deadLetter(String recipient, Object message, String reason) {
         deadLetters.add(new DeadLetter(recipient, message, reason));
         Log.warn("actors", "dead letter to " + recipient + ": " + reason);
+        Faults.raise(Fault.DEAD_LETTER,
+                "dead letter to " + recipient + ": " + reason);
     }
 
     void reportFailure(String actor, Object message, RuntimeException failure) {
         deadLetters.add(new DeadLetter(actor, message, "handler threw: " + failure));
         Log.error("actors", actor + " handler threw: " + failure);
+        Faults.raise(Fault.DEAD_LETTER,
+                actor + " handler threw: " + failure);
     }
 }

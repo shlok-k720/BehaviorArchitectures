@@ -10,6 +10,8 @@ import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.cmd1.trigger.Trigger
 import com.rmsftc.utils.blackboard.Blackboard
+import com.rmsftc.cmd1.logging.Fault
+import com.rmsftc.cmd1.logging.Faults
 import com.rmsftc.cmd1.logging.Log
 import java.util.ArrayDeque
 import java.util.function.BooleanSupplier
@@ -250,6 +252,10 @@ class Scheduler @JvmOverloads constructor(
             Captions.CMD_REJECTED,
             "name=${command.name},reason=$reason$holderText"
         )
+        Faults.raise(
+            Fault.COMMAND_REJECTED,
+            "name=${command.name},reason=$reason$holderText"
+        )
         return reason
     }
 
@@ -259,6 +265,7 @@ class Scheduler @JvmOverloads constructor(
         for (requirement in command.requirements) {
             requirements[requirement] = command
         }
+        Faults.clear(Fault.COMMAND_REJECTED)
         Log.info(Captions.CMD_SCHEDULED, "name=${command.name}")
         listeners.forEach { it.onScheduled(command) }
     }

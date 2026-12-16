@@ -2,6 +2,7 @@ package com.rmsftc.bttree.logging;
 
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import com.rmsftc.utils.logger.Logger;
 
 /**
@@ -53,6 +54,20 @@ public final class Log {
      */
     public static void setTypedSink(Sink sink) {
         Log.sink = sink != null ? sink : LOGGER_SINK;
+    }
+
+    /**
+     * Legacy untyped sink: receives every event that passes the filter
+     * as (caption, message), without type or level — the same shape
+     * the standalone modules' {@code Log.setSink} has, so code moving
+     * between modules sees one API. Prefer {@link #setTypedSink}.
+     * Pass null to restore the default (forwarding to FTCUtils'
+     * Logger).
+     */
+    public static void setSink(BiConsumer<String, String> sink) {
+        Log.sink = sink == null ? LOGGER_SINK
+                : (type, level, caption, message) ->
+                        sink.accept(caption, message);
     }
 
     /**

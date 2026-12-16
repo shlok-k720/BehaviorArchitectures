@@ -59,7 +59,14 @@ import java.util.function.BooleanSupplier;
  * under {@code BAType.FTC} (see {@link BAType}); they reach telemetry
  * when {@code manager.enableLogging(telemetry, BAType.FTC)} is called
  * in {@link #build}, and failures reach it even without the opt-in,
- * because WARN/ERROR always pass. Nothing is logged per loop.
+ * because WARN/ERROR always pass. Nothing is logged per loop. The
+ * {@link Faults} registry is reset at init (counts are per run), and
+ * a one-line session header is logged right after {@link #build} —
+ * after any {@code enableLogging} call there has attached its sinks —
+ * so telemetry/file logs start with the OpMode name, start time, and
+ * opted-in types. Crash capture and file logging stay opt-in (see
+ * {@code manager.enableLogging(telemetry, true, ...)} and
+ * {@code manager.enableFileLogging(name)} in {@link #build}).
  *
  * <p>Stop and exception safety: if stop is pressed during init,
  * {@link #onStart} and {@code manager.startAll()} never run. Whatever
@@ -166,12 +173,14 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
     @Override
     public final void runOpMode() {
         stopRan = false;
+        Faults.reset();
         FtcLog.info("com.rmsftc.ftc: OpMode Init",
                 getClass().getSimpleName() + " init");
         Throwable failure = null;
         try {
             onInit();
             build(manager);
+            manager.logSessionHeader(getClass().getSimpleName());
             runInitLoop(this::opModeInInit);
             waitForStart();
             runLoop(this::opModeIsActive);

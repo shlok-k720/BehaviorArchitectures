@@ -6,6 +6,8 @@ import com.rmsftc.cmd1.ScheduleResult
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.utils.blackboard.Blackboard
+import com.rmsftc.cmd1.logging.Fault
+import com.rmsftc.cmd1.logging.Faults
 import com.rmsftc.cmd1.logging.Log
 import java.util.ArrayDeque
 import java.util.Queue
@@ -38,10 +40,15 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
                 Captions.CMD_REJECTED,
                 "name=${command.name},reason=${ScheduleResult.ALREADY_RUNNING}"
             )
+            Faults.raise(
+                Fault.COMMAND_REJECTED,
+                "name=${command.name},reason=${ScheduleResult.ALREADY_RUNNING}"
+            )
             return ScheduleResult.ALREADY_RUNNING
         }
         (command as? Command)?.attachBlackboard(blackboard)
         commandQueue.add(command)
+        Faults.clear(Fault.COMMAND_REJECTED)
         Log.info(Captions.CMD_SCHEDULED, "name=${command.name}")
         return ScheduleResult.QUEUED
     }

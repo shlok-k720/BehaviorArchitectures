@@ -237,8 +237,55 @@ class JavaEntryPointsTest {
                 telemetry, BAType.CMD2, BAType.GOAP));
         manager.wireLogging();
         manager.wireLogging(BAType.FSM);
+        // Faults, crash capture, session, loop stats: Java forms.
+        manager.wireFaults();
+        Faults.reset();
+        assertEquals("faults: none", Faults.telemetryLine());
+        Faults.raise(BAFault.GOAP_NO_PLAN, "no plan for goal score");
+        assertTrue(Faults.isActive(BAFault.GOAP_NO_PLAN));
+        assertEquals(1L, Faults.count(BAFault.GOAP_NO_PLAN));
+        assertTrue(Faults.telemetryLine().contains("GOAP_NO_PLAN x1"));
+        Faults.clear(BAFault.GOAP_NO_PLAN);
+        assertFalse(Faults.isActive(BAFault.GOAP_NO_PLAN));
+        Faults.reset();
+        assertNotNull(manager.enableLogging(telemetry, true, BAType.CMD1));
+        assertTrue(CrashCapture.isInstalled());
+        CrashCapture.uninstall();
+        assertFalse(CrashCapture.isInstalled());
+        assertTrue(manager.logSessionHeader("JavaSim")
+                .contains("opMode=JavaSim"));
+        assertTrue(manager.sessionLogFileName("JavaSim")
+                .endsWith("_JavaSim.log"));
+        manager.setLoopOverrunThresholdMs(25);
+        assertEquals(25L, manager.loopOverrunThresholdMs());
+        manager.tickAll();
+        assertTrue(manager.lastLoopTimeMs() >= 0.0);
+        assertEquals(0L, manager.loopOverrunCount());
+        manager.resetLoopStats();
+        // Module logging surface from Java, incl. legacy setSink on a
+        // direct module (cmd1) matching the standalone modules.
+        com.rmsftc.cmd1.logging.Log.setSink((caption, message) -> { });
+        com.rmsftc.cmd1.logging.Log.setSink(null);
+        com.rmsftc.cmd2.logging.Faults.setSink(
+                new com.rmsftc.cmd2.logging.Faults.Sink() {
+                    @Override
+                    public void raise(
+                            com.rmsftc.cmd2.logging.Fault fault,
+                            String detail) {
+                    }
+
+                    @Override
+                    public void clear(
+                            com.rmsftc.cmd2.logging.Fault fault) {
+                    }
+                });
+        com.rmsftc.cmd2.logging.Faults.setSink(null);
         // Restore standalone defaults for other tests.
         manager.wireLogging();
+        com.rmsftc.cmd1.logging.Faults.setSink(null);
+        com.rmsftc.cmd2.logging.Faults.setSink(null);
+        com.rmsftc.actors.logging.Faults.setSink(null);
+        com.rmsftc.goap.logging.Faults.setSink(null);
         com.rmsftc.cmd1.logging.Log.setTypedSink(null);
         com.rmsftc.fsm.logging.Log.setTypedSink(null);
         com.rmsftc.bttree.logging.Log.setTypedSink(null);

@@ -8,6 +8,8 @@ import com.rmsftc.cmd2.behavior.InterruptionBehavior;
 import com.rmsftc.cmd2.behavior.ScheduleResult;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Streams;
+import com.rmsftc.cmd2.logging.Fault;
+import com.rmsftc.cmd2.logging.Faults;
 import com.rmsftc.cmd2.logging.Log;
 import com.rmsftc.cmd2.requirements.Subsystem;
 import com.rmsftc.cmd2.requirements.Token;
@@ -57,6 +59,8 @@ public class StreamScheduler implements Scheduler {
         if (entryFor(command) != null) {
             Log.warn("cmd2", command.getName()
                     + " rejected: already running");
+            Faults.raise(Fault.COMMAND_REJECTED,
+                    command.getName() + " rejected: already running");
             return ScheduleResult.ALREADY_RUNNING;
         }
 
@@ -73,6 +77,9 @@ public class StreamScheduler implements Scheduler {
             if (holder.getInterruptionBehavior() == InterruptionBehavior.CANCEL_INCOMING) {
                 Log.warn("cmd2", command.getName() + " rejected: "
                         + holder.getName() + " cannot be interrupted");
+                Faults.raise(Fault.COMMAND_REJECTED, command.getName()
+                        + " rejected: " + holder.getName()
+                        + " cannot be interrupted");
                 return ScheduleResult.REJECTED;
             }
         }
@@ -91,10 +98,16 @@ public class StreamScheduler implements Scheduler {
             Log.warn("cmd2", command.getName()
                     + " rejected: blocked by higher-priority "
                     + names(conflicts));
+            Faults.raise(Fault.COMMAND_REJECTED, command.getName()
+                    + " rejected: blocked by higher-priority "
+                    + names(conflicts));
             return ScheduleResult.REJECTED;
         }
         if (command.getConflictBehavior() == ConflictBehavior.CANCEL) {
             Log.warn("cmd2", command.getName()
+                    + " rejected: conflict with " + names(conflicts)
+                    + " and conflict behavior is CANCEL");
+            Faults.raise(Fault.COMMAND_REJECTED, command.getName()
                     + " rejected: conflict with " + names(conflicts)
                     + " and conflict behavior is CANCEL");
             return ScheduleResult.REJECTED;
@@ -124,6 +137,7 @@ public class StreamScheduler implements Scheduler {
 
     /** Adds an accepted command and discovers its subsystems. */
     private void accept(Command command, CommandLifecycle lifecycle) {
+        Faults.clear(Fault.COMMAND_REJECTED);
         Log.info("cmd2", command.getName()
                 + (lifecycle == CommandLifecycle.QUEUED
                         ? " queued" : " scheduled"));
