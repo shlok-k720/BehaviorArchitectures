@@ -5,6 +5,7 @@ import com.rmsftc.actors.behavior.FunctionalActor;
 import com.rmsftc.actors.core.Actor;
 import com.rmsftc.actors.core.ActorRef;
 import com.rmsftc.actors.core.Validate;
+import com.rmsftc.actors.logging.Log;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -104,6 +105,8 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
                 "pass a factory that creates the child, e.g. supervise(\"shooter\", ShooterActor::new)");
         Actor<M> old = childrenByName.remove(childName);
         if (old != null) {
+            Log.warn("actors", "supervisor '" + getName() + "' replacing"
+                    + " child '" + childName + "'");
             stopChild(old);
         }
         factories.put(childName, factory);
@@ -261,6 +264,8 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
             stopChild(old);
         }
         restarts++;
+        Log.warn("actors", "supervisor '" + getName() + "' restarting"
+                + " child '" + childName + "' (restart " + restarts + ")");
         spawnNamed(childName);
     }
 }

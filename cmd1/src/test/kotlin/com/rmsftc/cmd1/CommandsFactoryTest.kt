@@ -455,7 +455,10 @@ class CommandsFactoryTest {
             Captions.CMD_INTERRUPTED,
             Captions.CMD_SUSPENDED,
             Captions.CMD_RESUMED,
-            Captions.CMD_PRINT
+            Captions.CMD_PRINT,
+            Captions.CMD_QUEUED,
+            Captions.CMD_REJECTED,
+            Captions.CMD_ERROR
         )
         assertEquals(captions.size, captions.toSet().size)
         assertTrue(captions.all { it.startsWith("com.rmsftc.cmd1: ") })

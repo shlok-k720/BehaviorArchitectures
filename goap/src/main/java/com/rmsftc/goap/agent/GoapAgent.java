@@ -103,31 +103,53 @@ public final class GoapAgent implements IGoapAgent {
      * plan no longer fits the world, and back off when there is no plan.
      */
     public void tick() {
+        try {
+            tickOnce();
+        } catch (RuntimeException e) {
+            Log.error("goap", "tick threw"
+                    + (activeGoal != null
+                            ? " for goal " + activeGoal.getName() : "")
+                    + (current != null
+                            ? ", action " + current.getName() : "")
+                    + ": " + e);
+            throw e;
+        }
+    }
+
+    private void tickOnce() {
         WorldState world = sense.get();
         GoapGoal selected = selectGoal(world);
         if (selected == null) {
-            stopCurrent(true);
+            stopCurrent(true, "goal reached");
             plan.clear();
+            if (activeGoal != null) {
+                Log.info("goap", "goal " + activeGoal.getName()
+                        + " reached");
+            }
             activeGoal = null;
             resetBackoff();
             return;
         }
         if (selected != activeGoal) {
-            stopCurrent(false);
+            Log.info("goap", activeGoal == null
+                    ? "goal " + selected.getName() + " selected"
+                    : "goal changed " + activeGoal.getName() + " -> "
+                            + selected.getName());
+            stopCurrent(false, "goal changed");
             plan.clear();
             activeGoal = selected;
             resetBackoff();
         }
         if (current != null) {
             if (current.isDone()) {
-                stopCurrent(true);
+                stopCurrent(true, "done");
                 // Fall through: start the next planned action below.
             } else if (!current.canRun(world)) {
                 // World diverged from the plan: abort, replan next tick.
                 // (doneWhen should fire when the action's effects land;
                 // a precondition the action itself falsifies, checked
                 // before done, reads as divergence.)
-                stopCurrent(false);
+                stopCurrent(false, "preconditions lost, replanning");
                 plan.clear();
                 return;
             } else {
@@ -138,11 +160,12 @@ public final class GoapAgent implements IGoapAgent {
             GoapAction next = plan.get(0);
             if (next.canRun(world)) {
                 plan.remove(0);
-                current = next;
-                current.perform();
+                startAction(next);
                 return;
             }
             // Next step no longer fits the world: discard and replan now.
+            Log.warn("goap", "plan discarded: next action "
+                    + next.getName() + " cannot run in the sensed world");
             plan.clear();
         }
         if (ticksUntilReplan > 0) {
@@ -161,15 +184,22 @@ public final class GoapAgent implements IGoapAgent {
                     INITIAL_NO_PLAN_BACKOFF_TICKS << Math.min(noPlanStreak - 1, 4));
             if (!noPlanLogged) {
                 noPlanLogged = true;
-                Log.log("goap", "no plan for goal " + activeGoal.getName()
+                Log.warn("goap", "no plan for goal " + activeGoal.getName()
                         + ": " + lastPlanResult.getExplanation()
                         + " Backing off.");
             }
             return;
         }
         resetBackoff();
-        Log.log("goap", "goal " + activeGoal.getName() + " plan " + plan);
-        current = plan.remove(0);
+        Log.info("goap", "goal " + activeGoal.getName() + " plan " + plan);
+        startAction(plan.remove(0));
+    }
+
+    private void startAction(GoapAction action) {
+        current = action;
+        Log.info("goap", "action " + action.getName() + " started"
+                + (plan.isEmpty() ? "" : ", " + plan.size()
+                        + " step(s) after it"));
         current.perform();
     }
 
@@ -179,8 +209,11 @@ public final class GoapAgent implements IGoapAgent {
         noPlanLogged = false;
     }
 
-    private void stopCurrent(boolean finished) {
+    private void stopCurrent(boolean finished, String reason) {
         if (current != null) {
+            Log.info("goap", "action " + current.getName()
+                    + (finished ? " finished" : " aborted")
+                    + " (" + reason + ")");
             current.end(finished);
             current = null;
         }

@@ -37,7 +37,10 @@ class RetryNode(
                 NodeStatus.RUNNING -> return NodeStatus.RUNNING
                 NodeStatus.FAILURE -> {
                     attempts++
-                    if (attempts >= maxAttempts) return NodeStatus.FAILURE
+                    if (attempts >= maxAttempts) {
+                        log("child ${child.name} failed $attempts times, giving up")
+                        return NodeStatus.FAILURE
+                    }
                     // Otherwise loop and tick the child again immediately:
                     // a finished child restarts fresh on its next tick.
                 }

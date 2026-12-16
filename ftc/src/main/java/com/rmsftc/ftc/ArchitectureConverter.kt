@@ -24,7 +24,6 @@ import com.rmsftc.dataflow.BooleanNode
 import com.rmsftc.dataflow.Node
 import com.rmsftc.goap.agent.GoapAgent
 import com.rmsftc.goap.core.GoapAction
-import com.rmsftc.utils.logger.Logger
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 import java.util.function.Supplier
@@ -541,8 +540,8 @@ object ArchitectureConverter {
                 running = command
                 val result = StreamScheduler.getInstance().schedule(command)
                 if (result == StreamScheduleResult.REJECTED) {
-                    Logger.log(
-                        "ArchitectureConverter",
+                    FtcLog.warn(
+                        "com.rmsftc.ftc: Stream Rejected",
                         "streamAction \"$name\": stream rejected by scheduler; " +
                             "action reports done so the agent can replan"
                     )

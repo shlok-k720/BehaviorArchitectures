@@ -406,7 +406,8 @@ class ActorLifecycleTest {
         Actors.spawn(counter);
         Actors.stop(counter);
         counter.ref().tell("lost");
-        assertEquals(1, logs.size());
-        assertTrue(logs.get(0).contains("dead letter to c"));
+        // Spawn/start/stop also log; exactly one dead-letter line.
+        assertEquals(1, logs.stream()
+                .filter(line -> line.contains("dead letter to c")).count());
     }
 }

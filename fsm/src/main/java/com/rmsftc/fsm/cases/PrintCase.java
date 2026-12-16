@@ -4,7 +4,7 @@ import com.rmsftc.fsm.Captions;
 
 import com.rmsftc.fsm.Case;
 import com.rmsftc.fsm.State;
-import com.rmsftc.utils.logger.Logger;
+import com.rmsftc.fsm.logging.Log;
 
 /**
  * Prints a message once, then moves on — the {@code Case} mirror of
@@ -35,7 +35,7 @@ public class PrintCase extends Case {
     @Override
     public void onStart() {
         System.out.println(message);
-        Logger.log(Captions.FSM_PRINT, "message=" + message);
+        Log.info(Captions.FSM_PRINT, "message=" + message);
         if (target != null) {
             transition(target);
         } else {

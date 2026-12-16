@@ -60,12 +60,48 @@ This is easy to get backwards, so read it before mixing the two:
 They are exact opposites. Code moved from one framework to the other
 must flip this check.
 
+## Logging
+
+Every module logs its lifecycle events, rejections, and failures —
+nothing logs per tick, so a running command, node, or actor does not
+flood telemetry. Each event carries a typed `LogType` (which module it
+came from) and a `LogLevel` (`DEBUG`/`INFO`/`WARN`/`ERROR`): lifecycle
+is INFO, rejected or dropped work is WARN, failures are ERROR.
+
+On a robot, one call wires everything into FTCUtils' `Logger` and
+telemetry, quiet by default — only WARN and ERROR reach telemetry:
+
+```kotlin
+manager.enableLogging(telemetry)                       // quiet
+manager.enableLogging(telemetry, BAType.CMD2, BAType.GOAP)  // opt in
+```
+
+`BAType` (in the `ftc` module, implementing FTCUtils' `LogType`) has one value per module: `CMD1`,
+`CMD2`, `FSM`, `TREES`, `DATAFLOW`, `ACTORS`, `GOAP`, `DSL` (cmd2 text
+scripts), and `FTC` (manager/OpMode). Passing a type also enables its
+INFO/DEBUG events; WARN and ERROR from every type always pass, so a
+quiet configuration never hides a problem. `manager.wireLogging()`
+routes everything to `Logger` with every type enabled (for your own
+log systems instead of telemetry), and `wireLogging(BAType.FSM, ...)`
+filters the same way without attaching telemetry.
+
+Standalone, without the `ftc` module: cmd1, fsm, and behaviorTrees
+forward to FTCUtils' `Logger` by default (attach a `LogSystem` there),
+while cmd2, dataflow, actors, and goap are silent until you set a sink
+on their `logging.Log` — `Log.setTypedSink((type, level, caption,
+message) -> ...)` for typed events, or the legacy
+`Log.setSink((caption, message) -> ...)`. Each module's `Log` also has
+`setEnabledTypes(...)` for the same quiet/opt-in filtering. A sink that
+throws never breaks the caller.
+
 ## Why do cmd2, dataflow, actors, and goap each have their own `logging/Log.java`?
 
 On purpose. Those four modules depend on nothing but the Kotlin
 standard library — not on each other, and not on FTCUtils — so each one
 can be used on its own. A single shared logging class would force a
 dependency between them (or on FTCUtils) just to log a line. Instead,
-each module has a tiny `Log` class with a `setSink(...)` hook: by
-itself it does nothing, and the `ftc` module points all four sinks at
-the FTCUtils `Logger` so the logs end up in one place on the robot.
+each module has a tiny `Log` class with a sink hook: by itself it does
+nothing, and the `ftc` module points all four sinks at the FTCUtils
+`Logger` so the logs end up in one place on the robot. cmd1, fsm, and
+behaviorTrees have the same `logging.Log` shape, but their default sink
+forwards to `Logger` since they already depend on FTCUtils.

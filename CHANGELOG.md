@@ -6,6 +6,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+> Requires an FTCUtils release containing the `LogType` interface
+> (after v0.1.4): bump the `ftcutils` pin in `gradle/libs.versions.toml`
+> when that release lands, before releasing this.
+
+### Added
+
+- Typed logging everywhere: every module's `logging.Log` events now
+  carry a `LogType` (which module) and a `LogLevel`
+  (DEBUG/INFO/WARN/ERROR), with `setTypedSink(...)` and
+  `setEnabledTypes(...)` filtering. cmd1, fsm, and behaviorTrees gained
+  a `logging` package matching the other modules; their default sink
+  forwards to FTCUtils' `Logger`, as before.
+- `ftc`: `BAType` enum (implementing FTCUtils' `LogType`) (CMD1, CMD2, FSM, TREES, DATAFLOW, ACTORS,
+  GOAP, DSL, FTC) for opt-in filtering.
+  `enableLogging(telemetry)` is now quiet by default — only WARN/ERROR
+  reach telemetry — and `enableLogging(telemetry, BAType.CMD2, ...)`
+  opts those types' INFO/DEBUG in. `wireLogging()` still enables
+  everything; `wireLogging(types...)` filters without telemetry.
+- Logging coverage: cmd1/cmd2 rejections (with reason and holders),
+  queueing, suspension/resume, and command errors; DSL parse
+  success/failure and verb re-registration; fsm stop vs finish and
+  empty-start warning; dataflow tick/resetter failures and duplicate
+  node names; actor spawn/start/stop/respawn, supervision decisions,
+  supervisor restarts, and empty-router drops; GOAP goal
+  selected/changed/reached and action started/finished/aborted;
+  manager and OpMode lifecycle. A throwing sink never breaks the
+  caller in any module.
+
+### Changed
+
+- behaviorTrees no longer logs `NODE_TICKED` every tick of every node
+  (telemetry spam); started/finished bracket each activation. The
+  caption constant remains for compatibility.
+- `NotifierCommand` failures go to the cmd1 log at ERROR, once per
+  failure streak, instead of `printStackTrace()` every period.
+- `Streams.print` also logs to the cmd2 log, like cmd1's
+  `PrintCommand`.
+
+
 ## [1.1.0] - 2026-12-13
 
 User-API pass across the new modules, plus the multiline-comment work

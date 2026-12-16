@@ -226,4 +226,26 @@ class JavaEntryPointsTest {
         assertNotNull(ArchitectureConverter.toCase(
                 Commands.none(), State.of("done")));
     }
+
+    @Test
+    void loggingOptInBindsFromJava() {
+        ArchitectureManager manager = new ArchitectureManager();
+        RecordingTelemetry telemetry = new RecordingTelemetry();
+        // Quiet by default, then opt types in: both forms bind from Java.
+        assertNotNull(manager.enableLogging(telemetry));
+        assertNotNull(manager.enableLogging(
+                telemetry, BAType.CMD2, BAType.GOAP));
+        manager.wireLogging();
+        manager.wireLogging(BAType.FSM);
+        // Restore standalone defaults for other tests.
+        manager.wireLogging();
+        com.rmsftc.cmd1.logging.Log.setTypedSink(null);
+        com.rmsftc.fsm.logging.Log.setTypedSink(null);
+        com.rmsftc.bttree.logging.Log.setTypedSink(null);
+        com.rmsftc.cmd2.logging.Log.setTypedSink(null);
+        com.rmsftc.actors.logging.Log.setTypedSink(null);
+        com.rmsftc.dataflow.logging.Log.setTypedSink(null);
+        com.rmsftc.goap.logging.Log.setTypedSink(null);
+        com.rmsftc.utils.logger.Logger.reset();
+    }
 }

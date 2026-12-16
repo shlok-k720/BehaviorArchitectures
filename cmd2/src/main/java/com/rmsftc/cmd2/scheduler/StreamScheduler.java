@@ -54,7 +54,11 @@ public class StreamScheduler implements Scheduler {
     @Override
     public ScheduleResult schedule(Command command) {
         ComposedStreams.requireSchedulable(command);
-        if (entryFor(command) != null) return ScheduleResult.ALREADY_RUNNING;
+        if (entryFor(command) != null) {
+            Log.warn("cmd2", command.getName()
+                    + " rejected: already running");
+            return ScheduleResult.ALREADY_RUNNING;
+        }
 
         List<Command> conflicts = conflictsFor(command);
         if (conflicts.isEmpty()) {
@@ -67,6 +71,8 @@ public class StreamScheduler implements Scheduler {
         // untouched, and an override must apply to all holders or none.
         for (Command holder : conflicts) {
             if (holder.getInterruptionBehavior() == InterruptionBehavior.CANCEL_INCOMING) {
+                Log.warn("cmd2", command.getName() + " rejected: "
+                        + holder.getName() + " cannot be interrupted");
                 return ScheduleResult.REJECTED;
             }
         }
@@ -82,9 +88,15 @@ public class StreamScheduler implements Scheduler {
                 accept(command, CommandLifecycle.QUEUED);
                 return ScheduleResult.QUEUED;
             }
+            Log.warn("cmd2", command.getName()
+                    + " rejected: blocked by higher-priority "
+                    + names(conflicts));
             return ScheduleResult.REJECTED;
         }
         if (command.getConflictBehavior() == ConflictBehavior.CANCEL) {
+            Log.warn("cmd2", command.getName()
+                    + " rejected: conflict with " + names(conflicts)
+                    + " and conflict behavior is CANCEL");
             return ScheduleResult.REJECTED;
         }
         if (command.getConflictBehavior() == ConflictBehavior.QUEUE) {
@@ -99,6 +111,8 @@ public class StreamScheduler implements Scheduler {
             if (holder.getInterruptionBehavior() == InterruptionBehavior.SUSPEND_SELF) {
                 holderEntry.lifecycle = CommandLifecycle.SUSPENDED;
                 holderEntry.resuming = false;
+                Log.info("cmd2", holder.getName() + " suspended by "
+                        + command.getName());
                 holder.end(EndCondition.SUSPENDED);
             } else {
                 finish(holderEntry, EndCondition.INTERRUPTED);
@@ -110,6 +124,9 @@ public class StreamScheduler implements Scheduler {
 
     /** Adds an accepted command and discovers its subsystems. */
     private void accept(Command command, CommandLifecycle lifecycle) {
+        Log.info("cmd2", command.getName()
+                + (lifecycle == CommandLifecycle.QUEUED
+                        ? " queued" : " scheduled"));
         finished.remove(command);
         for (Token token : command.getRequirements()) {
             if (token instanceof Subsystem) {
@@ -146,6 +163,9 @@ public class StreamScheduler implements Scheduler {
      */
     @Override
     public void reset() {
+        Log.info("cmd2", "reset: " + entries.size() + " scheduled, "
+                + triggers.size() + " triggers, "
+                + subsystems.size() + " subsystems");
         cancelAll();
         entries.clear();
         triggers.clear();
@@ -157,35 +177,52 @@ public class StreamScheduler implements Scheduler {
     public void execute() {
         Streams.tick();
         for (Trigger trigger : new ArrayList<>(triggers)) {
-            trigger.poll();
+            try {
+                trigger.poll();
+            } catch (RuntimeException e) {
+                Log.error("cmd2", "trigger poll threw: " + e);
+                throw e;
+            }
         }
         for (Subsystem subsystem : new ArrayList<>(subsystems)) {
-            subsystem.periodic();
+            try {
+                subsystem.periodic();
+            } catch (RuntimeException e) {
+                Log.error("cmd2", subsystem.getName()
+                        + " periodic threw: " + e);
+                throw e;
+            }
         }
         queueDefaultCommands();
         promoteWaitingCommands();
         for (StreamEntry entry : new ArrayList<>(entries)) {
             if (entry.lifecycle != CommandLifecycle.RUNNING) continue;
             if (!entries.contains(entry)) continue;
-            if (entry.resuming) {
-                entry.resuming = false;
-                if (entry.initialized) {
-                    entry.command.resume();
-                } else {
-                    // Suspended before its first tick: it never started,
-                    // so initialize instead of resuming.
+            boolean done;
+            try {
+                if (entry.resuming) {
+                    entry.resuming = false;
+                    if (entry.initialized) {
+                        entry.command.resume();
+                    } else {
+                        // Suspended before its first tick: it never started,
+                        // so initialize instead of resuming.
+                        entry.command.initialize();
+                        entry.initialized = true;
+                    }
+                } else if (!entry.initialized) {
                     entry.command.initialize();
                     entry.initialized = true;
                 }
-            } else if (!entry.initialized) {
-                entry.command.initialize();
-                entry.initialized = true;
+                if (!entries.contains(entry)
+                        || entry.lifecycle != CommandLifecycle.RUNNING) {
+                    continue;
+                }
+                done = entry.command.execute();
+            } catch (RuntimeException e) {
+                Log.error("cmd2", entry.command.getName() + " threw: " + e);
+                throw e;
             }
-            if (!entries.contains(entry)
-                    || entry.lifecycle != CommandLifecycle.RUNNING) {
-                continue;
-            }
-            boolean done = entry.command.execute();
             if (done && entries.contains(entry)) {
                 finish(entry, EndCondition.NATURALLY);
             }
@@ -207,6 +244,8 @@ public class StreamScheduler implements Scheduler {
             if (!conflictsFor(entry.command).isEmpty()) continue;
             entry.resuming = entry.lifecycle == CommandLifecycle.SUSPENDED;
             entry.lifecycle = CommandLifecycle.RUNNING;
+            Log.info("cmd2", entry.command.getName()
+                    + (entry.resuming ? " resumed" : " promoted from queue"));
         }
     }
 
@@ -260,7 +299,7 @@ public class StreamScheduler implements Scheduler {
     }
 
     private void finish(StreamEntry entry, EndCondition endCondition) {
-        Log.log("cmd2", entry.command.getName() + " ended " + endCondition);
+        Log.info("cmd2", entry.command.getName() + " ended " + endCondition);
         entries.remove(entry);
         finished.add(entry.command);
         // Queued commands never started, and suspended commands already
@@ -269,7 +308,22 @@ public class StreamScheduler implements Scheduler {
                 || entry.lifecycle == CommandLifecycle.SUSPENDED) {
             return;
         }
-        entry.command.end(endCondition);
+        try {
+            entry.command.end(endCondition);
+        } catch (RuntimeException e) {
+            Log.error("cmd2", entry.command.getName()
+                    + " end(" + endCondition + ") threw: " + e);
+            throw e;
+        }
+    }
+
+    private static String names(List<Command> commands) {
+        StringBuilder joined = new StringBuilder();
+        for (Command command : commands) {
+            if (joined.length() > 0) joined.append(", ");
+            joined.append(command.getName());
+        }
+        return joined.toString();
     }
 
     /** The running command claiming {@code token}, or null if none does. */

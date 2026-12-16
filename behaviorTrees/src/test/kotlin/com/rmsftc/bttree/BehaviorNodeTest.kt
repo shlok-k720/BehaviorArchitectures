@@ -57,8 +57,9 @@ class BehaviorNodeTest {
         node.tick()
         node.writeLog()
 
+        // No NODE_TICKED: nothing logs per tick.
         assertEquals(
-            listOf(Captions.NODE_STARTED, Captions.NODE_TICKED, Captions.NODE_FINISHED, "com.rmsftc.bttree: Manual Node Log"),
+            listOf(Captions.NODE_STARTED, Captions.NODE_FINISHED, "com.rmsftc.bttree: Manual Node Log"),
             events.map { it.first }
         )
         assertEquals("name=logged,type=,status=SUCCESS", events[1].second)

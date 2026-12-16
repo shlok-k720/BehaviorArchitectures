@@ -537,7 +537,10 @@ class StateMachineExtraTest {
             Captions.FSM_STATE_ENTERED,
             Captions.FSM_STATE_EXITED,
             Captions.FSM_FINISHED,
-            Captions.FSM_PRINT
+            Captions.FSM_PRINT,
+            Captions.FSM_STOPPED,
+            Captions.FSM_START_IGNORED,
+            Captions.FSM_ERROR
         )
         assertEquals(captions.size, captions.toSet().size)
         assertTrue(captions.all { it.startsWith("com.rmsftc.fsm: ") })
