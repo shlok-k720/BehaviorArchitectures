@@ -46,7 +46,7 @@ class DriveToTarget(private val drivetrain: Drivetrain) : Command() {
     init { addRequirements("drivetrain") }
     override fun start() { drivetrain.beginDrive() }
     override fun loop() { drivetrain.update() }
-    override fun status() = Status.of(!drivetrain.atTarget())
+    override fun isRunning(): Boolean = !drivetrain.atTarget()
     override fun end(condition: EndCondition) { drivetrain.stop() }
 }
 ```
@@ -63,8 +63,8 @@ IScheduler.instance.schedule(score)
 ```
 
 Lifecycle: `start()` runs once on the first tick, `loop()` runs every tick,
-`status()` reports running/finished, and `end(condition)` runs once at the
-end — with `NATURALLY` for a normal finish and `INTERRUPTED` for a cancel
+`isRunning()` reports whether work is still running, and `end(condition)`
+runs once at the end — with `NATURALLY` for a normal finish and `INTERRUPTED` for a cancel
 or a lost requirement conflict. Cancelling a command that never started does
 nothing (its `end()` never runs).
 
@@ -73,6 +73,11 @@ nothing (its `end()` never runs).
 The OpMode loop calls `IScheduler.instance.execute()` once per loop; `stop()`
 calls `cancelAll()`. Each tick polls triggers, ticks every scheduled command,
 then promotes queued commands.
+
+Commands cancelled or suspended earlier in a tick are skipped, even if
+they were in that tick's snapshot. `QueueScheduler` also supports a
+command cancelling itself without removing the next queued command;
+cancelling a command the scheduler does not own is a no-op.
 
 Requirements are enforced: no two running commands may hold the same token.
 Conflicts are decided by integer `priority` first (higher interrupts lower;
@@ -84,7 +89,7 @@ is parked and retried every tick.
 
 ## Blackboard and logging
 
-Commands share data through a `Blackboard` (from `util`), the same one
+Commands share data through a `Blackboard` (from FTCUtils), the same one
 behavior-tree nodes and fsm cases use. Each scheduler owns one — pass it
 in (`new Scheduler(clock, active, board)`, or `new QueueScheduler(board)`)
 or let the scheduler make its own — and attaches it to every command it
@@ -98,17 +103,18 @@ class ScoreCommand : Command() {
             // ...
         }
     }
-    // start(), status(), end() as usual
+    // start(), isRunning(), end() as usual
 }
 ```
 
 A command that is never scheduled keeps its own private board.
 
 The schedulers log every lifecycle event through `Logger` (also from
-`util`): `CMD_SCHEDULED` when a command starts running, `CMD_FINISHED`
+FTCUtils): `CMD_SCHEDULED` when a command starts running, `CMD_FINISHED`
 when it ends naturally, `CMD_CANCELLED` when it is cancelled, and
 `CMD_INTERRUPTED` when a higher-priority command ends it. Logging is a
-no-op until a `LogSystem` is attached — see `util`.
+no-op until a `LogSystem` is attached — see FTCUtils or
+`ArchitectureManager.enableLogging(telemetry)` in `ftc`.
 
 ## Groups and decorators
 

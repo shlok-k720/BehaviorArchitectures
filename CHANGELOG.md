@@ -6,6 +6,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ftc`: standalone command blocks with Kotlin `commands { }` and Java
+  `CommandsBuilder.build(b -> ...)`, without immediate scheduling.
+- `ftc`: Kotlin trailing-lambda steps (`runOnce("intake") { ... }`,
+  `run`, `startEnd`, `runEnd`, `startRun`, and `defer`) and tick-only
+  tree actions (`action("score") { NodeStatus.SUCCESS }`). Existing
+  action-first and Java calls remain supported.
+
+### Fixed
+
+- `cmd1`: commands cancelled or suspended earlier in a scheduler tick no
+  longer execute from its stale snapshot; self-cancellation is not also
+  reported as a natural finish.
+- `cmd1`: a self-cancelling `QueueScheduler` command no longer removes
+  the next command or throws when the queue becomes empty. Cancelling
+  an unscheduled command no longer invalidates it.
+- `goap`: completing one goal before selecting another ends the old
+  action naturally; deactivating an unsatisfied goal aborts its action.
+- `cmd1` documentation: replace removed `status()`/`Status` examples with
+  `isRunning()` and point shared utilities at FTCUtils.
+
 ## [1.1.0] - 2026-12-13
 
 User-API pass across the new modules, plus the multiline-comment work

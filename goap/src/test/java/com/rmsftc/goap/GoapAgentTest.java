@@ -192,6 +192,49 @@ class GoapAgentTest {
     }
 
     @Test
+    void completedGoalEndsNaturallyBeforeSelectingTheNextGoal() {
+        boolean[] has = {false};
+        List<Boolean> ends = new ArrayList<>();
+        GoapAction collect = GoapAction.named("collect").effectTrue(HAS)
+                .perform(() -> has[0] = true)
+                .onEnd(ends::add).build();
+        GoapAction spin = GoapAction.named("spin").effectTrue(AT_SPEED)
+                .doneWhen(() -> false).build();
+        GoapAgent agent = new GoapAgent(
+                () -> WorldState.empty().with(HAS, has[0]),
+                Arrays.asList(
+                        GoapGoal.named("collect").setTrue(HAS).priority(2).build(),
+                        GoapGoal.named("spin").setTrue(AT_SPEED).build()),
+                Arrays.asList(collect, spin));
+
+        agent.tick();
+        agent.tick();
+
+        assertEquals(Collections.singletonList(true), ends);
+        assertEquals("spin", agent.currentAction().getName());
+    }
+
+    @Test
+    void deactivatingTheOnlyUnsatisfiedGoalAbortsItsAction() {
+        boolean[] active = {true};
+        List<Boolean> ends = new ArrayList<>();
+        GoapAction collect = GoapAction.named("collect").effectTrue(HAS)
+                .doneWhen(() -> false).onEnd(ends::add).build();
+        GoapGoal goal = GoapGoal.named("collect").setTrue(HAS)
+                .activeWhen(() -> active[0]).build();
+        GoapAgent agent = new GoapAgent(WorldState::empty,
+                Collections.singletonList(goal), Collections.singletonList(collect));
+        agent.tick();
+
+        active[0] = false;
+        agent.tick();
+
+        assertEquals(Collections.singletonList(false), ends);
+        assertNull(agent.currentAction());
+        assertNull(agent.activeGoal());
+    }
+
+    @Test
     void noPlanBacksOffAndLogsOnce() {
         List<String> logs = new ArrayList<>();
         Log.setSink((caption, message) -> logs.add(message));

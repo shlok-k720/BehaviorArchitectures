@@ -31,6 +31,10 @@ import java.util.function.Supplier;
  * before it is done (the world diverged), or when the next planned
  * action's preconditions do not hold.
  *
+ * <p>Reaching the active goal ends its current action naturally, even
+ * when another goal is selected immediately. Deactivating or preempting
+ * an unsatisfied goal aborts its action instead.
+ *
  * <p>If no plan exists (goal unreachable, or every plan costs more than
  * the goal's maxCost), the agent backs off instead of replanning every
  * tick: it waits {@link #INITIAL_NO_PLAN_BACKOFF_TICKS} ticks, then
@@ -106,14 +110,14 @@ public final class GoapAgent implements IGoapAgent {
         WorldState world = sense.get();
         GoapGoal selected = selectGoal(world);
         if (selected == null) {
-            stopCurrent(true);
+            stopCurrent(activeGoal != null && activeGoal.isSatisfied(world));
             plan.clear();
             activeGoal = null;
             resetBackoff();
             return;
         }
         if (selected != activeGoal) {
-            stopCurrent(false);
+            stopCurrent(activeGoal != null && activeGoal.isSatisfied(world));
             plan.clear();
             activeGoal = selected;
             resetBackoff();

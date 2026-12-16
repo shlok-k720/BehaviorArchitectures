@@ -13,6 +13,26 @@ import java.util.function.Supplier
 
 class KotlinBuilderTest {
     @Test
+    fun `tick only actions accept trailing lambdas in nested builders`() {
+        var ticks = 0
+        val tree = KotlinBuilder.rootTree(Blackboard()) {
+            sequence("steps") {
+                action("first") {
+                    ticks++
+                    NodeStatus.SUCCESS
+                }
+                action("second", tick = {
+                    ticks++
+                    NodeStatus.SUCCESS
+                })
+            }
+        }
+
+        assertEquals(NodeStatus.SUCCESS, tree.tick())
+        assertEquals(2, ticks)
+    }
+
+    @Test
     fun `dsl builds nested selectors sequences actions timeouts and parallels`() {
         val blackboard = Blackboard()
         val actions = mutableListOf<String>()

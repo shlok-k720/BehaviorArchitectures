@@ -49,7 +49,7 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
         }
         val command = commandQueue.firstOrNull() ?: return
         val running = command.execute()
-        if (!running) {
+        if (!running && commandQueue.peek() === command) {
             commandQueue.remove()
             Logger.log(Captions.CMD_FINISHED, "name=${command.name}")
         }
@@ -59,8 +59,8 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
         // invalidate() is a no-op on a command that never started, so this
         // is safe for queued commands too.
         val wasQueued = commandQueue.remove(command) || suspended.remove(command)
-        command.invalidate()
         if (wasQueued) {
+            command.invalidate()
             Logger.log(Captions.CMD_CANCELLED, "name=${command.name}")
         }
     }

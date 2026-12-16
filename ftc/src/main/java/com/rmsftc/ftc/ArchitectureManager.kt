@@ -599,6 +599,11 @@ object Trees {
             return this
         }
 
+        /** Tick-only Kotlin action: `action("score") { NodeStatus.SUCCESS }`. */
+        @JvmSynthetic
+        fun action(name: String, tick: () -> NodeStatus): NodeGroupBuilder =
+            action(name, null, tick, null)
+
         fun action(name: String, start: Runnable? = null, tick: Supplier<NodeStatus>, end: Runnable? = null): NodeGroupBuilder {
             requireBuilderName("action", name)
             children.add(ActionNode(name, blackboard, { start?.run() }, tick, { end?.run() }))
@@ -1446,6 +1451,10 @@ object StateMachines {
 fun stateMachine(init: StateMachines.KotlinBuilder.() -> Unit): StateMachine =
     StateMachines.KotlinBuilder().apply(init).build()
 
+/** Builds a command without scheduling it: `commands { runOnce("intake") { intake.start() } }`. */
+fun commands(init: CommandsBuilder.() -> Unit): Command =
+    CommandsBuilder().apply(init).build()
+
 /**
  * Builds a command from steps, the command equivalent of the tree and
  * state-machine builders in [Trees] and [StateMachines]. Build it through
@@ -1453,19 +1462,21 @@ fun stateMachine(init: StateMachines.KotlinBuilder.() -> Unit): StateMachine =
  * directly when you want to schedule it later yourself:
  *
  * ```
- * val cmd = CommandsBuilder()
- *     .runOnce({ intake.start() }, "intake")
- *     .waitMs(500)
- *     .run({ shooter.spin() }, "shooter")
- *     .build()
+ * val cmd = commands {
+ *     runOnce("intake") { intake.start() }
+ *     waitMs(500)
+ *     run("shooter") { shooter.spin() }
+ * }
  * manager.schedule(cmd)
  * ```
  *
  * Every step method returns this builder, so calls chain. The step methods
- * take the same arguments as the [Commands] factories of the same name, so
- * `runOnce(action, tokens)` here is `Commands.runOnce(action, tokens)` as a
- * step. Nested groups ([sequence], [parallel], [race], [deadline]) take a
- * block that builds their steps with another [CommandsBuilder].
+ * accept the same action-first arguments as the [Commands] factories.
+ * Kotlin overloads also put tokens first and the action last, so
+ * `runOnce("intake") { intake.start() }` needs no Runnable wrapper.
+ * Java can build a standalone block with `CommandsBuilder.build(b -> ...)`.
+ * Nested groups ([sequence], [parallel], [race], [deadline]) take a block
+ * that builds their steps with another [CommandsBuilder].
  *
  * The built command runs its steps in order ([SequentialCommandGroup]).
  * For the other shapes — a command that repeats, times out, or runs until a
@@ -1494,12 +1505,22 @@ class CommandsBuilder {
         return this
     }
 
+    /** Kotlin trailing-lambda form: `runOnce("intake") { intake.start() }`. */
+    @JvmSynthetic
+    fun runOnce(vararg tokens: Any, action: () -> Unit): CommandsBuilder =
+        runOnce(Runnable { action() }, *tokens)
+
     /** Runs [action] on every tick, forever. */
     fun run(action: Runnable, vararg tokens: Any): CommandsBuilder {
         checkTokens("run", tokens)
         steps.add(Commands.run(action, *tokens))
         return this
     }
+
+    /** Kotlin trailing-lambda form: `run("shooter") { shooter.spin() }`. */
+    @JvmSynthetic
+    fun run(vararg tokens: Any, action: () -> Unit): CommandsBuilder =
+        run(Runnable { action() }, *tokens)
 
     /** Runs [start] once on start and [end] once on end, never finishing alone. */
     fun startEnd(start: Runnable, end: Runnable, vararg tokens: Any): CommandsBuilder {
@@ -1508,6 +1529,14 @@ class CommandsBuilder {
         return this
     }
 
+    /** Kotlin form: `startEnd("arm", start = { arm.start() }) { arm.stop() }`. */
+    @JvmSynthetic
+    fun startEnd(
+        vararg tokens: Any,
+        start: () -> Unit,
+        end: () -> Unit
+    ): CommandsBuilder = startEnd(Runnable { start() }, Runnable { end() }, *tokens)
+
     /** Runs [run] on every tick and [end] once on end, never finishing alone. */
     fun runEnd(run: Runnable, end: Runnable, vararg tokens: Any): CommandsBuilder {
         checkTokens("runEnd", tokens)
@@ -1515,12 +1544,28 @@ class CommandsBuilder {
         return this
     }
 
+    /** Kotlin form: `runEnd("arm", run = { arm.move() }) { arm.stop() }`. */
+    @JvmSynthetic
+    fun runEnd(
+        vararg tokens: Any,
+        run: () -> Unit,
+        end: () -> Unit
+    ): CommandsBuilder = runEnd(Runnable { run() }, Runnable { end() }, *tokens)
+
     /** Runs [start] once on start, then [run] on every tick, never finishing alone. */
     fun startRun(start: Runnable, run: Runnable, vararg tokens: Any): CommandsBuilder {
         checkTokens("startRun", tokens)
         steps.add(Commands.startRun(start, run, *tokens))
         return this
     }
+
+    /** Kotlin form: `startRun("arm", start = { arm.start() }) { arm.move() }`. */
+    @JvmSynthetic
+    fun startRun(
+        vararg tokens: Any,
+        start: () -> Unit,
+        run: () -> Unit
+    ): CommandsBuilder = startRun(Runnable { start() }, Runnable { run() }, *tokens)
 
     /** Prints [message] once, then finishes. */
     fun print(message: String): CommandsBuilder {
@@ -1612,6 +1657,11 @@ class CommandsBuilder {
         steps.add(Commands.defer(supplier, *tokens))
         return this
     }
+
+    /** Kotlin trailing-lambda form: `defer("drive") { buildDriveCommand() }`. */
+    @JvmSynthetic
+    fun defer(vararg tokens: Any, supplier: () -> ICommand): CommandsBuilder =
+        defer(Supplier { supplier() }, *tokens)
 
     /** Waits for [command] (scheduled elsewhere) to finish, as a step. */
     fun await(command: ICommand): CommandsBuilder {
@@ -1766,5 +1816,12 @@ class CommandsBuilder {
         built.runsWhenDisabled = runsWhenDisabled
         name?.let { built.name = it }
         return built
+    }
+
+    companion object {
+        /** Builds without scheduling: `CommandsBuilder.build(b -> b.runOnce(() -> intake.start()))`. */
+        @JvmStatic
+        fun build(block: Consumer<CommandsBuilder>): Command =
+            CommandsBuilder().apply { block.accept(this) }.build()
     }
 }

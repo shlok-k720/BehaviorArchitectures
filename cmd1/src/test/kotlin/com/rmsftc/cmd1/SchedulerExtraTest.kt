@@ -291,6 +291,60 @@ class SchedulerExtraTest {
     }
 
     @Test
+    fun `a command cancelled by an earlier command does not execute from the snapshot`() {
+        val s = scheduler()
+        val victim = RunForeverCommand("arm")
+        val canceller = Commands.run(Runnable { s.cancel(victim) })
+        s.schedule(canceller)
+        s.schedule(victim)
+
+        s.execute()
+
+        assertEquals(0, victim.loops)
+        assertFalse(s.isScheduled(victim))
+    }
+
+    @Test
+    fun `a command suspended by an earlier command does not execute until resumed`() {
+        val s = scheduler()
+        val victim = RunForeverCommand("arm")
+        victim.interruptionBehavior = InterruptionBehavior.SUSPEND_SELF
+        val replacement = RunForeverCommand("arm")
+        var replace = false
+        s.schedule(Commands.run(Runnable {
+            if (replace) s.schedule(replacement)
+        }))
+        s.schedule(victim)
+        s.execute()
+
+        replace = true
+        s.execute()
+
+        assertEquals(1, victim.loops)
+        assertEquals(listOf(victim), s.suspendedCommands())
+        assertSame(replacement, s.requiring("arm"))
+    }
+
+    @Test
+    fun `self cancellation is not also reported as a natural finish`() {
+        val s = scheduler()
+        var finishes = 0
+        s.addEventListener(object : SchedulerEventListener {
+            override fun onFinished(command: ICommand) {
+                finishes++
+            }
+        })
+        lateinit var command: ICommand
+        command = Commands.runOnce(Runnable { s.cancel(command) })
+        s.schedule(command)
+
+        s.execute()
+
+        assertEquals(0, finishes)
+        assertFalse(s.isScheduled(command))
+    }
+
+    @Test
     fun `cancelAll drops queued commands without ending them`() {
         val s = scheduler()
         val holder = RunForeverCommand("arm")
@@ -323,6 +377,47 @@ class SchedulerExtraTest {
         val q = QueueScheduler()
         q.execute()
         q.execute()
+    }
+
+    @Test
+    fun `queue scheduler self cancellation leaves the next command queued`() {
+        val q = QueueScheduler()
+        lateinit var first: ICommand
+        first = Commands.runOnce(Runnable { q.cancel(first) })
+        val second = TestCommand(listOf(false))
+        q.schedule(first)
+        q.schedule(second)
+
+        q.execute()
+
+        assertTrue(q.isScheduled(second))
+        assertEquals(0, second.loops)
+        q.execute()
+        assertEquals(1, second.loops)
+    }
+
+    @Test
+    fun `queue scheduler self cancellation of the only command does not throw`() {
+        val q = QueueScheduler()
+        lateinit var command: ICommand
+        command = Commands.runOnce(Runnable { q.cancel(command) })
+        q.schedule(command)
+
+        q.execute()
+
+        assertFalse(q.isScheduled(command))
+    }
+
+    @Test
+    fun `queue scheduler does not cancel a command it does not own`() {
+        val q = QueueScheduler()
+        val command = RunForeverCommand()
+        command.execute()
+
+        q.cancel(command)
+
+        assertEquals(0, command.ends)
+        command.invalidate()
     }
 
     @Test

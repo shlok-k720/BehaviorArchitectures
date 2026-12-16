@@ -12,6 +12,110 @@ import java.util.function.BooleanSupplier
 class CommandsBuilderTest {
 
     @Test
+    fun `standalone command DSL builds nested steps without running or scheduling them`() {
+        val order = mutableListOf<String>()
+        val cmd = commands {
+            runOnce { order.add("start") }
+            parallel {
+                runOnce("intake") { order.add("intake") }
+                runOnce("shooter") { order.add("shooter") }
+            }
+            defer("drive") {
+                Commands.runOnce(Runnable { order.add("drive") }, "drive")
+            }
+        }
+
+        assertTrue(order.isEmpty())
+        assertEquals(setOf("intake", "shooter", "drive"), cmd.requirements)
+        assertFalse(cmd.execute())
+        assertEquals(listOf("start", "intake", "shooter", "drive"), order)
+    }
+
+    @Test
+    fun `manager command DSL accepts trailing action lambdas`() {
+        val manager = ArchitectureManager()
+        var runs = 0
+        val cmd = manager.commands {
+            runOnce("intake") { runs++ }
+            sequence {
+                runOnce { runs++ }
+            }
+        }
+
+        assertTrue(manager.scheduler().isScheduled(cmd))
+        manager.executeScheduler()
+        assertEquals(2, runs)
+        assertFalse(manager.scheduler().isScheduled(cmd))
+    }
+
+    @Test
+    fun `run trailing lambda executes every tick and retains every requirement`() {
+        var runs = 0
+        val cmd = commands {
+            run("arm", "claw") { runs++ }
+        }
+
+        assertEquals(setOf("arm", "claw"), cmd.requirements)
+        assertTrue(cmd.execute())
+        assertTrue(cmd.execute())
+        assertEquals(2, runs)
+        cmd.invalidate()
+    }
+
+    @Test
+    fun `lifecycle trailing lambdas keep start loop and end semantics`() {
+        val events = mutableListOf<String>()
+        val held = commands {
+            startEnd("arm", start = { events.add("start") }) {
+                events.add("end")
+            }
+        }
+        assertEquals(setOf("arm"), held.requirements)
+        assertTrue(held.execute())
+        assertTrue(held.execute())
+        held.invalidate()
+        assertEquals(listOf("start", "end"), events)
+
+        events.clear()
+        val moving = commands {
+            runEnd("arm", run = { events.add("loop") }) {
+                events.add("end")
+            }
+        }
+        assertEquals(setOf("arm"), moving.requirements)
+        assertTrue(moving.execute())
+        assertTrue(moving.execute())
+        moving.invalidate()
+        assertEquals(listOf("loop", "loop", "end"), events)
+
+        events.clear()
+        val started = commands {
+            startRun("arm", start = { events.add("start") }) {
+                events.add("loop")
+            }
+        }
+        assertEquals(setOf("arm"), started.requirements)
+        assertTrue(started.execute())
+        assertTrue(started.execute())
+        started.invalidate()
+        assertEquals(listOf("start", "loop", "loop"), events)
+    }
+
+    @Test
+    fun `trailing lambda overloads preserve action first calls`() {
+        val events = mutableListOf<String>()
+        val cmd = commands {
+            runOnce({ events.add("old") }, "old")
+            runOnce("new") { events.add("new") }
+            defer({ Commands.runOnce(Runnable { events.add("deferred") }, "old") }, "old")
+        }
+
+        assertEquals(setOf("old", "new"), cmd.requirements)
+        assertFalse(cmd.execute())
+        assertEquals(listOf("old", "new", "deferred"), events)
+    }
+
+    @Test
     fun `empty builder builds a command that finishes immediately`() {
         val manager = ArchitectureManager()
         val cmd = CommandsBuilder().build()

@@ -80,6 +80,22 @@ class JavaEntryPointsTest {
     }
 
     @Test
+    void standaloneCommandsBuildFromJavaWithoutRunningDuringConfiguration() {
+        AtomicInteger runs = new AtomicInteger();
+        Command cmd = CommandsBuilder.build(b -> b
+                .runOnce(runs::incrementAndGet, "intake")
+                .parallel(p -> p
+                        .runOnce(runs::incrementAndGet, "shooter")
+                        .runOnce(runs::incrementAndGet, "drive"))
+                .defer(() -> Commands.runOnce(runs::incrementAndGet, "claw"), "claw"));
+
+        assertEquals(0, runs.get());
+        assertEquals(4, cmd.getRequirements().size());
+        assertFalse(cmd.execute());
+        assertEquals(4, runs.get());
+    }
+
+    @Test
     void commandsBuilderNestedGroupsBindFromJava() {
         AtomicInteger runs = new AtomicInteger();
         Command cmd = new CommandsBuilder()

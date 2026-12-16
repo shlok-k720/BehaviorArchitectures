@@ -1,8 +1,8 @@
 # FTC integration (`ftc`)
 
-The Android/FTC-facing module: it depends on `behaviorTrees`, `cmd1`,
-`fsm`, and `util`, and compiles against the FTC SDK. This is the module
-robot code depends on.
+The Android/FTC-facing module: it brings in all seven architecture
+modules and FTCUtils, and compiles against the FTC SDK. This is the
+module robot code depends on.
 
 ## Install from JitPack
 
@@ -17,13 +17,13 @@ built by JitPack. The `ftc` artifact brings in the other modules.
 
 ## ArchitectureManager
 
-One entry point for all three architectures, in an OpMode:
+One entry point for all the architectures, in an OpMode:
 
 ```kotlin
 val manager = ArchitectureManager()
 
 val tree = manager.tree {
-    action("score", tick = { NodeStatus.SUCCESS })
+    action("score") { NodeStatus.SUCCESS }
 }
 val machine = manager.stateMachine {
     case("intake") {
@@ -69,10 +69,15 @@ and the command builder `com.rmsftc.ftc.CommandsBuilder`:
 // Kotlin
 val tree = Trees.KotlinBuilder.rootTree(board) { action("ok") { NodeStatus.SUCCESS } }
 val machine = stateMachine { case("intake") { onExecute { } } }
-val cmd = CommandsBuilder()
-    .runOnce({ intake.start() }, "intake")
-    .waitMs(500)
-    .build()
+val cmd = commands {
+    runOnce("intake") { intake.start() }
+    waitMs(500)
+    parallel {
+        runOnce("shooter") { shooter.fire() }
+        runOnce("drive") { drive.stop() }
+    }
+}
+manager.schedule(cmd)
 ```
 
 ```java
@@ -88,7 +93,23 @@ Command cmd = manager.commands(b -> b
 // Standalone builders work the same way:
 ReactiveSelectorNode tree2 = Trees.JavaBuilder.rootTree(board, root -> ...);
 StateMachine machine2 = StateMachines.JavaBuilder.stateMachine(b -> b.waitMs(State.of("wait"), 500));
+// Build a standalone command without scheduling it:
+Command auto = CommandsBuilder.build(b -> b
+        .runOnce(() -> intake.start(), "intake")
+        .waitMs(500)
+        .runOnce(() -> shooter.fire(), "shooter"));
+manager.schedule(auto);
 ```
+
+The standalone Kotlin `commands { }` and Java
+`CommandsBuilder.build(b -> ...)` only build; no action runs until the
+command is executed. Kotlin action steps accept requirements before a
+trailing lambda: `runOnce("intake") { ... }`, `run("drive") { ... }`, and
+`defer("drive") { buildDriveCommand() }`. For two callbacks, name the
+first: `runEnd("shooter", run = { shooter.spin() }) { shooter.stop() }`,
+`startEnd("arm", start = { arm.start() }) { arm.stop() }`, or
+`startRun("drive", start = { drive.start() }) { drive.update() }`.
+Existing action-first calls and Java overloads remain supported.
 
 Build through the manager when the tree, machine, or command should share
 the manager's board and be ticked by `tickAll()` — `manager.commands { }`

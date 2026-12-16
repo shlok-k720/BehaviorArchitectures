@@ -122,8 +122,9 @@ class Scheduler @JvmOverloads constructor(
         triggers.toList().forEach { it.poll() }
         // Run a snapshot: commands may schedule/cancel others mid-tick.
         running.toList().forEach { command ->
-            val running = command.execute()
-            if (!running) {
+            if (command !in running) return@forEach
+            val stillRunning = command.execute()
+            if (!stillRunning && command in running) {
                 finish(command)
             }
         }
