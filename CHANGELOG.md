@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+> Requires an FTCUtils release containing the `LogType` interface,
+> fault registry, crash capture, and log sessions (after v0.1.4):
+> bump the `ftcutils` pin in `gradle/libs.versions.toml` when that
+> release lands, before releasing this.
+
 ### Added
 
 - `ftc`: standalone command blocks with Kotlin `commands { }` and Java
@@ -14,6 +19,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `run`, `startEnd`, `runEnd`, `startRun`, and `defer`) and tick-only
   tree actions (`action("score") { NodeStatus.SUCCESS }`). Existing
   action-first and Java calls remain supported.
+- Typed logging everywhere: every module's `logging.Log` events now
+  carry a `LogType` (which module) and a `LogLevel`
+  (DEBUG/INFO/WARN/ERROR), with `setTypedSink(...)` and
+  `setEnabledTypes(...)` filtering. cmd1, fsm, and behaviorTrees gained a
+  `logging` package matching the other modules; their default sink
+  forwards to FTCUtils' `Logger`, as before.
+- `ftc`: `BAType` enum (implementing FTCUtils' `LogType`) (CMD1, CMD2, FSM, TREES, DATAFLOW, ACTORS,
+  GOAP, DSL, FTC) for opt-in filtering.
+  `enableLogging(telemetry)` is now quiet by default — only WARN/ERROR
+  reach telemetry — and `enableLogging(telemetry, BAType.CMD2, ...)`
+  opts those types' INFO/DEBUG in. `wireLogging()` still enables
+  everything; `wireLogging(types...)` filters without telemetry.
+- Logging coverage: cmd1/cmd2 rejections (with reason and holders),
+  queueing, suspension/resume, and command errors; DSL parse
+  success/failure and verb re-registration; fsm stop vs finish and
+  empty-start warning; dataflow tick/resetter failures and duplicate
+  node names; actor spawn/start/stop/respawn, supervision decisions,
+  supervisor restarts, and empty-router drops; GOAP goal
+  selected/changed/reached and action started/finished/aborted;
+  manager and OpMode lifecycle. A throwing sink never breaks the
+  caller in any module.
+
+- Fault registry wiring: cmd1/cmd2 scheduler rejections, actor dead
+  letters, and GOAP no-plan raise named `BAFault`s (counted,
+  active until recovery) into `Faults`, readable as one telemetry
+  line (`Faults.telemetryLine()`). Wired by
+  `enableLogging`/`wireLogging`, or `manager.wireFaults()` alone,
+  into FTCUtils' shared fault registry (`Logger.faults()`); only
+  transitions log. Each of those modules gained a typed
+  `logging.Fault`/`logging.Faults` hook matching its `Log` shape,
+  and BA's typed surface sits behind a small `FaultRegistry`
+  interface so tests can swap the registry.
+  `ArchitecturalOpMode` resets counts at init.
+- Loop-time/overrun logging in `manager.tickAll()`: last/max loop
+  time always tracked; a tick over the threshold (default 50 ms,
+  `setLoopOverrunThresholdMs`, 0 disables) logs a WARN under
+  `BAType.FTC` throttled to 1/second and raises `LOOP_OVERRUN`,
+  cleared by the next on-time loop.
+- Session header: `manager.logSessionHeader(name)` (logged by
+  `ArchitecturalOpMode` after `build()`) — OpMode, start time,
+  opted-in types, fault line; untagged INFO so it lands even when
+  quiet. `manager.enableFileLogging(name)` attaches a per-OpMode
+  FTCUtils session file log
+  (`/sdcard/FIRST/yyyy-MM-dd_HHmmss_<name>.log`, session header at
+  the top), returning null with a WARN instead of throwing.
+- Crash capture, opt-in only: `manager.installCrashCapture()` or
+  `enableLogging(telemetry, true, types...)` installs FTCUtils'
+  crash capture (trace + ring-buffer lines, flush, chain to the
+  previous handler) and raises `CRASH`. Idempotent;
+  `CrashCapture.uninstall()` restores.
+- API consistency: cmd1/fsm/behaviorTrees `Log` gained the legacy
+  `setSink(BiConsumer)` the standalone modules already had, so every
+  module's logging surface is identical from Java and Kotlin.
 
 ### Fixed
 
@@ -27,6 +85,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   action naturally; deactivating an unsatisfied goal aborts its action.
 - `cmd1` documentation: replace removed `status()`/`Status` examples with
   `isRunning()` and point shared utilities at FTCUtils.
+
+### Changed
+
+- behaviorTrees no longer logs `NODE_TICKED` every tick of every node
+  (telemetry spam); started/finished bracket each activation. The
+  caption constant remains for compatibility.
+- `NotifierCommand` failures go to the cmd1 log at ERROR, once per
+  failure streak, instead of `printStackTrace()` every period.
+- `Streams.print` also logs to the cmd2 log, like cmd1's
+  `PrintCommand`.
 
 ## [1.1.0] - 2026-12-13
 

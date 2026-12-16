@@ -30,6 +30,9 @@ class TimeoutNode(
     override fun onTick(): NodeStatus {
         val elapsedMilliseconds = (clock.nowNanos() - startTimeNs) / 1_000_000
         if (elapsedMilliseconds >= durationMs) {
+            // Once per activation: returning FAILURE ends this node, so
+            // this cannot repeat until it is started again.
+            log("timed out after ${durationMs}ms, aborting child ${child.name}")
             child.invalidate() // Force abort the running action
             return NodeStatus.FAILURE
         }

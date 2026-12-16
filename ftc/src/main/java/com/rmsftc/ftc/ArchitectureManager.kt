@@ -38,17 +38,40 @@ import com.rmsftc.fsm.cases.WaitCase
 import com.rmsftc.fsm.cases.WaitUntilCase
 import com.rmsftc.actors.core.Actors
 import com.rmsftc.actors.logging.Log as ActorsLog
+import com.rmsftc.actors.logging.LogType as ActorsLogType
+import com.rmsftc.bttree.logging.Log as TreesLog
+import com.rmsftc.bttree.logging.LogType as TreesLogType
+import com.rmsftc.cmd1.logging.Log as Cmd1Log
+import com.rmsftc.cmd1.logging.LogType as Cmd1LogType
 import com.rmsftc.cmd2.behavior.ScheduleResult as StreamScheduleResult
 import com.rmsftc.cmd2.frp.Stream
 import com.rmsftc.cmd2.logging.Log as Cmd2Log
+import com.rmsftc.cmd2.logging.LogType as Cmd2LogType
 import com.rmsftc.cmd2.scheduler.Scheduler as StreamScheduler
 import com.rmsftc.dataflow.Dataflow
 import com.rmsftc.dataflow.logging.Log as DataflowLog
+import com.rmsftc.dataflow.logging.LogType as DataflowLogType
+import com.rmsftc.fsm.logging.Log as FsmLog
+import com.rmsftc.fsm.logging.LogType as FsmLogType
 import com.rmsftc.goap.agent.GoapAgent
 import com.rmsftc.goap.logging.Log as GoapLog
+import com.rmsftc.goap.logging.LogType as GoapLogType
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.utils.logger.LogSystem
+import com.rmsftc.utils.logger.LogLevel as FtcLogLevel
 import com.rmsftc.utils.logger.Logger
+import com.rmsftc.utils.ftc.telemetry.LogSinks
+import com.rmsftc.actors.logging.Faults as ActorsFaults
+import com.rmsftc.cmd1.logging.Faults as Cmd1Faults
+import com.rmsftc.cmd2.logging.Faults as Cmd2Faults
+import com.rmsftc.goap.logging.Faults as GoapFaults
+import com.rmsftc.utils.logger.FileLogSystem
+import com.rmsftc.utils.logger.LogSession
+import java.io.File
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.qualcomm.robotcore.hardware.Gamepad
 import com.rmsftc.utils.Clock
 import org.firstinspires.ftc.robotcore.external.Telemetry
@@ -116,6 +139,14 @@ class ArchitectureManager @JvmOverloads constructor(
     private val gamepadTriggerCache = IdentityHashMap<Gamepad, GamepadTriggers>()
     private val gamepadStreamTriggerCache = IdentityHashMap<Gamepad, GamepadStreamTriggers>()
 
+    // Loop-time tracking for tickAll overrun logging. Threshold 0
+    // disables overrun detection (stats still update).
+    private var loopOverrunThresholdMsValue: Long = DEFAULT_LOOP_OVERRUN_THRESHOLD_MS
+    private var lastLoopTimeMsValue: Double = 0.0
+    private var maxLoopTimeMsValue: Double = 0.0
+    private var loopOverrunCountValue: Long = 0
+    private var lastOverrunLogNanos: Long = Long.MIN_VALUE
+
     /** The shared blackboard: trees, machines, and scheduled commands all use it. */
     fun blackboard(): Blackboard = blackboard
 
@@ -133,6 +164,11 @@ class ArchitectureManager @JvmOverloads constructor(
      * call if they are still needed.
      */
     fun resetAndInitialize() {
+        FtcLog.info(
+            "com.rmsftc.ftc: Manager Reset",
+            "resetAndInitialize: ${trees.size} tree(s), " +
+                "${machines.size} machine(s), ${agents.size} agent(s) dropped"
+        )
         invalidateAll()
         trees.clear()
         machines.clear()
@@ -315,6 +351,10 @@ class ArchitectureManager @JvmOverloads constructor(
      * machine from its first case (including finished ones).
      */
     fun startAll() {
+        FtcLog.info(
+            "com.rmsftc.ftc: Manager Start",
+            "startAll: starting ${machines.size} state machine(s)"
+        )
         machines.forEach { it.start() }
     }
 
@@ -330,15 +370,107 @@ class ArchitectureManager @JvmOverloads constructor(
      * the same OpMode — actors and dataflow would advance twice per loop.
      * Those converter streams are for OpModes that drive everything
      * through the stream scheduler instead of [tickAll].
+     *
+     * Loop time is measured every tick (see [lastLoopTimeMs]); a tick
+     * over [loopOverrunThresholdMs] logs a throttled WARN under
+     * [BAType.FTC] and raises [BAFault.LOOP_OVERRUN].
      */
     fun tickAll() {
-        trees.forEach { it.tick() }
-        machines.forEach { it.update() }
-        scheduler.execute()
-        StreamScheduler.getInstance().execute()
-        Actors.tick()
-        Dataflow.tick()
-        agents.forEach { it.tick() }
+        val startNanos = clock.nowNanos()
+        try {
+            trees.forEach { it.tick() }
+            machines.forEach { it.update() }
+            scheduler.execute()
+            StreamScheduler.getInstance().execute()
+            Actors.tick()
+            Dataflow.tick()
+            agents.forEach { it.tick() }
+        } finally {
+            recordLoopTime(clock.nowNanos() - startNanos)
+        }
+    }
+
+    /**
+     * Loop-time bookkeeping for [tickAll]: updates last/max loop
+     * time, and when a tick runs over [loopOverrunThresholdMs],
+     * raises [BAFault.LOOP_OVERRUN] and logs a WARN under
+     * [BAType.FTC] (caption `com.rmsftc.ftc: Loop Overrun`), throttled
+     * to at most one line per second so a slow loop cannot flood
+     * telemetry with its own warnings. The next on-time loop clears
+     * the fault; the count keeps every overrun. Runs even when the
+     * tick threw, so a crashing tick's time is still recorded.
+     */
+    private fun recordLoopTime(elapsedNanos: Long) {
+        val elapsedMs = elapsedNanos / 1_000_000.0
+        lastLoopTimeMsValue = elapsedMs
+        if (elapsedMs > maxLoopTimeMsValue) {
+            maxLoopTimeMsValue = elapsedMs
+        }
+        val threshold = loopOverrunThresholdMsValue
+        if (threshold <= 0) {
+            return
+        }
+        if (elapsedMs > threshold) {
+            loopOverrunCountValue++
+            Faults.raise(
+                BAFault.LOOP_OVERRUN,
+                "loop ${formatMs(elapsedMs)} ms over ${threshold} ms threshold"
+            )
+            val nowNanos = clock.nowNanos()
+            if (lastOverrunLogNanos == Long.MIN_VALUE ||
+                nowNanos - lastOverrunLogNanos >= OVERRUN_LOG_INTERVAL_NANOS
+            ) {
+                lastOverrunLogNanos = nowNanos
+                FtcLog.warn(
+                    "com.rmsftc.ftc: Loop Overrun",
+                    "tickAll took ${formatMs(elapsedMs)} ms " +
+                        "(threshold ${threshold} ms, " +
+                        "overruns $loopOverrunCountValue, " +
+                        "max ${formatMs(maxLoopTimeMsValue)} ms)"
+                )
+            }
+        } else {
+            Faults.clear(BAFault.LOOP_OVERRUN)
+        }
+    }
+
+    private fun formatMs(ms: Double): String =
+        String.format(Locale.US, "%.1f", ms)
+
+    /**
+     * How long [tickAll] may take before it counts as a loop
+     * overrun (WARN log, throttled to 1/second, plus the
+     * [BAFault.LOOP_OVERRUN] fault). Default
+     * [DEFAULT_LOOP_OVERRUN_THRESHOLD_MS] ms. Set 0 to disable
+     * overrun detection; [lastLoopTimeMs]/[maxLoopTimeMs] keep
+     * updating either way. Negative values are rejected.
+     */
+    fun setLoopOverrunThresholdMs(thresholdMs: Long) {
+        require(thresholdMs >= 0) {
+            "loop overrun threshold must be 0 (disabled) or more, " +
+                "got $thresholdMs"
+        }
+        loopOverrunThresholdMsValue = thresholdMs
+    }
+
+    /** The current loop-overrun threshold in ms (0 = disabled). */
+    fun loopOverrunThresholdMs(): Long = loopOverrunThresholdMsValue
+
+    /** How long the most recent [tickAll] took, in ms (0 before the first). */
+    fun lastLoopTimeMs(): Double = lastLoopTimeMsValue
+
+    /** The slowest [tickAll] since construction/[resetLoopStats], in ms. */
+    fun maxLoopTimeMs(): Double = maxLoopTimeMsValue
+
+    /** How many [tickAll] calls ran over the threshold. */
+    fun loopOverrunCount(): Long = loopOverrunCountValue
+
+    /** Zeroes last/max loop time and the overrun count. */
+    fun resetLoopStats() {
+        lastLoopTimeMsValue = 0.0
+        maxLoopTimeMsValue = 0.0
+        loopOverrunCountValue = 0
+        lastOverrunLogNanos = Long.MIN_VALUE
     }
 
     /**
@@ -364,6 +496,11 @@ class ArchitectureManager @JvmOverloads constructor(
     fun agent(agent: GoapAgent): GoapAgent {
         if (agent !in agents) {
             agents.add(agent)
+        } else {
+            FtcLog.warn(
+                "com.rmsftc.ftc: Duplicate Agent",
+                "agent already registered; registering it again is a no-op"
+            )
         }
         return agent
     }
@@ -399,16 +536,21 @@ class ArchitectureManager @JvmOverloads constructor(
      * call are dead afterward — rebuild them for the next run.
      */
     fun invalidateAll() {
+        FtcLog.info(
+            "com.rmsftc.ftc: Manager Invalidate",
+            "invalidateAll: ${trees.size} tree(s), ${machines.size} " +
+                "machine(s), ${agents.size} agent(s)"
+        )
         runAllCleanup(
-            { trees.forEach { it.invalidate() } },
-            { machines.forEach { it.stop() } },
-            { scheduler.reset() },
-            { StreamScheduler.getInstance().reset() },
-            { Actors.reset() },
-            { Dataflow.reset() },
-            { agents.clear() },
-            { gamepadTriggerCache.clear() },
-            { gamepadStreamTriggerCache.clear() }
+            "trees" to { trees.forEach { it.invalidate() } },
+            "machines" to { machines.forEach { it.stop() } },
+            "cmd1 scheduler" to { scheduler.reset() },
+            "cmd2 scheduler" to { StreamScheduler.getInstance().reset() },
+            "actors" to { Actors.reset() },
+            "dataflow" to { Dataflow.reset() },
+            "agents" to { agents.clear() },
+            "gamepad triggers" to { gamepadTriggerCache.clear() },
+            "gamepad stream triggers" to { gamepadStreamTriggerCache.clear() }
         )
     }
 
@@ -420,26 +562,39 @@ class ArchitectureManager @JvmOverloads constructor(
      * are dropped. Every step runs even if an earlier one throws.
      */
     fun resetAll() {
+        FtcLog.info(
+            "com.rmsftc.ftc: Manager Reset",
+            "resetAll: ${trees.size} tree(s), ${machines.size} " +
+                "machine(s), ${agents.size} agent(s) dropped"
+        )
         runAllCleanup(
-            { trees.forEach { it.reset() } },
-            { machines.forEach { it.reset() } },
-            { scheduler.reset() },
-            { StreamScheduler.getInstance().reset() },
-            { Actors.reset() },
-            { Dataflow.reset() },
-            { agents.clear() },
-            { gamepadTriggerCache.clear() },
-            { gamepadStreamTriggerCache.clear() }
+            "trees" to { trees.forEach { it.reset() } },
+            "machines" to { machines.forEach { it.reset() } },
+            "cmd1 scheduler" to { scheduler.reset() },
+            "cmd2 scheduler" to { StreamScheduler.getInstance().reset() },
+            "actors" to { Actors.reset() },
+            "dataflow" to { Dataflow.reset() },
+            "agents" to { agents.clear() },
+            "gamepad triggers" to { gamepadTriggerCache.clear() },
+            "gamepad stream triggers" to { gamepadStreamTriggerCache.clear() }
         )
     }
 
-    /** Runs every cleanup step, then rethrows the first failure, if any. */
-    private fun runAllCleanup(vararg steps: () -> Unit) {
+    /**
+     * Runs every cleanup step, logging each failure, then rethrows the
+     * first one, if any. Failures past the first would otherwise be
+     * swallowed, so each is logged at ERROR with its step name.
+     */
+    private fun runAllCleanup(vararg steps: Pair<String, () -> Unit>) {
         var failure: Throwable? = null
-        for (step in steps) {
+        for ((name, step) in steps) {
             try {
                 step()
             } catch (t: Throwable) {
+                FtcLog.error(
+                    "com.rmsftc.ftc: Cleanup Error",
+                    "cleanup step '$name' threw: $t"
+                )
                 if (failure == null) {
                     failure = t
                 }
@@ -449,28 +604,121 @@ class ArchitectureManager @JvmOverloads constructor(
     }
 
     /**
-     * Routes every module's log hook into FTCUtils' Logger, so cmd2,
-     * actors, dataflow, and GOAP events land in the same log systems as
-     * everything else. Call once, e.g. in build().
+     * Routes every module's log events into FTCUtils' Logger under its
+     * [BAType], with every type enabled: each module's sink is pointed
+     * at Logger (cmd1, fsm, and behaviorTrees included, so their events
+     * carry their type instead of the untagged default), and every
+     * [BAType]'s DEBUG/INFO events are opted in. Call once, e.g. in
+     * build(). For quiet-by-default telemetry, use [enableLogging]
+     * instead; to enable only some types' info events, use
+     * [wireLogging] with types.
      */
     fun wireLogging() {
-        Cmd2Log.setSink { caption, message ->
-            Logger.log(caption, message)
-        }
-        ActorsLog.setSink { caption, message ->
-            Logger.log(caption, message)
-        }
-        DataflowLog.setSink { caption, message ->
-            Logger.log(caption, message)
-        }
-        GoapLog.setSink { caption, message ->
-            Logger.log(caption, message)
-        }
+        wireLogging(*BAType.values())
     }
 
     /**
-     * Logs to telemetry: attaches a [LogSystem] that writes every log line
-     * (tree, machine, and command events) to the OpMode telemetry.
+     * [wireLogging] with type filtering: only [types]' DEBUG/INFO
+     * events reach Logger's sinks; WARN and ERROR from every type
+     * always pass, so a quiet configuration never hides a problem.
+     * `wireLogging(BAType.CMD2, BAType.GOAP)` enables just those two
+     * modules' info events. The filtering itself is FTCUtils Logger's
+     * type filter, so it applies to every attached log system (not
+     * just telemetry) and `Logger.enableType(BAType.FSM)` can opt
+     * another type in later. Only [BAType] values are touched; types
+     * you enabled yourself stay enabled.
+     */
+    fun wireLogging(vararg types: BAType) {
+        Cmd1Log.setTypedSink { _, level, caption, message ->
+            Logger.log(BAType.CMD1, FtcLogLevel.valueOf(level.name), caption, message)
+        }
+        Cmd2Log.setTypedSink { type, level, caption, message ->
+            Logger.log(
+                if (type.name == "DSL") BAType.DSL else BAType.CMD2,
+                FtcLogLevel.valueOf(level.name), caption, message
+            )
+        }
+        FsmLog.setTypedSink { _, level, caption, message ->
+            Logger.log(BAType.FSM, FtcLogLevel.valueOf(level.name), caption, message)
+        }
+        TreesLog.setTypedSink { _, level, caption, message ->
+            Logger.log(BAType.TREES, FtcLogLevel.valueOf(level.name), caption, message)
+        }
+        DataflowLog.setTypedSink { _, level, caption, message ->
+            Logger.log(BAType.DATAFLOW, FtcLogLevel.valueOf(level.name), caption, message)
+        }
+        ActorsLog.setTypedSink { _, level, caption, message ->
+            Logger.log(BAType.ACTORS, FtcLogLevel.valueOf(level.name), caption, message)
+        }
+        GoapLog.setTypedSink { _, level, caption, message ->
+            Logger.log(BAType.GOAP, FtcLogLevel.valueOf(level.name), caption, message)
+        }
+        // Logger's type filter is the authority once wired; clear any
+        // module-local filtering so the two never disagree.
+        Cmd1Log.setEnabledTypes(*Cmd1LogType.values())
+        Cmd2Log.setEnabledTypes(*Cmd2LogType.values())
+        FsmLog.setEnabledTypes(*FsmLogType.values())
+        TreesLog.setEnabledTypes(*TreesLogType.values())
+        DataflowLog.setEnabledTypes(*DataflowLogType.values())
+        ActorsLog.setEnabledTypes(*ActorsLogType.values())
+        GoapLog.setEnabledTypes(*GoapLogType.values())
+        val enabled = types.toSet()
+        for (type in BAType.values()) {
+            Logger.setTypeEnabled(type, type in enabled)
+        }
+        wireFaults()
+    }
+
+    /**
+     * Routes every module's named faults into the [Faults] registry:
+     * cmd1/cmd2 scheduler rejections, actor dead letters, and GOAP
+     * no-plan raise their [BAFault] (counted, active until the module
+     * recovers). [wireLogging] and [enableLogging] call this for you;
+     * call it alone to get fault counts without touching log wiring.
+     * Quiet: only fault transitions log — read
+     * `Faults.telemetryLine()` for the one-line summary.
+     */
+    fun wireFaults() {
+        Cmd1Faults.setSink(object : com.rmsftc.cmd1.logging.Faults.Sink {
+            override fun raise(
+                fault: com.rmsftc.cmd1.logging.Fault, detail: String
+            ) = Faults.raise(BAFault.CMD1_COMMAND_REJECTED, detail)
+
+            override fun clear(fault: com.rmsftc.cmd1.logging.Fault) =
+                Faults.clear(BAFault.CMD1_COMMAND_REJECTED)
+        })
+        Cmd2Faults.setSink(object : com.rmsftc.cmd2.logging.Faults.Sink {
+            override fun raise(
+                fault: com.rmsftc.cmd2.logging.Fault, detail: String
+            ) = Faults.raise(BAFault.CMD2_COMMAND_REJECTED, detail)
+
+            override fun clear(fault: com.rmsftc.cmd2.logging.Fault) =
+                Faults.clear(BAFault.CMD2_COMMAND_REJECTED)
+        })
+        ActorsFaults.setSink(object : com.rmsftc.actors.logging.Faults.Sink {
+            override fun raise(
+                fault: com.rmsftc.actors.logging.Fault, detail: String
+            ) = Faults.raise(BAFault.ACTOR_DEAD_LETTER, detail)
+
+            override fun clear(fault: com.rmsftc.actors.logging.Fault) =
+                Faults.clear(BAFault.ACTOR_DEAD_LETTER)
+        })
+        GoapFaults.setSink(object : com.rmsftc.goap.logging.Faults.Sink {
+            override fun raise(
+                fault: com.rmsftc.goap.logging.Fault, detail: String
+            ) = Faults.raise(BAFault.GOAP_NO_PLAN, detail)
+
+            override fun clear(fault: com.rmsftc.goap.logging.Fault) =
+                Faults.clear(BAFault.GOAP_NO_PLAN)
+        })
+    }
+
+    /**
+     * Logs to telemetry: attaches FTCUtils' telemetry log sink
+     * ([LogSinks.telemetry]), which writes every event that reaches
+     * Logger to the OpMode telemetry as `[LEVEL TYPE] data`. This
+     * alone does not change type filtering; [enableLogging] is the
+     * one-call quiet-by-default setup.
      *
      * Only one telemetry logger is attached at a time: calling this again
      * (on this manager or a new one, e.g. next OpMode run) detaches the
@@ -479,9 +727,7 @@ class ArchitectureManager @JvmOverloads constructor(
      * early.
      */
     fun telemetryLogger(telemetry: Telemetry): LogSystem {
-        val logger = LogSystem { caption, data, timeStampMS ->
-            telemetry.addData("$caption ($timeStampMS)", data)
-        }
+        val logger = LogSinks.telemetry(telemetry)
         synchronized(ArchitectureManager::class.java) {
             currentTelemetryLogger?.let(Logger::removeLogger)
             Logger.attachLogger(logger)
@@ -491,17 +737,136 @@ class ArchitectureManager @JvmOverloads constructor(
     }
 
     /**
-     * One-call logging setup: [wireLogging] (route every module's log hook
-     * into FTCUtils' Logger) plus [telemetryLogger] (write log lines to
-     * [telemetry]). Call once, e.g. in `build()`. Returns the telemetry
-     * logger; calling again replaces it (see [telemetryLogger]).
+     * One-call logging setup, quiet by default: [wireLogging] with no
+     * types enabled (only WARN and ERROR events from any module, plus
+     * untagged UTILITY events, reach the sinks) plus [telemetryLogger]
+     * (write log lines to [telemetry]). Call once, e.g. in `build()`.
+     * Returns the telemetry logger; calling again replaces it (see
+     * [telemetryLogger]).
+     *
+     * To watch a module's lifecycle events too, opt its type in:
+     * `enableLogging(telemetry, BAType.CMD2, BAType.GOAP)`.
      */
     fun enableLogging(telemetry: Telemetry): LogSystem {
-        wireLogging()
+        wireLogging(*emptyArray<BAType>())
         return telemetryLogger(telemetry)
     }
 
+    /**
+     * [enableLogging] with [types] opted in: those types' DEBUG/INFO
+     * events reach telemetry as well as every type's WARN/ERROR.
+     * `enableLogging(telemetry, BAType.CMD1)` watches cmd1 command
+     * lifecycle; everything else stays quiet unless it warns or fails.
+     */
+    fun enableLogging(telemetry: Telemetry, vararg types: BAType): LogSystem {
+        wireLogging(*types)
+        return telemetryLogger(telemetry)
+    }
+
+    /**
+     * [enableLogging] with the crash-capture option:
+     * `enableLogging(telemetry, true, BAType.CMD2)` also installs
+     * [CrashCapture] (FTCUtils crash capture logs/flushes/chains,
+     * and [BAFault.CRASH] raises). Crash capture is off unless asked for here
+     * or via [installCrashCapture] — quiet defaults. Passing false
+     * leaves any existing installation alone (use
+     * `CrashCapture.uninstall()` to remove it).
+     */
+    fun enableLogging(
+        telemetry: Telemetry,
+        crashCapture: Boolean,
+        vararg types: BAType
+    ): LogSystem {
+        if (crashCapture) {
+            installCrashCapture()
+        }
+        return enableLogging(telemetry, *types)
+    }
+
+    /**
+     * Opts in to crash capture without touching log wiring: see
+     * [CrashCapture]. Idempotent.
+     */
+    fun installCrashCapture() {
+        CrashCapture.install()
+    }
+
+    /**
+     * Logs a one-line session header (caption
+     * `com.rmsftc.ftc: Session`): OpMode name, wall-clock start time,
+     * which [BAType]s are opted in, and the current fault line. Call
+     * once after [enableLogging], e.g. in `build()`; [ArchitecturalOpMode]
+     * calls it for you after `build()`. The header is untagged
+     * (UTILITY) INFO, so it reaches telemetry/file sinks even in the
+     * quiet configuration — that is the point of a header — while
+     * everything else stays filtered. Returns the header text.
+     */
+    fun logSessionHeader(opModeName: String): String {
+        val header = sessionHeader(opModeName)
+        Logger.info("com.rmsftc.ftc: Session", header)
+        return header
+    }
+
+    /** The session-header text [logSessionHeader] logs, without logging it. */
+    fun sessionHeader(opModeName: String): String {
+        val enabled = BAType.values().filter { Logger.isTypeEnabled(it) }
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+            .format(Date())
+        return "opMode=$opModeName, started=$stamp, " +
+            "enabledTypes=" +
+            (if (enabled.isEmpty()) "none (quiet)"
+             else enabled.joinToString(",") { it.label() }) +
+            ", " + Faults.telemetryLine()
+    }
+
+    /**
+     * The per-OpMode log file name for a session starting now
+     * (FTCUtils [LogSession] naming:
+     * `yyyy-MM-dd_HHmmss_<OpMode>.log`, name sanitized), so each run
+     * gets its own file instead of one growing log.
+     */
+    fun sessionLogFileName(opModeName: String): String =
+        LogSession(opModeName).fileName()
+
+    /**
+     * Attaches a per-OpMode file log (FTCUtils [FileLogSystem] for a
+     * [LogSession]) under `/sdcard/FIRST/`, named by
+     * [sessionLogFileName] with the session header (start time,
+     * OpMode) at the top of the file. The file gets exactly what
+     * telemetry gets (quiet filtering applies), flushed per line, so
+     * a crash keeps its tail. Keep the returned sink and `close()` it
+     * at OpMode stop (after `Logger.removeLogger(it)`). Returns null
+     * — and logs a WARN — if the file cannot be opened; file logging
+     * must not crash the OpMode. Opt-in only: nothing calls this for
+     * you. For battery/version metadata in the header, attach
+     * FTCUtils' `LogSinks.sessionFile(hardwareMap, name)` directly.
+     */
+    fun enableFileLogging(opModeName: String): FileLogSystem? =
+        enableFileLogging(opModeName, File("/sdcard/FIRST"))
+
+    /** [enableFileLogging] into a chosen [directory] (tests, other storage). */
+    fun enableFileLogging(opModeName: String, directory: File): FileLogSystem? {
+        val session = LogSession(opModeName)
+        return try {
+            val sink = FileLogSystem.forSession(directory, session)
+            Logger.attachLogger(sink)
+            sink
+        } catch (e: IOException) {
+            FtcLog.warn(
+                "com.rmsftc.ftc: File Log",
+                "could not open log file ${session.fileIn(directory)}: $e"
+            )
+            null
+        }
+    }
+
     companion object {
+        /** Default [loopOverrunThresholdMs]: a tick over this many ms is an overrun. */
+        const val DEFAULT_LOOP_OVERRUN_THRESHOLD_MS: Long = 50
+
+        /** Minimum spacing between loop-overrun WARN lines. */
+        private const val OVERRUN_LOG_INTERVAL_NANOS: Long = 1_000_000_000L
+
         /** The one attached telemetry logger, if any (see [telemetryLogger]). */
         @Volatile
         private var currentTelemetryLogger: LogSystem? = null

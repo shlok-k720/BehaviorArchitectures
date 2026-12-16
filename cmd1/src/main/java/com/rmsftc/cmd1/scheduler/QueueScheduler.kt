@@ -6,7 +6,9 @@ import com.rmsftc.cmd1.ScheduleResult
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.utils.blackboard.Blackboard
-import com.rmsftc.utils.logger.Logger
+import com.rmsftc.cmd1.logging.Fault
+import com.rmsftc.cmd1.logging.Faults
+import com.rmsftc.cmd1.logging.Log
 import java.util.ArrayDeque
 import java.util.Queue
 
@@ -34,11 +36,20 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
     override fun schedule(command: ICommand): ScheduleResult {
         ComposedCommands.requireSchedulable(command)
         if (commandQueue.contains(command) || suspended.contains(command)) {
+            Log.warn(
+                Captions.CMD_REJECTED,
+                "name=${command.name},reason=${ScheduleResult.ALREADY_RUNNING}"
+            )
+            Faults.raise(
+                Fault.COMMAND_REJECTED,
+                "name=${command.name},reason=${ScheduleResult.ALREADY_RUNNING}"
+            )
             return ScheduleResult.ALREADY_RUNNING
         }
         (command as? Command)?.attachBlackboard(blackboard)
         commandQueue.add(command)
-        Logger.log(Captions.CMD_SCHEDULED, "name=${command.name}")
+        Faults.clear(Fault.COMMAND_REJECTED)
+        Log.info(Captions.CMD_SCHEDULED, "name=${command.name}")
         return ScheduleResult.QUEUED
     }
 
@@ -48,10 +59,15 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
             commandQueue.add(suspended.removeFirst())
         }
         val command = commandQueue.firstOrNull() ?: return
-        val running = command.execute()
+        val running = try {
+            command.execute()
+        } catch (t: Throwable) {
+            Log.error(Captions.CMD_ERROR, "name=${command.name},error=$t")
+            throw t
+        }
         if (!running && commandQueue.peek() === command) {
             commandQueue.remove()
-            Logger.log(Captions.CMD_FINISHED, "name=${command.name}")
+            Log.info(Captions.CMD_FINISHED, "name=${command.name}")
         }
     }
 
@@ -61,7 +77,7 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
         val wasQueued = commandQueue.remove(command) || suspended.remove(command)
         if (wasQueued) {
             command.invalidate()
-            Logger.log(Captions.CMD_CANCELLED, "name=${command.name}")
+            Log.info(Captions.CMD_CANCELLED, "name=${command.name}")
         }
     }
 

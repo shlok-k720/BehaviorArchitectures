@@ -55,6 +55,19 @@ import java.util.function.BooleanSupplier;
  * Commands built in {@link #build} with {@code manager.commands(...)} are
  * scheduled immediately and start running on the first loop tick.
  *
+ * <p>Logging: init/start/stop are logged at INFO and failures at ERROR
+ * under {@code BAType.FTC} (see {@link BAType}); they reach telemetry
+ * when {@code manager.enableLogging(telemetry, BAType.FTC)} is called
+ * in {@link #build}, and failures reach it even without the opt-in,
+ * because WARN/ERROR always pass. Nothing is logged per loop. The
+ * {@link Faults} registry is reset at init (counts are per run), and
+ * a one-line session header is logged right after {@link #build} —
+ * after any {@code enableLogging} call there has attached its sinks —
+ * so telemetry/file logs start with the OpMode name, start time, and
+ * opted-in types. Crash capture and file logging stay opt-in (see
+ * {@code manager.enableLogging(telemetry, true, ...)} and
+ * {@code manager.enableFileLogging(name)} in {@link #build}).
+ *
  * <p>Stop and exception safety: if stop is pressed during init,
  * {@link #onStart} and {@code manager.startAll()} never run. Whatever
  * happens — normal stop, stop during init, or an exception from any hook
@@ -160,10 +173,14 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
     @Override
     public final void runOpMode() {
         stopRan = false;
+        Faults.reset();
+        FtcLog.info("com.rmsftc.ftc: OpMode Init",
+                getClass().getSimpleName() + " init");
         Throwable failure = null;
         try {
             onInit();
             build(manager);
+            manager.logSessionHeader(getClass().getSimpleName());
             runInitLoop(this::opModeInInit);
             waitForStart();
             runLoop(this::opModeIsActive);
@@ -181,6 +198,10 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
             } else {
                 failure.addSuppressed(t);
             }
+        }
+        if (failure != null) {
+            FtcLog.error("com.rmsftc.ftc: OpMode Error",
+                    getClass().getSimpleName() + " failed: " + failure);
         }
         if (failure instanceof RuntimeException) {
             throw (RuntimeException) failure;
@@ -221,7 +242,14 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
     void runLoop(BooleanSupplier active) {
         Throwable failure = null;
         try {
+            if (!active.getAsBoolean()) {
+                FtcLog.warn("com.rmsftc.ftc: OpMode Stopped",
+                        getClass().getSimpleName()
+                                + " stopped during init; start skipped");
+            }
             if (active.getAsBoolean()) {
+                FtcLog.info("com.rmsftc.ftc: OpMode Start",
+                        getClass().getSimpleName() + " started");
                 onStart();
                 // Stop may have been pressed inside onStart: do not
                 // start machines (or tick) for a dead OpMode.
@@ -268,6 +296,8 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
             return;
         }
         stopRan = true;
+        FtcLog.info("com.rmsftc.ftc: OpMode Stopped",
+                getClass().getSimpleName() + " stopping");
         Throwable failure = null;
         try {
             manager.invalidateAll();
@@ -309,6 +339,8 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
      * a case that detects a fault).
      */
     public void interrupt() {
+        FtcLog.warn("com.rmsftc.ftc: OpMode Interrupted",
+                getClass().getSimpleName() + " interrupt() called");
         try {
             manager.invalidateAll();
         } finally {

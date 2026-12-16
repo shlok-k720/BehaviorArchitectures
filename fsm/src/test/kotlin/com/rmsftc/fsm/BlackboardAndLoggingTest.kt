@@ -104,7 +104,7 @@ class BlackboardAndLoggingTest {
     }
 
     @Test
-    fun `stop logs the exit`() {
+    fun `stop logs the exit and the stop`() {
         val a = TestCase(State.of("a"))
         val m = StateMachine(a)
         m.start()
@@ -112,7 +112,8 @@ class BlackboardAndLoggingTest {
         assertEquals(
             listOf(
                 Captions.FSM_STATE_ENTERED to "state=a",
-                Captions.FSM_STATE_EXITED to "state=a"
+                Captions.FSM_STATE_EXITED to "state=a",
+                Captions.FSM_STOPPED to "state=a"
             ),
             events
         )

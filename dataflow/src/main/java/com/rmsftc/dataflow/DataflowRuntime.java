@@ -29,7 +29,15 @@ public final class DataflowRuntime implements IDataflowRuntime {
     public void tick() {
         tickId++;
         for (Node<?> node : new ArrayList<>(subscribed)) {
-            node.evaluateSubscription();
+            try {
+                node.evaluateSubscription();
+            } catch (RuntimeException e) {
+                Log.error("dataflow", "subscribed node "
+                        + (node.name() != null ? "'" + node.name() + "' "
+                                : "(unnamed) ")
+                        + "threw on tick " + tickId + ": " + e);
+                throw e;
+            }
         }
     }
 
@@ -48,13 +56,18 @@ public final class DataflowRuntime implements IDataflowRuntime {
      */
     @Override
     public void reset() {
-        Log.log("dataflow", "reset " + resetters.size() + " stateful nodes");
+        Log.info("dataflow", "reset " + resetters.size()
+                + " stateful nodes, " + subscribed.size()
+                + " subscriptions, " + named.size() + " named nodes");
         RuntimeException failure = null;
         try {
             for (Runnable resetter : new ArrayList<>(resetters)) {
                 try {
                     resetter.run();
                 } catch (RuntimeException e) {
+                    // Every resetter runs; failures beyond the first are
+                    // logged here since only the first is rethrown.
+                    Log.error("dataflow", "resetter threw during reset: " + e);
                     if (failure == null) {
                         failure = e;
                     }
@@ -86,6 +99,15 @@ public final class DataflowRuntime implements IDataflowRuntime {
     public void registerNamed(Node<?> node) {
         Objects.requireNonNull(node, "node");
         if (!named.contains(node)) {
+            for (Node<?> existing : named) {
+                if (node.name() != null
+                        && node.name().equals(existing.name())) {
+                    Log.warn("dataflow", "duplicate node name '"
+                            + node.name() + "': dump() keeps only one"
+                            + " value per name");
+                    break;
+                }
+            }
             named.add(node);
         }
     }

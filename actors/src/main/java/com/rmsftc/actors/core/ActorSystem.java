@@ -1,5 +1,7 @@
 package com.rmsftc.actors.core;
 
+import com.rmsftc.actors.logging.Fault;
+import com.rmsftc.actors.logging.Faults;
 import com.rmsftc.actors.logging.Log;
 
 import com.rmsftc.actors.messaging.DeadLetter;
@@ -23,9 +25,16 @@ public final class ActorSystem implements IActorSystem {
     public <M> ActorRef<M> spawn(Actor<M> actor) {
         Validate.requireNonNull("actor", actor,
                 "pass the actor to spawn, e.g. system.spawn(new ShooterActor())");
+        boolean respawn = actor.isStopped();
+        boolean known = actors.contains(actor);
         actor.attach(this);
-        if (!actors.contains(actor)) {
+        if (!known) {
             actors.add(actor);
+        }
+        if (respawn) {
+            Log.info("actors", actor.getName() + " respawned");
+        } else if (!known) {
+            Log.info("actors", actor.getName() + " spawned");
         }
         return actor.ref();
     }
@@ -40,11 +49,15 @@ public final class ActorSystem implements IActorSystem {
 
     @Override
     public void reset() {
+        Log.info("actors", "reset: stopping " + actors.size()
+                + " actor(s), clearing " + deadLetters.size()
+                + " dead letter(s)");
         for (Actor<?> actor : new ArrayList<>(actors)) {
             actor.stop();
         }
         actors.clear();
         deadLetters.clear();
+        Faults.clear(Fault.DEAD_LETTER);
     }
 
     /**
@@ -78,11 +91,15 @@ public final class ActorSystem implements IActorSystem {
 
     void deadLetter(String recipient, Object message, String reason) {
         deadLetters.add(new DeadLetter(recipient, message, reason));
-        Log.log("actors", "dead letter to " + recipient + ": " + reason);
+        Log.warn("actors", "dead letter to " + recipient + ": " + reason);
+        Faults.raise(Fault.DEAD_LETTER,
+                "dead letter to " + recipient + ": " + reason);
     }
 
     void reportFailure(String actor, Object message, RuntimeException failure) {
         deadLetters.add(new DeadLetter(actor, message, "handler threw: " + failure));
-        Log.log("actors", actor + " handler threw: " + failure);
+        Log.error("actors", actor + " handler threw: " + failure);
+        Faults.raise(Fault.DEAD_LETTER,
+                actor + " handler threw: " + failure);
     }
 }

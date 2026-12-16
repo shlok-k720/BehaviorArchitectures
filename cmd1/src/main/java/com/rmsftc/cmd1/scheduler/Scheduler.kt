@@ -10,7 +10,9 @@ import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.cmd1.trigger.Trigger
 import com.rmsftc.utils.blackboard.Blackboard
-import com.rmsftc.utils.logger.Logger
+import com.rmsftc.cmd1.logging.Fault
+import com.rmsftc.cmd1.logging.Faults
+import com.rmsftc.cmd1.logging.Log
 import java.util.ArrayDeque
 import java.util.function.BooleanSupplier
 import com.rmsftc.utils.Clock
@@ -72,10 +74,10 @@ class Scheduler @JvmOverloads constructor(
         if (running.contains(command) || queued.contains(command) ||
             suspended.contains(command)
         ) {
-            return ScheduleResult.ALREADY_RUNNING
+            return rejected(command, ScheduleResult.ALREADY_RUNNING)
         }
         if (!isOpModeActive.asBoolean && !command.runsWhenDisabled) {
-            return ScheduleResult.REJECTED_WHILE_DISABLED
+            return rejected(command, ScheduleResult.REJECTED_WHILE_DISABLED)
         }
         val holders = conflictingHolders(command)
         if (holders.isEmpty()) {
@@ -84,22 +86,31 @@ class Scheduler @JvmOverloads constructor(
         }
         val incomingPriority = command.priority
         if (holders.any { it.priority > incomingPriority }) {
-            return parkOrReject(command, ScheduleResult.BLOCKED_BY_HIGHER_PRIORITY)
+            return parkOrReject(command, ScheduleResult.BLOCKED_BY_HIGHER_PRIORITY, holders)
         }
         if (holders.any {
                 it.priority == incomingPriority &&
                     it.interruptionBehavior == InterruptionBehavior.CANCEL_INCOMING
             }
         ) {
-            return parkOrReject(command, ScheduleResult.REJECTED_BY_RUNNING_COMMAND)
+            return parkOrReject(command, ScheduleResult.REJECTED_BY_RUNNING_COMMAND, holders)
         }
         if (holders.any { it.priority == incomingPriority }) {
             when (command.conflictBehavior) {
                 ConflictBehavior.CANCEL ->
-                    return ScheduleResult.REJECTED_BY_RUNNING_COMMAND
+                    return rejected(
+                        command,
+                        ScheduleResult.REJECTED_BY_RUNNING_COMMAND,
+                        holders
+                    )
                 ConflictBehavior.QUEUE -> {
                     queued.add(command)
                     conflictQueued.add(command)
+                    Log.info(
+                        Captions.CMD_QUEUED,
+                        "name=${command.name},reason=conflict," +
+                            "holders=${holders.joinToString(",") { it.name }}"
+                    )
                     return ScheduleResult.QUEUED
                 }
                 ConflictBehavior.OVERRIDE -> {}
@@ -123,7 +134,15 @@ class Scheduler @JvmOverloads constructor(
         // Run a snapshot: commands may schedule/cancel others mid-tick.
         running.toList().forEach { command ->
             if (command !in running) return@forEach
-            val stillRunning = command.execute()
+            val stillRunning = try {
+                command.execute()
+            } catch (t: Throwable) {
+                Log.error(
+                    Captions.CMD_ERROR,
+                    "name=${command.name},error=$t"
+                )
+                throw t
+            }
             if (!stillRunning && command in running) {
                 finish(command)
             }
@@ -136,24 +155,24 @@ class Scheduler @JvmOverloads constructor(
         if (running.remove(command)) {
             releaseRequirements(command)
             command.invalidate()
-            Logger.log(Captions.CMD_CANCELLED, "name=${command.name}")
+            Log.info(Captions.CMD_CANCELLED, "name=${command.name}")
             listeners.forEach { it.onCancelled(command) }
         } else if (suspended.remove(command)) {
             // Suspended commands end as interrupted so cleanup runs.
             command.invalidate()
-            Logger.log(Captions.CMD_CANCELLED, "name=${command.name}")
+            Log.info(Captions.CMD_CANCELLED, "name=${command.name}")
             listeners.forEach { it.onCancelled(command) }
         } else if (queued.remove(command)) {
             conflictQueued.remove(command)
             // Never started: drop it without ever calling end().
+            Log.info(Captions.CMD_CANCELLED, "name=${command.name},queued=true")
         }
     }
 
     override fun cancelAll() {
         running.toList().forEach { cancel(it) }
         suspended.toList().forEach { cancel(it) }
-        queued.clear()
-        conflictQueued.clear()
+        queued.toList().forEach { cancel(it) }
     }
 
     override fun isScheduled(command: ICommand): Boolean =
@@ -201,13 +220,44 @@ class Scheduler @JvmOverloads constructor(
         return holders
     }
 
-    private fun parkOrReject(command: ICommand, reason: ScheduleResult): ScheduleResult {
+    private fun parkOrReject(
+        command: ICommand,
+        reason: ScheduleResult,
+        holders: Set<ICommand>
+    ): ScheduleResult {
         return if (command.blockedBehavior == BlockedBehavior.QUEUE) {
             queued.add(command)
+            Log.info(
+                Captions.CMD_QUEUED,
+                "name=${command.name},reason=$reason," +
+                    "holders=${holders.joinToString(",") { it.name }}"
+            )
             ScheduleResult.QUEUED
         } else {
-            reason
+            rejected(command, reason, holders)
         }
+    }
+
+    /** Logs a refused schedule at WARN and returns [reason] unchanged. */
+    private fun rejected(
+        command: ICommand,
+        reason: ScheduleResult,
+        holders: Set<ICommand> = emptySet()
+    ): ScheduleResult {
+        val holderText = if (holders.isEmpty()) {
+            ""
+        } else {
+            ",holders=${holders.joinToString(",") { it.name }}"
+        }
+        Log.warn(
+            Captions.CMD_REJECTED,
+            "name=${command.name},reason=$reason$holderText"
+        )
+        Faults.raise(
+            Fault.COMMAND_REJECTED,
+            "name=${command.name},reason=$reason$holderText"
+        )
+        return reason
     }
 
     private fun start(command: ICommand) {
@@ -216,7 +266,8 @@ class Scheduler @JvmOverloads constructor(
         for (requirement in command.requirements) {
             requirements[requirement] = command
         }
-        Logger.log(Captions.CMD_SCHEDULED, "name=${command.name}")
+        Faults.clear(Fault.COMMAND_REJECTED)
+        Log.info(Captions.CMD_SCHEDULED, "name=${command.name}")
         listeners.forEach { it.onScheduled(command) }
     }
 
@@ -228,11 +279,11 @@ class Scheduler @JvmOverloads constructor(
         if (command.interruptionBehavior == InterruptionBehavior.SUSPEND_SELF) {
             command.suspend()
             suspended.add(command)
-            Logger.log(Captions.CMD_SUSPENDED, "name=${command.name}")
+            Log.info(Captions.CMD_SUSPENDED, "name=${command.name}")
             listeners.forEach { it.onSuspended(command) }
         } else {
             command.invalidate()
-            Logger.log(Captions.CMD_INTERRUPTED, "name=${command.name}")
+            Log.info(Captions.CMD_INTERRUPTED, "name=${command.name}")
             listeners.forEach { it.onInterrupted(command) }
         }
     }
@@ -253,7 +304,7 @@ class Scheduler @JvmOverloads constructor(
                 for (requirement in command.requirements) {
                     requirements[requirement] = command
                 }
-                Logger.log(Captions.CMD_RESUMED, "name=${command.name}")
+                Log.info(Captions.CMD_RESUMED, "name=${command.name}")
                 listeners.forEach { it.onResumed(command) }
             }
         }
@@ -263,7 +314,7 @@ class Scheduler @JvmOverloads constructor(
     private fun finish(command: ICommand) {
         running.remove(command)
         releaseRequirements(command)
-        Logger.log(Captions.CMD_FINISHED, "name=${command.name}")
+        Log.info(Captions.CMD_FINISHED, "name=${command.name}")
         listeners.forEach { it.onFinished(command) }
     }
 
@@ -285,6 +336,10 @@ class Scheduler @JvmOverloads constructor(
             if (!isOpModeActive.asBoolean && !command.runsWhenDisabled) {
                 iterator.remove()
                 conflictQueued.remove(command)
+                Log.warn(
+                    Captions.CMD_CANCELLED,
+                    "name=${command.name},queued=true,reason=disabled"
+                )
                 continue
             }
             val holders = conflictingHolders(command)

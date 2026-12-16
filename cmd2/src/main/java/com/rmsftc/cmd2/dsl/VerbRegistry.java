@@ -1,6 +1,8 @@
 package com.rmsftc.cmd2.dsl;
 
 import com.rmsftc.cmd2.command.Command;
+import com.rmsftc.cmd2.logging.Log;
+import com.rmsftc.cmd2.logging.LogType;
 import com.rmsftc.cmd2.validation.Validate;
 
 import java.util.Collections;
@@ -90,7 +92,7 @@ public final class VerbRegistry {
     public VerbRegistry register(String verb, Function<String[], Command> factory) {
         Validate.name(verb, "VerbRegistry.register verb");
         Validate.notNull(factory, "VerbRegistry.register factory for '" + verb + "'");
-        verbs.put(verb, new Verb(ArgType.ANY, factory));
+        put(verb, new Verb(ArgType.ANY, factory));
         return this;
     }
 
@@ -98,7 +100,7 @@ public final class VerbRegistry {
     public VerbRegistry registerInt(String verb, IntFunction<Command> factory) {
         Validate.name(verb, "VerbRegistry.registerInt verb");
         Validate.notNull(factory, "VerbRegistry.registerInt factory for '" + verb + "'");
-        verbs.put(verb, new Verb(ArgType.INT,
+        put(verb, new Verb(ArgType.INT,
                 args -> factory.apply(Integer.parseInt(args[0]))));
         return this;
     }
@@ -107,7 +109,7 @@ public final class VerbRegistry {
     public VerbRegistry registerLong(String verb, LongFunction<Command> factory) {
         Validate.name(verb, "VerbRegistry.registerLong verb");
         Validate.notNull(factory, "VerbRegistry.registerLong factory for '" + verb + "'");
-        verbs.put(verb, new Verb(ArgType.LONG,
+        put(verb, new Verb(ArgType.LONG,
                 args -> factory.apply(Long.parseLong(args[0]))));
         return this;
     }
@@ -116,7 +118,7 @@ public final class VerbRegistry {
     public VerbRegistry registerDouble(String verb, DoubleFunction<Command> factory) {
         Validate.name(verb, "VerbRegistry.registerDouble verb");
         Validate.notNull(factory, "VerbRegistry.registerDouble factory for '" + verb + "'");
-        verbs.put(verb, new Verb(ArgType.DOUBLE,
+        put(verb, new Verb(ArgType.DOUBLE,
                 args -> factory.apply(Double.parseDouble(args[0]))));
         return this;
     }
@@ -125,7 +127,7 @@ public final class VerbRegistry {
     public VerbRegistry registerBoolean(String verb, Function<Boolean, Command> factory) {
         Validate.name(verb, "VerbRegistry.registerBoolean verb");
         Validate.notNull(factory, "VerbRegistry.registerBoolean factory for '" + verb + "'");
-        verbs.put(verb, new Verb(ArgType.BOOLEAN,
+        put(verb, new Verb(ArgType.BOOLEAN,
                 args -> factory.apply(Boolean.parseBoolean(args[0]))));
         return this;
     }
@@ -134,7 +136,7 @@ public final class VerbRegistry {
     public VerbRegistry registerString(String verb, Function<String, Command> factory) {
         Validate.name(verb, "VerbRegistry.registerString verb");
         Validate.notNull(factory, "VerbRegistry.registerString factory for '" + verb + "'");
-        verbs.put(verb, new Verb(ArgType.STRING, args -> factory.apply(args[0])));
+        put(verb, new Verb(ArgType.STRING, args -> factory.apply(args[0])));
         return this;
     }
 
@@ -142,8 +144,16 @@ public final class VerbRegistry {
     public VerbRegistry registerNoArgs(String verb, Supplier<Command> factory) {
         Validate.name(verb, "VerbRegistry.registerNoArgs verb");
         Validate.notNull(factory, "VerbRegistry.registerNoArgs factory for '" + verb + "'");
-        verbs.put(verb, new Verb(ArgType.NONE, args -> factory.get()));
+        put(verb, new Verb(ArgType.NONE, args -> factory.get()));
         return this;
+    }
+
+    /** Registers, warning if the verb replaces an earlier registration. */
+    private void put(String verb, Verb definition) {
+        if (verbs.put(verb, definition) != null) {
+            Log.warn(LogType.DSL, "dsl", "verb '" + verb
+                    + "' re-registered; the new factory replaces the old one");
+        }
     }
 
     /** All registered verb names, for editors/checkers. */

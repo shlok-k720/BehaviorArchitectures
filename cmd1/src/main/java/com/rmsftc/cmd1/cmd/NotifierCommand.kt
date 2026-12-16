@@ -1,6 +1,8 @@
 package com.rmsftc.cmd1.cmd
 
+import com.rmsftc.cmd1.Captions
 import com.rmsftc.cmd1.EndCondition
+import com.rmsftc.cmd1.logging.Log
 
 /**
  * Runs [toRun] over and over on its own background thread, once every
@@ -20,6 +22,12 @@ class NotifierCommand(
 ) : Command() {
     @Volatile
     private var stopped = true
+
+    // A failing run is logged once per failure streak, not every period:
+    // the first failure is the signal, repeats are spam. A successful
+    // run re-arms the log.
+    @Volatile
+    private var failureLogged = false
     private var thread: Thread? = null
 
     init {
@@ -37,9 +45,16 @@ class NotifierCommand(
             while (!stopped) {
                 try {
                     toRun.run()
+                    failureLogged = false
                 } catch (e: Exception) {
                     // Keep notifying even if one run fails.
-                    e.printStackTrace()
+                    if (!failureLogged) {
+                        failureLogged = true
+                        Log.error(
+                            Captions.CMD_ERROR,
+                            "name=$name,error=$e"
+                        )
+                    }
                 }
                 try {
                     Thread.sleep(periodMs)

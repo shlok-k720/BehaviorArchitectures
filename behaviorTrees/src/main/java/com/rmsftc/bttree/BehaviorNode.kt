@@ -1,7 +1,7 @@
 package com.rmsftc.bttree
 
 import com.rmsftc.utils.blackboard.Blackboard
-import com.rmsftc.utils.logger.Logger
+import com.rmsftc.bttree.logging.Log
 
 abstract class BehaviorNode(val name: String, protected val blackboard: Blackboard) {
     var status: NodeStatus? = null
@@ -27,7 +27,8 @@ abstract class BehaviorNode(val name: String, protected val blackboard: Blackboa
             onEnd()
             started = false
         }
-        logLifecycleEvent(Captions.NODE_TICKED)
+        // No per-tick log: a RUNNING node would log every loop and flood
+        // telemetry. Started/finished bracket the activation instead.
         if (status != NodeStatus.RUNNING) {
             logLifecycleEvent(Captions.NODE_FINISHED)
         }
@@ -99,12 +100,12 @@ abstract class BehaviorNode(val name: String, protected val blackboard: Blackboa
     private fun logLifecycleEvent(caption: String) {
         val type = javaClass.simpleName
         val nodeStatus = status?.name ?: "NONE"
-        Logger.log(caption, "name=$name,type=$type,status=$nodeStatus")
+        Log.info(caption, "name=$name,type=$type,status=$nodeStatus")
     }
 
     protected fun log(data: String) {
         val type = javaClass.simpleName
         val nodeStatus = status?.name ?: "NONE"
-        Logger.log("com.rmsftc.bttree: Manual Node Log", "name=$name,type=$type,status=$nodeStatus,data=$data")
+        Log.info("com.rmsftc.bttree: Manual Node Log", "name=$name,type=$type,status=$nodeStatus,data=$data")
     }
 }

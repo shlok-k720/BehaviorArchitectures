@@ -1,5 +1,7 @@
 package com.rmsftc.actors.core;
 
+import com.rmsftc.actors.logging.Fault;
+import com.rmsftc.actors.logging.Faults;
 import com.rmsftc.actors.logging.Log;
 import com.rmsftc.actors.mailbox.FifoMailbox;
 import com.rmsftc.actors.mailbox.IMailbox;
@@ -219,8 +221,11 @@ public abstract class Actor<M> {
         if (system != null) {
             system.deadLetter(recipient, message, reason);
         } else {
-            Log.log("actors", "dead letter to " + recipient + ": " + reason
+            Log.warn("actors", "dead letter to " + recipient + ": " + reason
                     + " (actor " + name + " was never spawned)");
+            Faults.raise(Fault.DEAD_LETTER, "dead letter to " + recipient
+                    + ": " + reason + " (actor " + name
+                    + " was never spawned)");
         }
     }
 
@@ -296,7 +301,14 @@ public abstract class Actor<M> {
         }
         if (!started) {
             started = true;
-            onStart();
+            try {
+                onStart();
+            } catch (RuntimeException failure) {
+                failures++;
+                Log.error("actors", name + " onStart threw: " + failure);
+                throw failure;
+            }
+            Log.info("actors", name + " started");
         }
         try {
             onTick();
@@ -332,6 +344,7 @@ public abstract class Actor<M> {
 
     /** Applies the supervision strategy. False if processing should stop. */
     private boolean supervise() {
+        Log.warn("actors", name + " supervision: " + supervisionStrategy());
         switch (supervisionStrategy()) {
             case RESUME:
                 return true;
@@ -368,6 +381,7 @@ public abstract class Actor<M> {
     }
 
     void stop() {
+        boolean wasStopped = stopped;
         stopped = true;
         for (Actor<?> child : new ArrayList<>(children)) {
             if (system != null) {
@@ -387,7 +401,16 @@ public abstract class Actor<M> {
         timers.clear();
         if (started) {
             started = false;
-            onStop();
+            try {
+                onStop();
+            } catch (RuntimeException failure) {
+                failures++;
+                Log.error("actors", name + " onStop threw: " + failure);
+                throw failure;
+            }
+        }
+        if (!wasStopped) {
+            Log.info("actors", name + " stopped");
         }
     }
 
