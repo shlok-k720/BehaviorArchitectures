@@ -5,7 +5,6 @@ junit = "4.13.2"
 junitJupiter = "5.10.0"
 junitPlatform = "1.10.0"
 ftc = "12.0.0"
-# FTCUtils v0.2.1: :logger module / LogType / TelemetryLogger rename.
 ftcutils = "v0.2.1"
 sloth = "0.3.2"
 pedropathing = "3.0.2"
