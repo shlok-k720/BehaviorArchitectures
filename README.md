@@ -41,7 +41,7 @@ repositories {
 }
 
 dependencies {
-    implementation("com.github.shlok-k720.BehaviorArchitectures:cmd1:v1.0.2")
+    implementation("com.github.shlok-k720.BehaviorArchitectures:cmd1:v1.2.0")
 }
 ```
 

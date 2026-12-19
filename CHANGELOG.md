@@ -4,15 +4,13 @@ All notable changes to this project are documented here, in Keep a Changelog for
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-18
 
-> **Requires an FTCUtils release containing the `:logger` module,
-> `LogType` interface, fault registry, crash capture, log sessions,
-> daemons, UtilDashboard, MotorEx, and the `TelemetryLogger` rename
-> (after v0.1.4). Until that release lands, the `ftcutils` pin in
-> `gradle/libs.versions.toml` is an unreleased FTCUtils main commit
-> (JitPack commit coordinate) — bump it to the release, and only
-> then release BA.**
+Requires FTCUtils v0.2.0 (the `ftcutils` pin in
+`gradle/libs.versions.toml`): the `:logger` module, `LogType`
+interface, fault registry, crash capture, log sessions, daemons,
+UtilDashboard, MotorEx, and the `TelemetryLogger` rename all come
+from that release.
 
 ### Added
 

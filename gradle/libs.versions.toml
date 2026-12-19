@@ -5,12 +5,8 @@ junit = "4.13.2"
 junitJupiter = "5.10.0"
 junitPlatform = "1.10.0"
 ftc = "12.0.0"
-# WARNING: unreleased FTCUtils main commit, NOT a release. BA main needs
-# the :logger module / LogType interface / TelemetryLogger rename, none of
-# which are in v0.1.4, so the pin is a JitPack commit coordinate until an
-# FTCUtils release containing them lands. Bump to that release (and only
-# then release BA) — see CHANGELOG "Unreleased".
-ftcutils = "927d67a2958abd4b6550cf3b53f832c16b01e243"
+# FTCUtils v0.2.0: :logger module / LogType / TelemetryLogger rename.
+ftcutils = "v0.2.0"
 sloth = "0.3.2"
 pedropathing = "3.0.2"
 
