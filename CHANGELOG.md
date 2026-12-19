@@ -4,6 +4,16 @@ All notable changes to this project are documented here, in Keep a Changelog for
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-19
+
+### Fixed
+
+- FTCUtils pin bumped `v0.2.0` -> `v0.2.1`. FTCUtils v0.2.0's
+  JitPack build failed, so no `logger` artifact was published and
+  BA v1.2.0 could not resolve it; v0.2.1 builds and publishes all
+  modules. No BA API changes from 1.2.0 — use v1.2.1 instead of
+  v1.2.0.
+
 ## [1.2.0] - 2026-12-18
 
 Requires FTCUtils v0.2.0 (the `ftcutils` pin in
