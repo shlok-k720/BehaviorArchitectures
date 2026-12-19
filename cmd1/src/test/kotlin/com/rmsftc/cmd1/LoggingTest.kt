@@ -2,11 +2,11 @@ package com.rmsftc.cmd1
 
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.NotifierCommand
-import com.rmsftc.cmd1.logging.Log
-import com.rmsftc.cmd1.logging.LogLevel
+import com.rmsftc.utils.logger.LogLevel
+import com.rmsftc.utils.logger.Logger
+import com.rmsftc.utils.logger.LogType as FtcLogType
 import com.rmsftc.cmd1.logging.LogType
 import com.rmsftc.cmd1.scheduler.Scheduler
-import com.rmsftc.utils.logger.Logger
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -25,7 +25,7 @@ import java.util.function.BooleanSupplier
 class LoggingTest {
 
     private data class Event(
-        val type: LogType,
+        val type: FtcLogType,
         val level: LogLevel,
         val caption: String,
         val message: String
@@ -37,16 +37,14 @@ class LoggingTest {
     @BeforeEach
     fun capture() {
         Logger.reset()
-        Log.setEnabledTypes(LogType.CMD1)
-        Log.setTypedSink { type, level, caption, message ->
+        Logger.setEnabledTypes(LogType.CMD1)
+        Logger.attachSink { type, level, caption, message ->
             events.add(Event(type, level, caption, message))
         }
     }
 
     @AfterEach
     fun restore() {
-        Log.setTypedSink(null)
-        Log.setEnabledTypes(LogType.CMD1)
         Logger.reset()
     }
 
@@ -137,13 +135,13 @@ class LoggingTest {
 
     @Test
     fun `quiet filter drops info but warn and error always pass`() {
-        Log.setEnabledTypes() // quiet: nothing opted in
+        Logger.setEnabledTypes() // quiet: nothing opted in
         val scheduler = Scheduler()
         val holder = named(RunForeverCommand("arm"), "holder")
         holder.priority = 10
         scheduler.schedule(holder) // INFO scheduled: dropped
         scheduler.schedule(named(RunForeverCommand("arm"), "blocked"))
-        Log.error(Captions.CMD_ERROR, "name=x,error=y")
+        Logger.error(LogType.CMD1, Captions.CMD_ERROR, "name=x,error=y")
 
         assertTrue(events.none { it.level == LogLevel.INFO })
         assertEquals(
@@ -152,14 +150,14 @@ class LoggingTest {
         )
 
         // Opting the type back in restores info events.
-        Log.setEnabledTypes(LogType.CMD1)
+        Logger.setEnabledTypes(LogType.CMD1)
         scheduler.cancel(holder)
         assertTrue(events.any { it.level == LogLevel.INFO })
     }
 
     @Test
     fun `a throwing sink never breaks scheduling`() {
-        Log.setTypedSink { _, _, _, _ -> throw RuntimeException("sink boom") }
+        Logger.attachSink { _, _, _, _ -> throw RuntimeException("sink boom") }
         val scheduler = Scheduler()
         val command = named(RunForeverCommand(), "fine")
         assertEquals(ScheduleResult.SCHEDULED, scheduler.schedule(command))

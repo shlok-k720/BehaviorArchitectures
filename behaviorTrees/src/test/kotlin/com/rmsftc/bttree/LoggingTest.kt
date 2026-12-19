@@ -1,13 +1,13 @@
 package com.rmsftc.bttree
 
-import com.rmsftc.bttree.logging.Log
-import com.rmsftc.bttree.logging.LogLevel
+import com.rmsftc.utils.logger.LogLevel
+import com.rmsftc.utils.logger.Logger
+import com.rmsftc.utils.logger.LogType as FtcLogType
 import com.rmsftc.bttree.logging.LogType
 import com.rmsftc.bttree.nodes.RetryNode
 import com.rmsftc.bttree.nodes.TimeoutNode
 import com.rmsftc.utils.Clock
 import com.rmsftc.utils.blackboard.Blackboard
-import com.rmsftc.utils.logger.Logger
 import com.rmsftc.utils.math.units.NumericalValue
 import com.rmsftc.utils.math.units.basic.TimeUnit
 import org.junit.jupiter.api.AfterEach
@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test
 class LoggingTest {
 
     private data class Event(
-        val type: LogType,
+        val type: FtcLogType,
         val level: LogLevel,
         val caption: String,
         val message: String
@@ -34,16 +34,14 @@ class LoggingTest {
     @BeforeEach
     fun capture() {
         Logger.reset()
-        Log.setEnabledTypes(LogType.TREES)
-        Log.setTypedSink { type, level, caption, message ->
+        Logger.setEnabledTypes(LogType.TREES)
+        Logger.attachSink { type, level, caption, message ->
             events.add(Event(type, level, caption, message))
         }
     }
 
     @AfterEach
     fun restore() {
-        Log.setTypedSink(null)
-        Log.setEnabledTypes(LogType.TREES)
         Logger.reset()
     }
 
@@ -91,7 +89,7 @@ class LoggingTest {
 
     @Test
     fun `quiet filter drops node lifecycle info`() {
-        Log.setEnabledTypes()
+        Logger.setEnabledTypes()
         val node = TestBehaviorNode(
             "quiet", Blackboard(), mutableListOf(NodeStatus.SUCCESS)
         )

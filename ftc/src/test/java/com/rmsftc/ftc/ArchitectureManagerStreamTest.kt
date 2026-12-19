@@ -3,23 +3,19 @@ package com.rmsftc.ftc
 import com.rmsftc.actors.core.Actors
 import com.rmsftc.bttree.NodeStatus
 import com.rmsftc.cmd1.cmd.Commands
-import com.rmsftc.actors.logging.Log as ActorsLog
 import com.rmsftc.cmd2.behavior.CommandLifecycle
 import com.rmsftc.cmd2.behavior.InterruptionBehavior
 import com.rmsftc.cmd2.behavior.ScheduleResult
 import com.rmsftc.cmd2.frp.Stream
-import com.rmsftc.cmd2.logging.Log as Cmd2Log
 import com.rmsftc.cmd2.frp.Streams
 import com.rmsftc.cmd2.requirements.Token
 import com.rmsftc.cmd2.scheduler.Scheduler
 import com.rmsftc.dataflow.Dataflow
 import com.rmsftc.dataflow.Nodes
-import com.rmsftc.dataflow.logging.Log as DataflowLog
 import com.rmsftc.fsm.Case
 import com.rmsftc.fsm.State
 import com.rmsftc.goap.agent.GoapAgent
 import com.rmsftc.goap.core.WorldState
-import com.rmsftc.goap.logging.Log as GoapLog
 import com.rmsftc.utils.logger.Logger
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -284,27 +280,23 @@ class ArchitectureManagerStreamTest {
     }
 
     @Test
-    fun `wireLogging routes module logs into the logger`() {
+    fun `wireLogging enables module types in the logger`() {
         val manager = ArchitectureManager()
         val telemetry = RecordingTelemetry()
         val logger = manager.telemetryLogger(telemetry)
         try {
             manager.wireLogging()
             val before = telemetry.addDataCalls
-            DataflowLog.log("dataflow", "hello")
-            Cmd2Log.log("cmd2", "hello")
-            ActorsLog.log("actors", "hello")
-            GoapLog.log("goap", "hello")
+            Logger.info(com.rmsftc.dataflow.logging.LogType.DATAFLOW, "dataflow", "hello")
+            Logger.info(com.rmsftc.cmd2.logging.LogType.CMD2, "cmd2", "hello")
+            Logger.info(com.rmsftc.actors.logging.LogType.ACTORS, "actors", "hello")
+            Logger.info(com.rmsftc.goap.logging.LogType.GOAP, "goap", "hello")
             assertTrue(
                 telemetry.addDataCalls >= before + 4,
                 "all four module logs reached telemetry, calls=${telemetry.addDataCalls}"
             )
         } finally {
             Logger.removeLogger(logger)
-            DataflowLog.setSink(null)
-            Cmd2Log.setSink(null)
-            ActorsLog.setSink(null)
-            GoapLog.setSink(null)
         }
     }
 }

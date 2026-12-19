@@ -1,19 +1,17 @@
 package com.rmsftc.goap;
 
+import com.rmsftc.utils.logger.Logger;
 import com.rmsftc.goap.agent.GoapAgent;
 import com.rmsftc.goap.agent.GoapGoal;
 import com.rmsftc.goap.core.Fact;
 import com.rmsftc.goap.core.GoapAction;
 import com.rmsftc.goap.core.WorldState;
-import com.rmsftc.goap.logging.Log;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -27,7 +25,7 @@ class GoapAgentTest {
 
     @AfterEach
     void tearDown() {
-        Log.setSink(null);
+        Logger.reset();
     }
 
     @Test
@@ -237,7 +235,7 @@ class GoapAgentTest {
     @Test
     void noPlanBacksOffAndLogsOnce() {
         List<String> logs = new ArrayList<>();
-        Log.setSink((caption, message) -> logs.add(message));
+        Logger.attachSink((caption, message) -> logs.add(message));
         GoapAction shoot = GoapAction.named("shoot").requires(HAS, true)
                 .effect(SCORED, 1).build(); // HAS can never become true
         GoapAgent agent = new GoapAgent(

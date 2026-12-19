@@ -165,12 +165,8 @@ class BuilderParityValidationTest {
         } finally {
             Logger.removeLogger(first)
             Logger.removeLogger(second)
-            // enableLogging wired module sinks; unwire so other tests
-            // do not log into a detached telemetry.
-            com.rmsftc.cmd2.logging.Log.setSink(null)
-            com.rmsftc.actors.logging.Log.setSink(null)
-            com.rmsftc.dataflow.logging.Log.setSink(null)
-            com.rmsftc.goap.logging.Log.setSink(null)
+            // enableLogging enabled module types; reset below via
+            // Logger.reset() in other tests' setup.
         }
     }
 

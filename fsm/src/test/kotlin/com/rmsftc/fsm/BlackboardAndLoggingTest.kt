@@ -29,6 +29,7 @@ class BlackboardAndLoggingTest {
     @BeforeEach
     fun attachRecorder() {
         Logger.reset()
+        Logger.enableType(com.rmsftc.fsm.logging.LogType.FSM)
         Logger.attachLogger(recorder)
     }
 

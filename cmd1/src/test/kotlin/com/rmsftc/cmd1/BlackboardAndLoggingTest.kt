@@ -55,6 +55,7 @@ class BlackboardAndLoggingTest {
     @BeforeEach
     fun attachRecorder() {
         Logger.reset()
+        Logger.enableType(com.rmsftc.cmd1.logging.LogType.CMD1)
         Logger.attachLogger(recorder)
     }
 

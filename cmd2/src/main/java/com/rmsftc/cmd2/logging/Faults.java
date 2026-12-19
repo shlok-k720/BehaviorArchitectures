@@ -3,7 +3,7 @@ package com.rmsftc.cmd2.logging;
 /**
  * Fault hook for the cmd2 module: named problems (see {@link Fault})
  * raised where they happen, cleared when the module recovers. This is
- * the counting/active-state companion to {@link Log}'s event stream:
+ * the counting/active-state companion to the Logger event stream:
  * a rejection is both a WARN log line and a raised fault, so a driver
  * station line can say "COMMAND_REJECTED x3 (active)" instead of the team
  * scrolling log history.

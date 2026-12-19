@@ -1,9 +1,9 @@
 package com.rmsftc.actors.routing;
 
+import com.rmsftc.utils.logger.Logger;
+import com.rmsftc.actors.logging.LogType;
 import com.rmsftc.actors.core.ActorRef;
 import com.rmsftc.actors.core.Validate;
-import com.rmsftc.actors.logging.Log;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,7 +27,7 @@ public final class Router<M> {
         Validate.requireNonNull("message", message,
                 "pass the message to route; null messages are not delivered");
         if (routees.isEmpty()) {
-            Log.warn("actors", "router has no routees; message dropped: "
+            Logger.warn(LogType.ACTORS, "actors", "router has no routees; message dropped: "
                     + message);
             return;
         }
@@ -40,7 +40,7 @@ public final class Router<M> {
         Validate.requireNonNull("message", message,
                 "pass the message to broadcast; null messages are not delivered");
         if (routees.isEmpty()) {
-            Log.warn("actors", "router has no routees; broadcast dropped: "
+            Logger.warn(LogType.ACTORS, "actors", "router has no routees; broadcast dropped: "
                     + message);
             return;
         }

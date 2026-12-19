@@ -2,8 +2,8 @@ package com.rmsftc.actors;
 
 import com.rmsftc.actors.core.Actor;
 import com.rmsftc.actors.core.ActorSystem;
-import com.rmsftc.actors.logging.Log;
-import com.rmsftc.actors.logging.LogLevel;
+import com.rmsftc.utils.logger.LogLevel;
+import com.rmsftc.utils.logger.Logger;
 import com.rmsftc.actors.logging.LogType;
 import com.rmsftc.actors.routing.Router;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
@@ -11,10 +11,8 @@ import com.rmsftc.actors.supervision.Supervisor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,8 +48,9 @@ class LoggingTest {
 
     @BeforeEach
     void capture() {
-        Log.setEnabledTypes(LogType.ACTORS);
-        Log.setTypedSink((type, level, caption, message) -> {
+        Logger.reset();
+        Logger.setEnabledTypes(LogType.ACTORS);
+        Logger.attachSink((type, level, caption, message) -> {
             assertEquals(LogType.ACTORS, type);
             levels.add(level);
             events.add(message);
@@ -60,10 +59,8 @@ class LoggingTest {
 
     @AfterEach
     void restore() {
-        Log.setTypedSink(null);
-        Log.setSink(null);
-        Log.setEnabledTypes(LogType.ACTORS);
-    }
+        Logger.reset();
+                    }
 
     private boolean anyMessage(String fragment) {
         return events.stream().anyMatch(line -> line.contains(fragment));
@@ -130,7 +127,7 @@ class LoggingTest {
 
     @Test
     void quietFilterDropsLifecycleInfoButNotDeadLetters() {
-        Log.setEnabledTypes();
+        Logger.setEnabledTypes();
         ActorSystem system = new ActorSystem();
         Worker worker = new Worker("worker");
         system.spawn(worker);

@@ -5,18 +5,16 @@ import com.rmsftc.goap.agent.GoapGoal;
 import com.rmsftc.goap.core.Fact;
 import com.rmsftc.goap.core.GoapAction;
 import com.rmsftc.goap.core.WorldState;
-import com.rmsftc.goap.logging.Log;
-import com.rmsftc.goap.logging.LogLevel;
+import com.rmsftc.utils.logger.LogLevel;
+import com.rmsftc.utils.logger.Logger;
 import com.rmsftc.goap.logging.LogType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,8 +33,9 @@ class LoggingTest {
 
     @BeforeEach
     void capture() {
-        Log.setEnabledTypes(LogType.GOAP);
-        Log.setTypedSink((type, level, caption, message) -> {
+        Logger.reset();
+        Logger.setEnabledTypes(LogType.GOAP);
+        Logger.attachSink((type, level, caption, message) -> {
             assertEquals(LogType.GOAP, type);
             levels.add(level);
             events.add(message);
@@ -45,10 +44,8 @@ class LoggingTest {
 
     @AfterEach
     void restore() {
-        Log.setTypedSink(null);
-        Log.setSink(null);
-        Log.setEnabledTypes(LogType.GOAP);
-    }
+        Logger.reset();
+                    }
 
     private boolean anyMessage(String fragment) {
         return events.stream().anyMatch(line -> line.contains(fragment));
@@ -112,7 +109,7 @@ class LoggingTest {
 
     @Test
     void quietFilterDropsInfoButNoPlanWarnStillPasses() {
-        Log.setEnabledTypes();
+        Logger.setEnabledTypes();
         GoapAction shoot = GoapAction.named("shoot").requires(HAS, true)
                 .effect(SCORED, 1).build();
         GoapAgent agent = new GoapAgent(

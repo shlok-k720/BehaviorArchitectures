@@ -1,5 +1,7 @@
 package com.rmsftc.ftc
 
+import com.rmsftc.utils.logger.Logger
+
 import com.rmsftc.bttree.BehaviorNode
 import com.rmsftc.bttree.NodeStatus
 import com.rmsftc.bttree.nodes.ActionNode
@@ -540,7 +542,7 @@ object ArchitectureConverter {
                 running = command
                 val result = StreamScheduler.getInstance().schedule(command)
                 if (result == StreamScheduleResult.REJECTED) {
-                    FtcLog.warn(
+                    Logger.warn(BAType.FTC, 
                         "com.rmsftc.ftc: Stream Rejected",
                         "streamAction \"$name\": stream rejected by scheduler; " +
                             "action reports done so the agent can replan"

@@ -81,19 +81,26 @@ manager.enableLogging(telemetry, BAType.CMD2, BAType.GOAP)  // opt in
 scripts), and `FTC` (manager/OpMode). Passing a type also enables its
 INFO/DEBUG events; WARN and ERROR from every type always pass, so a
 quiet configuration never hides a problem. `manager.wireLogging()`
-routes everything to `Logger` with every type enabled (for your own
-log systems instead of telemetry), and `wireLogging(BAType.FSM, ...)`
-filters the same way without attaching telemetry.
+enables every type in `Logger` (for your own log systems instead of
+telemetry), and `wireLogging(BAType.FSM, ...)` filters the same way
+without attaching telemetry. Each `BAType` mirrors the module's own
+`logging.LogType` (`BAType.CMD2.moduleType()`), because the modules
+cannot depend on the `ftc` module; enabling a `BAType` enables its
+module type directly.
 
-Standalone, without the `ftc` module: cmd1, fsm, and behaviorTrees
-forward to FTCUtils' `Logger` by default (attach a `LogSystem` there),
-while cmd2, dataflow, actors, and goap are silent until you set a sink
-on their `logging.Log` — `Log.setTypedSink((type, level, caption,
-message) -> ...)` for typed events, or the legacy
-`Log.setSink((caption, message) -> ...)`. Every module's `Log` has the
-same surface (`setTypedSink`, `setSink`, `setEnabledTypes(...)`,
-`debug/info/warn/error`), in Java and Kotlin alike. A sink that throws
-never breaks the caller.
+Standalone, without the `ftc` module: every module logs straight to
+FTCUtils' `Logger` under its own `logging.LogType` — there is no
+per-module `Log` wrapper. Attach a sink there and opt the type in:
+
+```java
+Logger.enableType(com.rmsftc.cmd2.logging.LogType.CMD2);
+Logger.attachSink((type, level, caption, message) -> ...);
+```
+
+cmd1, fsm, and behaviorTrees get `Logger` through FTCUtils `core`;
+cmd2, dataflow, actors, and goap depend only on the lightweight
+FTCUtils `logger` module for it. A sink that throws never breaks the
+caller.
 
 ### Faults: counted problems, one telemetry line
 
@@ -146,14 +153,38 @@ Crash capture is off unless asked for:
 to the previous handler — the crash still crashes, it is just
 recorded first) and raises the `CRASH` fault.
 
-## Why do cmd2, dataflow, actors, and goap each have their own `logging/Log.java`?
+## Why does every module depend on FTCUtils' Logger?
 
-On purpose. Those four modules depend on nothing but the Kotlin
-standard library — not on each other, and not on FTCUtils — so each one
-can be used on its own. A single shared logging class would force a
-dependency between them (or on FTCUtils) just to log a line. Instead,
-each module has a tiny `Log` class with a sink hook: by itself it does
-nothing, and the `ftc` module points all four sinks at the FTCUtils
-`Logger` so the logs end up in one place on the robot. cmd1, fsm, and
-behaviorTrees have the same `logging.Log` shape, but their default sink
-forwards to `Logger` since they already depend on FTCUtils.
+Because the alternative was seven copies of the same `Log` wrapper
+(sink hook, type filter, levels) that then had to be wired into
+FTCUtils' `Logger` anyway. Now each module logs directly:
+`Logger.info(LogType.CMD2, caption, message)`, where its
+`logging.LogType` implements FTCUtils' `LogType` interface. cmd2,
+dataflow, actors, and goap depend on the lightweight FTCUtils
+`logger` module only (not all of `core`), so they stay usable
+standalone; cmd1, fsm, and behaviorTrees already depended on
+`core`, which re-exports `logger`.
+
+## Daemons, dashboard, MotorEx (opt-in, from FTCUtils)
+
+BA never starts a thread or a server for you. If you want FTCUtils'
+daemon thread (registered daemons ticked in the background, daemon
+`Clock` snapshot first) or its UtilDashboard web UI, opt in on the
+manager, e.g. in `build()`, and stop them in `onStop()`:
+
+```kotlin
+manager.enableDaemons()     // FTCUtils Daemons thread; stopDaemons() to end
+manager.enableDashboard()   // UtilDashboard on port 20373; stopDashboard() to end
+```
+
+The daemon Clock's dt is the daemon tick interval, not OpMode loop
+dt — BA loop timing still uses the manager's core `Clock`. The
+dashboard has no auth; only enable it where that is acceptable.
+
+FTCUtils' `MotorEx` (limiter + power cache over a `DcMotorEx`) comes
+in transitively with the `ftc` module's FTCUtils dependency; BA has
+no motor abstraction of its own to wire it into, so use it directly
+in your hardware code. Likewise FTCUtils' telemetry family is now
+`TelemetryLogger` (renamed from `Logger` in the telemetry module;
+the `logger` module's `Logger` above is a different class) — BA's
+`manager.telemetryLogger(telemetry)` already uses the new wiring.

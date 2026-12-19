@@ -1,14 +1,14 @@
 package com.rmsftc.goap.agent;
 
+import com.rmsftc.utils.logger.Logger;
+import com.rmsftc.goap.logging.LogType;
 import com.rmsftc.goap.core.GoapAction;
 import com.rmsftc.goap.core.WorldState;
 import com.rmsftc.goap.logging.Fault;
 import com.rmsftc.goap.logging.Faults;
-import com.rmsftc.goap.logging.Log;
 import com.rmsftc.goap.planner.AStarPlanner;
 import com.rmsftc.goap.planner.IPlanner;
 import com.rmsftc.goap.planner.PlanResult;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -112,7 +112,7 @@ public final class GoapAgent implements IGoapAgent {
         try {
             tickOnce();
         } catch (RuntimeException e) {
-            Log.error("goap", "tick threw"
+            Logger.error(LogType.GOAP, "goap", "tick threw"
                     + (activeGoal != null
                             ? " for goal " + activeGoal.getName() : "")
                     + (current != null
@@ -130,7 +130,7 @@ public final class GoapAgent implements IGoapAgent {
             stopCurrent(goalReached, goalReached ? "goal reached" : "no goal selected");
             plan.clear();
             if (activeGoal != null) {
-                Log.info("goap", "goal " + activeGoal.getName()
+                Logger.info(LogType.GOAP, "goap", "goal " + activeGoal.getName()
                         + " reached");
             }
             activeGoal = null;
@@ -138,7 +138,7 @@ public final class GoapAgent implements IGoapAgent {
             return;
         }
         if (selected != activeGoal) {
-            Log.info("goap", activeGoal == null
+            Logger.info(LogType.GOAP, "goap", activeGoal == null
                     ? "goal " + selected.getName() + " selected"
                     : "goal changed " + activeGoal.getName() + " -> "
                             + selected.getName());
@@ -172,7 +172,7 @@ public final class GoapAgent implements IGoapAgent {
                 return;
             }
             // Next step no longer fits the world: discard and replan now.
-            Log.warn("goap", "plan discarded: next action "
+            Logger.warn(LogType.GOAP, "goap", "plan discarded: next action "
                     + next.getName() + " cannot run in the sensed world");
             plan.clear();
         }
@@ -197,20 +197,20 @@ public final class GoapAgent implements IGoapAgent {
                     INITIAL_NO_PLAN_BACKOFF_TICKS << Math.min(noPlanStreak - 1, 4));
             if (!noPlanLogged) {
                 noPlanLogged = true;
-                Log.warn("goap", "no plan for goal " + activeGoal.getName()
+                Logger.warn(LogType.GOAP, "goap", "no plan for goal " + activeGoal.getName()
                         + ": " + lastPlanResult.getExplanation()
                         + " Backing off.");
             }
             return;
         }
         resetBackoff();
-        Log.info("goap", "goal " + activeGoal.getName() + " plan " + plan);
+        Logger.info(LogType.GOAP, "goap", "goal " + activeGoal.getName() + " plan " + plan);
         startAction(plan.remove(0));
     }
 
     private void startAction(GoapAction action) {
         current = action;
-        Log.info("goap", "action " + action.getName() + " started"
+        Logger.info(LogType.GOAP, "goap", "action " + action.getName() + " started"
                 + (plan.isEmpty() ? "" : ", " + plan.size()
                         + " step(s) after it"));
         current.perform();
@@ -226,7 +226,7 @@ public final class GoapAgent implements IGoapAgent {
 
     private void stopCurrent(boolean finished, String reason) {
         if (current != null) {
-            Log.info("goap", "action " + current.getName()
+            Logger.info(LogType.GOAP, "goap", "action " + current.getName()
                     + (finished ? " finished" : " aborted")
                     + " (" + reason + ")");
             current.end(finished);

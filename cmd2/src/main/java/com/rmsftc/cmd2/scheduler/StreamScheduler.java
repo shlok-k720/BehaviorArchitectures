@@ -1,5 +1,7 @@
 package com.rmsftc.cmd2.scheduler;
 
+import com.rmsftc.utils.logger.Logger;
+import com.rmsftc.cmd2.logging.LogType;
 import com.rmsftc.cmd2.behavior.BlockedBehavior;
 import com.rmsftc.cmd2.behavior.CommandLifecycle;
 import com.rmsftc.cmd2.behavior.ConflictBehavior;
@@ -10,11 +12,9 @@ import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Streams;
 import com.rmsftc.cmd2.logging.Fault;
 import com.rmsftc.cmd2.logging.Faults;
-import com.rmsftc.cmd2.logging.Log;
 import com.rmsftc.cmd2.requirements.Subsystem;
 import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.trigger.Trigger;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -57,7 +57,7 @@ public class StreamScheduler implements Scheduler {
     public ScheduleResult schedule(Command command) {
         ComposedStreams.requireSchedulable(command);
         if (entryFor(command) != null) {
-            Log.warn("cmd2", command.getName()
+            Logger.warn(LogType.CMD2, "cmd2", command.getName()
                     + " rejected: already running");
             Faults.raise(Fault.COMMAND_REJECTED,
                     command.getName() + " rejected: already running");
@@ -75,7 +75,7 @@ public class StreamScheduler implements Scheduler {
         // untouched, and an override must apply to all holders or none.
         for (Command holder : conflicts) {
             if (holder.getInterruptionBehavior() == InterruptionBehavior.CANCEL_INCOMING) {
-                Log.warn("cmd2", command.getName() + " rejected: "
+                Logger.warn(LogType.CMD2, "cmd2", command.getName() + " rejected: "
                         + holder.getName() + " cannot be interrupted");
                 Faults.raise(Fault.COMMAND_REJECTED, command.getName()
                         + " rejected: " + holder.getName()
@@ -95,7 +95,7 @@ public class StreamScheduler implements Scheduler {
                 accept(command, CommandLifecycle.QUEUED);
                 return ScheduleResult.QUEUED;
             }
-            Log.warn("cmd2", command.getName()
+            Logger.warn(LogType.CMD2, "cmd2", command.getName()
                     + " rejected: blocked by higher-priority "
                     + names(conflicts));
             Faults.raise(Fault.COMMAND_REJECTED, command.getName()
@@ -104,7 +104,7 @@ public class StreamScheduler implements Scheduler {
             return ScheduleResult.REJECTED;
         }
         if (command.getConflictBehavior() == ConflictBehavior.CANCEL) {
-            Log.warn("cmd2", command.getName()
+            Logger.warn(LogType.CMD2, "cmd2", command.getName()
                     + " rejected: conflict with " + names(conflicts)
                     + " and conflict behavior is CANCEL");
             Faults.raise(Fault.COMMAND_REJECTED, command.getName()
@@ -124,7 +124,7 @@ public class StreamScheduler implements Scheduler {
             if (holder.getInterruptionBehavior() == InterruptionBehavior.SUSPEND_SELF) {
                 holderEntry.lifecycle = CommandLifecycle.SUSPENDED;
                 holderEntry.resuming = false;
-                Log.info("cmd2", holder.getName() + " suspended by "
+                Logger.info(LogType.CMD2, "cmd2", holder.getName() + " suspended by "
                         + command.getName());
                 holder.end(EndCondition.SUSPENDED);
             } else {
@@ -138,7 +138,7 @@ public class StreamScheduler implements Scheduler {
     /** Adds an accepted command and discovers its subsystems. */
     private void accept(Command command, CommandLifecycle lifecycle) {
         Faults.clear(Fault.COMMAND_REJECTED);
-        Log.info("cmd2", command.getName()
+        Logger.info(LogType.CMD2, "cmd2", command.getName()
                 + (lifecycle == CommandLifecycle.QUEUED
                         ? " queued" : " scheduled"));
         finished.remove(command);
@@ -177,7 +177,7 @@ public class StreamScheduler implements Scheduler {
      */
     @Override
     public void reset() {
-        Log.info("cmd2", "reset: " + entries.size() + " scheduled, "
+        Logger.info(LogType.CMD2, "cmd2", "reset: " + entries.size() + " scheduled, "
                 + triggers.size() + " triggers, "
                 + subsystems.size() + " subsystems");
         cancelAll();
@@ -194,7 +194,7 @@ public class StreamScheduler implements Scheduler {
             try {
                 trigger.poll();
             } catch (RuntimeException e) {
-                Log.error("cmd2", "trigger poll threw: " + e);
+                Logger.error(LogType.CMD2, "cmd2", "trigger poll threw: " + e);
                 throw e;
             }
         }
@@ -202,7 +202,7 @@ public class StreamScheduler implements Scheduler {
             try {
                 subsystem.periodic();
             } catch (RuntimeException e) {
-                Log.error("cmd2", subsystem.getName()
+                Logger.error(LogType.CMD2, "cmd2", subsystem.getName()
                         + " periodic threw: " + e);
                 throw e;
             }
@@ -234,7 +234,7 @@ public class StreamScheduler implements Scheduler {
                 }
                 done = entry.command.execute();
             } catch (RuntimeException e) {
-                Log.error("cmd2", entry.command.getName() + " threw: " + e);
+                Logger.error(LogType.CMD2, "cmd2", entry.command.getName() + " threw: " + e);
                 throw e;
             }
             if (done && entries.contains(entry)) {
@@ -258,7 +258,7 @@ public class StreamScheduler implements Scheduler {
             if (!conflictsFor(entry.command).isEmpty()) continue;
             entry.resuming = entry.lifecycle == CommandLifecycle.SUSPENDED;
             entry.lifecycle = CommandLifecycle.RUNNING;
-            Log.info("cmd2", entry.command.getName()
+            Logger.info(LogType.CMD2, "cmd2", entry.command.getName()
                     + (entry.resuming ? " resumed" : " promoted from queue"));
         }
     }
@@ -313,7 +313,7 @@ public class StreamScheduler implements Scheduler {
     }
 
     private void finish(StreamEntry entry, EndCondition endCondition) {
-        Log.info("cmd2", entry.command.getName() + " ended " + endCondition);
+        Logger.info(LogType.CMD2, "cmd2", entry.command.getName() + " ended " + endCondition);
         entries.remove(entry);
         finished.add(entry.command);
         // Queued commands never started, and suspended commands already
@@ -325,7 +325,7 @@ public class StreamScheduler implements Scheduler {
         try {
             entry.command.end(endCondition);
         } catch (RuntimeException e) {
-            Log.error("cmd2", entry.command.getName()
+            Logger.error(LogType.CMD2, "cmd2", entry.command.getName()
                     + " end(" + endCondition + ") threw: " + e);
             throw e;
         }

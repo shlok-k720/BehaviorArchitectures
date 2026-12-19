@@ -1,5 +1,7 @@
 package com.rmsftc.actors;
 
+import com.rmsftc.utils.logger.Logger;
+import com.rmsftc.actors.logging.LogType;
 import com.rmsftc.actors.behavior.Behavior;
 import com.rmsftc.actors.behavior.FunctionalActor;
 import com.rmsftc.actors.core.Actor;
@@ -7,7 +9,6 @@ import com.rmsftc.actors.core.ActorRef;
 import com.rmsftc.actors.core.ActorSystem;
 import com.rmsftc.actors.core.Actors;
 import com.rmsftc.actors.core.PriorityActor;
-import com.rmsftc.actors.logging.Log;
 import com.rmsftc.actors.mailbox.FifoMailbox;
 import com.rmsftc.actors.mailbox.PriorityMailbox;
 import com.rmsftc.actors.messaging.AskHandle;
@@ -18,13 +19,11 @@ import com.rmsftc.actors.routing.Router;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -53,7 +52,7 @@ class BehaviorRouterMailboxTest {
     @AfterEach
     void tearDown() {
         Actors.reset();
-        Log.setSink(null);
+        Logger.reset();
     }
 
     @Test
@@ -317,11 +316,12 @@ class BehaviorRouterMailboxTest {
     @Test
     void logSinkReceivesAndCanBeCleared() {
         List<String> logs = new ArrayList<>();
-        Log.setSink((caption, message) -> logs.add(caption + ": " + message));
-        Log.log("actors", "hello");
+        Logger.enableType(LogType.ACTORS);
+        Logger.attachSink((caption, message) -> logs.add(caption + ": " + message));
+        Logger.info(LogType.ACTORS, "actors", "hello");
         assertEquals(Arrays.asList("actors: hello"), logs);
-        Log.setSink(null);
-        Log.log("actors", "dropped");
+        Logger.reset();
+        Logger.info(LogType.ACTORS, "actors", "dropped");
         assertEquals(1, logs.size());
     }
 }

@@ -2,9 +2,9 @@ package com.rmsftc.fsm;
 
 /**
  * Log captions for state-machine lifecycle events, passed as the caption
- * to {@code com.rmsftc.fsm.logging.Log}. By default those events forward
- * to FTCUtils' {@code Logger}; attach a {@code LogSystem} there to
- * receive them, or set a typed sink on {@code Log} instead. Lifecycle
+ * to FTCUtils' {@code Logger} under {@code com.rmsftc.fsm.logging.LogType}.
+ * Attach a {@code LogSystem} (or {@code Logger.attachSink(...)}) there to
+ * receive them; INFO only flows after the type is opted in. Lifecycle
  * events are INFO, {@link #FSM_START_IGNORED} is WARN, {@link #FSM_ERROR}
  * is ERROR.
  */

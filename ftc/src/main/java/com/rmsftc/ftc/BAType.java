@@ -4,10 +4,17 @@ import com.rmsftc.utils.logger.LogType;
 
 /**
  * Which part of BehaviorArchitectures a log event came from, for
- * filtering: typed labels, so opting a module's logs in or out is by
- * value, not by parsing caption strings. Implements FTCUtils'
- * {@link LogType}, so these values work directly with
- * {@code Logger.enableType(BAType.CMD2)} and friends.
+ * filtering in {@code enableLogging(telemetry, types...)}: typed
+ * labels, so opting a module's logs in or out is by value, not by
+ * parsing caption strings.
+ *
+ * <p>Every module logs straight to FTCUtils' {@code Logger} under its
+ * own {@code logging.LogType} (there is no per-module Log wrapper).
+ * The modules cannot depend on this ftc module, so they cannot use
+ * BAType themselves; each BAType value therefore mirrors one module
+ * type, available from {@link #moduleType()}, and
+ * {@code wireLogging}/{@code enableLogging} enable both the BAType
+ * value and its module type directly in Logger's filter.
  *
  * <p>Logging is quiet by default. {@code manager.enableLogging(telemetry)}
  * sends only WARN and ERROR events (from every type) plus untagged
@@ -19,32 +26,41 @@ import com.rmsftc.utils.logger.LogType;
  * // Java and Kotlin alike:
  * manager.enableLogging(telemetry, BAType.CMD2, BAType.GOAP);
  * </pre>
- *
- * <p>Each module also has its own {@code logging.LogType} with just its
- * own value(s) (cmd2 has {@code CMD2} and {@code DSL}), because the
- * standalone modules cannot depend on this module or on FTCUtils. The
- * wiring in {@link ArchitectureManager} translates module events to
- * these types, so on a robot this enum is the one to filter by.
  */
 public enum BAType implements LogType {
     /** cmd1 scheduler and command lifecycle events. */
-    CMD1,
+    CMD1(com.rmsftc.cmd1.logging.LogType.CMD1),
     /** cmd2 stream scheduler lifecycle events. */
-    CMD2,
+    CMD2(com.rmsftc.cmd2.logging.LogType.CMD2),
     /** State-machine lifecycle events. */
-    FSM,
+    FSM(com.rmsftc.fsm.logging.LogType.FSM),
     /** Behavior-tree node lifecycle events. */
-    TREES,
+    TREES(com.rmsftc.bttree.logging.LogType.TREES),
     /** Dataflow runtime events. */
-    DATAFLOW,
+    DATAFLOW(com.rmsftc.dataflow.logging.LogType.DATAFLOW),
     /** Actor system lifecycle, dead-letter, and supervision events. */
-    ACTORS,
+    ACTORS(com.rmsftc.actors.logging.LogType.ACTORS),
     /** GOAP agent goal, plan, and action events. */
-    GOAP,
+    GOAP(com.rmsftc.goap.logging.LogType.GOAP),
     /** cmd2 text-script (DSL) parse and verb-registry events. */
-    DSL,
+    DSL(com.rmsftc.cmd2.logging.LogType.DSL),
     /** This module: manager, converter, and OpMode lifecycle events. */
-    FTC;
+    FTC(null);
+
+    private final LogType moduleType;
+
+    BAType(LogType moduleType) {
+        this.moduleType = moduleType;
+    }
+
+    /**
+     * The module {@code logging.LogType} this value mirrors — the type
+     * the module's events actually carry in Logger. {@link #FTC}
+     * mirrors itself.
+     */
+    public LogType moduleType() {
+        return moduleType != null ? moduleType : this;
+    }
 
     @Override
     public String label() {

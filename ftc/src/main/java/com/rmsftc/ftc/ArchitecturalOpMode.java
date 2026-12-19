@@ -1,6 +1,7 @@
 package com.rmsftc.ftc;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.rmsftc.utils.logger.Logger;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -174,7 +175,7 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
     public final void runOpMode() {
         stopRan = false;
         Faults.reset();
-        FtcLog.info("com.rmsftc.ftc: OpMode Init",
+        Logger.info(BAType.FTC, "com.rmsftc.ftc: OpMode Init",
                 getClass().getSimpleName() + " init");
         Throwable failure = null;
         try {
@@ -200,7 +201,7 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
             }
         }
         if (failure != null) {
-            FtcLog.error("com.rmsftc.ftc: OpMode Error",
+            Logger.error(BAType.FTC, "com.rmsftc.ftc: OpMode Error",
                     getClass().getSimpleName() + " failed: " + failure);
         }
         if (failure instanceof RuntimeException) {
@@ -243,12 +244,12 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
         Throwable failure = null;
         try {
             if (!active.getAsBoolean()) {
-                FtcLog.warn("com.rmsftc.ftc: OpMode Stopped",
+                Logger.warn(BAType.FTC, "com.rmsftc.ftc: OpMode Stopped",
                         getClass().getSimpleName()
                                 + " stopped during init; start skipped");
             }
             if (active.getAsBoolean()) {
-                FtcLog.info("com.rmsftc.ftc: OpMode Start",
+                Logger.info(BAType.FTC, "com.rmsftc.ftc: OpMode Start",
                         getClass().getSimpleName() + " started");
                 onStart();
                 // Stop may have been pressed inside onStart: do not
@@ -296,7 +297,7 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
             return;
         }
         stopRan = true;
-        FtcLog.info("com.rmsftc.ftc: OpMode Stopped",
+        Logger.info(BAType.FTC, "com.rmsftc.ftc: OpMode Stopped",
                 getClass().getSimpleName() + " stopping");
         Throwable failure = null;
         try {
@@ -339,7 +340,7 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
      * a case that detects a fault).
      */
     public void interrupt() {
-        FtcLog.warn("com.rmsftc.ftc: OpMode Interrupted",
+        Logger.warn(BAType.FTC, "com.rmsftc.ftc: OpMode Interrupted",
                 getClass().getSimpleName() + " interrupt() called");
         try {
             manager.invalidateAll();

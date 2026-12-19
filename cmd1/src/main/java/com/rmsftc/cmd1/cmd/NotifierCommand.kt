@@ -1,8 +1,9 @@
 package com.rmsftc.cmd1.cmd
 
+import com.rmsftc.utils.logger.Logger
+import com.rmsftc.cmd1.logging.LogType
 import com.rmsftc.cmd1.Captions
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.logging.Log
 
 /**
  * Runs [toRun] over and over on its own background thread, once every
@@ -50,7 +51,7 @@ class NotifierCommand(
                     // Keep notifying even if one run fails.
                     if (!failureLogged) {
                         failureLogged = true
-                        Log.error(
+                        Logger.error(LogType.CMD1, 
                             Captions.CMD_ERROR,
                             "name=$name,error=$e"
                         )

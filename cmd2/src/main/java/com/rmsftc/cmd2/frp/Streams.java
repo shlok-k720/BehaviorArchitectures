@@ -1,7 +1,8 @@
 package com.rmsftc.cmd2.frp;
 
+import com.rmsftc.utils.logger.Logger;
+import com.rmsftc.cmd2.logging.LogType;
 import com.rmsftc.cmd2.behavior.EndCondition;
-import com.rmsftc.cmd2.logging.Log;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.decorators.CallbackStream;
 import com.rmsftc.cmd2.frp.decorators.PerpetualStream;
@@ -17,7 +18,6 @@ import com.rmsftc.cmd2.frp.selectors.ConditionalStream;
 import com.rmsftc.cmd2.frp.selectors.DeferredStream;
 import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.validation.Validate;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -342,13 +342,13 @@ public final class Streams {
      * Prints {@code message} once, to standard output and to the cmd2
      * log (INFO, caption {@code "cmd2"}), then finishes. The log copy is
      * what reaches telemetry when logging is wired; see
-     * {@code com.rmsftc.cmd2.logging.Log}.
+     * {@code com.rmsftc.cmd2.logging.LogType}.
      */
     public static Stream<Boolean> print(String message) {
         Validate.notNull(message, "Streams.print message");
         return runOnce(() -> {
             System.out.println(message);
-            Log.info("cmd2", message);
+            Logger.info(LogType.CMD2, "cmd2", message);
         });
     }
 

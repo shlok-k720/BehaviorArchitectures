@@ -23,6 +23,12 @@ dependencies {
     // visible to consumers too. kotlin("stdlib") follows the plugin version.
     api(kotlin("stdlib"))
 
+    // Direct FTCUtils Logger use (no per-module Log wrapper): the
+    // lightweight :logger module only, not all of FTCUtils core. api
+    // because this module's logging.LogType implements FTCUtils'
+    // LogType in its public API.
+    api(libs.ftcutils.logger)
+
     testImplementation(libs.junit.jupiter)
 }
 

@@ -2,9 +2,9 @@ package com.rmsftc.bttree;
 
 /**
  * Log captions for behavior-tree lifecycle events, passed as the caption
- * to {@code com.rmsftc.bttree.logging.Log}. By default those events
- * forward to FTCUtils' {@code Logger}; attach a {@code LogSystem} there
- * to receive them, or set a typed sink on {@code Log} instead. All of
+ * to FTCUtils' {@code Logger} under this module's {@code logging.LogType}.
+ * Attach a {@code LogSystem} (or {@code Logger.attachSink(...)}) there
+ * to receive them; INFO only flows after the type is opted in. All of
  * these are INFO. Nothing is logged per tick: a running node logs once
  * when it starts and once when it finishes, however many ticks it takes.
  */

@@ -1,5 +1,7 @@
 package com.rmsftc.cmd2;
 
+import com.rmsftc.utils.logger.Logger;
+import com.rmsftc.cmd2.logging.LogType;
 import com.rmsftc.cmd2.TestCommands.Recording;
 import com.rmsftc.cmd2.behavior.BlockedBehavior;
 import com.rmsftc.cmd2.behavior.CommandLifecycle;
@@ -11,7 +13,6 @@ import com.rmsftc.cmd2.command.CommandBase;
 import com.rmsftc.cmd2.command.CommandBuilder;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.frp.Streams;
-import com.rmsftc.cmd2.logging.Log;
 import com.rmsftc.cmd2.priority.Priority;
 import com.rmsftc.cmd2.requirements.Subsystem;
 import com.rmsftc.cmd2.requirements.Token;
@@ -20,13 +21,11 @@ import com.rmsftc.cmd2.trigger.Trigger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
-
 import static com.rmsftc.cmd2.TestCommands.recording;
 import static com.rmsftc.cmd2.TestCommands.token;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,7 +44,7 @@ class TriggerSubsystemTest {
 
     @AfterEach
     void tearDown() {
-        Log.setSink(null);
+        Logger.reset();
         Scheduler.getInstance().reset();
     }
 
@@ -312,12 +311,13 @@ class TriggerSubsystemTest {
     @Test
     void logSinkReceivesAndClears() {
         List<String> messages = new ArrayList<>();
-        Log.log("cmd2", "dropped"); // no sink yet
-        Log.setSink((caption, message) -> messages.add(caption + ":" + message));
-        Log.log("cmd2", "hello");
+        Logger.info(LogType.CMD2, "cmd2", "dropped"); // no sink yet
+        Logger.enableType(LogType.CMD2);
+        Logger.attachSink((caption, message) -> messages.add(caption + ":" + message));
+        Logger.info(LogType.CMD2, "cmd2", "hello");
         assertEquals(Collections.singletonList("cmd2:hello"), messages);
-        Log.setSink(null);
-        Log.log("cmd2", "dropped again");
+        Logger.reset();
+        Logger.info(LogType.CMD2, "cmd2", "dropped again");
         assertEquals(1, messages.size());
     }
 

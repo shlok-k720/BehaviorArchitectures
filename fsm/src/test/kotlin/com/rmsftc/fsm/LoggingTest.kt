@@ -1,9 +1,9 @@
 package com.rmsftc.fsm
 
-import com.rmsftc.fsm.logging.Log
-import com.rmsftc.fsm.logging.LogLevel
-import com.rmsftc.fsm.logging.LogType
+import com.rmsftc.utils.logger.LogLevel
 import com.rmsftc.utils.logger.Logger
+import com.rmsftc.utils.logger.LogType as FtcLogType
+import com.rmsftc.fsm.logging.LogType
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test
 class LoggingTest {
 
     private data class Event(
-        val type: LogType,
+        val type: FtcLogType,
         val level: LogLevel,
         val caption: String,
         val message: String
@@ -26,16 +26,14 @@ class LoggingTest {
     @BeforeEach
     fun capture() {
         Logger.reset()
-        Log.setEnabledTypes(LogType.FSM)
-        Log.setTypedSink { type, level, caption, message ->
+        Logger.setEnabledTypes(LogType.FSM)
+        Logger.attachSink { type, level, caption, message ->
             events.add(Event(type, level, caption, message))
         }
     }
 
     @AfterEach
     fun restore() {
-        Log.setTypedSink(null)
-        Log.setEnabledTypes(LogType.FSM)
         Logger.reset()
     }
 
@@ -65,7 +63,7 @@ class LoggingTest {
 
     @Test
     fun `quiet filter drops lifecycle info but not warnings`() {
-        Log.setEnabledTypes()
+        Logger.setEnabledTypes()
         val machine = StateMachine(TestCase(State.of("a")))
         machine.start()
         machine.stop()

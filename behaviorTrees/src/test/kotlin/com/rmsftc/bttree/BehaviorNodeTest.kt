@@ -48,6 +48,7 @@ class BehaviorNodeTest {
     @Test
     fun `lifecycle events include status and manual logs include data`() {
         val events = mutableListOf<Pair<String, String>>()
+        Logger.enableType(com.rmsftc.bttree.logging.LogType.TREES)
         Logger.attachLogger { caption, data, _ -> events += caption to data }
         val node = object : BehaviorNode("logged", Blackboard()) {
             override fun onTick() = NodeStatus.SUCCESS

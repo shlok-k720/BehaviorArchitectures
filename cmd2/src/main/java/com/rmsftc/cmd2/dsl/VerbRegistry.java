@@ -1,10 +1,9 @@
 package com.rmsftc.cmd2.dsl;
 
+import com.rmsftc.utils.logger.Logger;
 import com.rmsftc.cmd2.command.Command;
-import com.rmsftc.cmd2.logging.Log;
 import com.rmsftc.cmd2.logging.LogType;
 import com.rmsftc.cmd2.validation.Validate;
-
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -151,7 +150,7 @@ public final class VerbRegistry {
     /** Registers, warning if the verb replaces an earlier registration. */
     private void put(String verb, Verb definition) {
         if (verbs.put(verb, definition) != null) {
-            Log.warn(LogType.DSL, "dsl", "verb '" + verb
+            Logger.warn(LogType.DSL, "dsl", "verb '" + verb
                     + "' re-registered; the new factory replaces the old one");
         }
     }

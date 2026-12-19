@@ -1,20 +1,18 @@
 package com.rmsftc.actors;
 
+import com.rmsftc.utils.logger.Logger;
 import com.rmsftc.actors.core.Actor;
 import com.rmsftc.actors.core.ActorRef;
 import com.rmsftc.actors.core.ActorSystem;
 import com.rmsftc.actors.core.Actors;
-import com.rmsftc.actors.logging.Log;
 import com.rmsftc.actors.messaging.AskHandle;
 import com.rmsftc.actors.messaging.TimerHandle;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -90,7 +88,7 @@ class ActorLifecycleTest {
     @AfterEach
     void tearDown() {
         Actors.reset();
-        Log.setSink(null);
+        Logger.reset();
     }
 
     @Test
@@ -401,7 +399,7 @@ class ActorLifecycleTest {
     @Test
     void deadLettersAreLogged() {
         List<String> logs = new ArrayList<>();
-        Log.setSink((caption, message) -> logs.add(caption + ": " + message));
+        Logger.attachSink((caption, message) -> logs.add(caption + ": " + message));
         Counter counter = new Counter("c");
         Actors.spawn(counter);
         Actors.stop(counter);

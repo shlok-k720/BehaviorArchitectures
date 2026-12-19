@@ -1,14 +1,13 @@
 package com.rmsftc.cmd2.dsl;
 
+import com.rmsftc.utils.logger.Logger;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.cmd2.frp.Streams;
 import com.rmsftc.cmd2.frp.group.ParallelStreamGroup;
 import com.rmsftc.cmd2.frp.group.SequentialStreamGroup;
-import com.rmsftc.cmd2.logging.Log;
 import com.rmsftc.cmd2.logging.LogType;
 import com.rmsftc.cmd2.validation.Validate;
-
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -67,14 +66,14 @@ public final class TextScript {
                 if (message.length() > 0) message.append('\n');
                 message.append(problem);
             }
-            Log.error(LogType.DSL, "dsl", "script rejected: "
+            Logger.error(LogType.DSL, "dsl", "script rejected: "
                     + problems.size() + " problem(s):\n" + message);
             throw new IllegalArgumentException(message.toString());
         }
         List<Line> lines = cleanLines(syntax, text);
         int[] index = {0};
         List<Command> steps = parseBlock(verbs, syntax, lines, index, 0);
-        Log.info(LogType.DSL, "dsl", "script parsed: "
+        Logger.info(LogType.DSL, "dsl", "script parsed: "
                 + steps.size() + " top-level step(s)");
         return new SequentialStreamGroup(steps);
     }
@@ -89,11 +88,11 @@ public final class TextScript {
         Validate.notNull(verbs, "TextScript.parseFile verbs");
         Validate.notNull(syntax, "TextScript.parseFile syntax");
         Validate.notNull(file, "TextScript.parseFile file");
-        Log.info(LogType.DSL, "dsl", "parsing script file " + file.getPath());
+        Logger.info(LogType.DSL, "dsl", "parsing script file " + file.getPath());
         try (InputStream in = new FileInputStream(file)) {
             return parse(verbs, syntax, readUtf8(in));
         } catch (IOException e) {
-            Log.error(LogType.DSL, "dsl", "could not read script file "
+            Logger.error(LogType.DSL, "dsl", "could not read script file "
                     + file.getPath() + ": " + e);
             throw e;
         }

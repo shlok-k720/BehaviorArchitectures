@@ -7,18 +7,16 @@ import com.rmsftc.cmd2.behavior.ScheduleResult;
 import com.rmsftc.cmd2.dsl.TextScript;
 import com.rmsftc.cmd2.dsl.VerbRegistry;
 import com.rmsftc.cmd2.frp.Streams;
-import com.rmsftc.cmd2.logging.Log;
-import com.rmsftc.cmd2.logging.LogLevel;
+import com.rmsftc.utils.logger.LogLevel;
+import com.rmsftc.utils.logger.Logger;
 import com.rmsftc.cmd2.logging.LogType;
 import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.scheduler.StreamScheduler;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -31,12 +29,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LoggingTest {
 
     private static final class Event {
-        final LogType type;
+        final com.rmsftc.utils.logger.LogType type;
         final LogLevel level;
         final String caption;
         final String message;
 
-        Event(LogType type, LogLevel level, String caption, String message) {
+        Event(com.rmsftc.utils.logger.LogType type, LogLevel level, String caption, String message) {
             this.type = type;
             this.level = level;
             this.caption = caption;
@@ -48,17 +46,16 @@ class LoggingTest {
 
     @BeforeEach
     void capture() {
-        Log.setEnabledTypes(LogType.CMD2, LogType.DSL);
-        Log.setTypedSink((type, level, caption, message) ->
+        Logger.reset();
+        Logger.setEnabledTypes(LogType.CMD2, LogType.DSL);
+        Logger.attachSink((type, level, caption, message) ->
                 events.add(new Event(type, level, caption, message)));
     }
 
     @AfterEach
     void restore() {
-        Log.setTypedSink(null);
-        Log.setSink(null);
-        Log.setEnabledTypes(LogType.CMD2, LogType.DSL);
-    }
+        Logger.reset();
+                    }
 
     private boolean anyMessage(String fragment) {
         return events.stream().anyMatch(e -> e.message.contains(fragment));
@@ -162,14 +159,14 @@ class LoggingTest {
 
     @Test
     void quietFilterDropsInfoButWarnAndErrorAlwaysPass() {
-        Log.setEnabledTypes(); // quiet
+        Logger.setEnabledTypes(); // quiet
         StreamScheduler scheduler = new StreamScheduler();
         Token arm = TestCommands.token("arm");
         TestCommands.Recording boss = TestCommands.recording("boss", arm);
         boss.withPriority(10);
         scheduler.schedule(boss); // INFO scheduled: dropped
         scheduler.schedule(TestCommands.recording("junior", arm)); // WARN
-        Log.error("cmd2", "manual error");
+        Logger.error(LogType.CMD2, "cmd2", "manual error");
 
         assertTrue(events.stream().noneMatch(e -> e.level == LogLevel.INFO));
         assertEquals(2, events.size());
@@ -204,7 +201,7 @@ class LoggingTest {
 
     @Test
     void dslInfoCanBeOptedInWithoutCmd2() {
-        Log.setEnabledTypes(LogType.DSL);
+        Logger.setEnabledTypes(LogType.DSL);
         StreamScheduler scheduler = new StreamScheduler();
         scheduler.schedule(TestCommands.recording("quiet"));
         VerbRegistry verbs = new VerbRegistry()
@@ -219,7 +216,7 @@ class LoggingTest {
 
     @Test
     void aThrowingSinkNeverBreaksScheduling() {
-        Log.setTypedSink((type, level, caption, message) -> {
+        Logger.attachSink((type, level, caption, message) -> {
             throw new RuntimeException("sink boom");
         });
         StreamScheduler scheduler = new StreamScheduler();
@@ -232,9 +229,9 @@ class LoggingTest {
     @Test
     void legacySinkStillReceivesCaptionAndMessage() {
         List<String> lines = new ArrayList<>();
-        Log.setSink((caption, message) -> lines.add(caption + ": " + message));
-        Log.info("cmd2", "hello");
-        Log.warn("cmd2", "careful");
+        Logger.attachSink((caption, message) -> lines.add(caption + ": " + message));
+        Logger.info(LogType.CMD2, "cmd2", "hello");
+        Logger.warn(LogType.CMD2, "cmd2", "careful");
         assertEquals(2, lines.size());
         assertEquals("cmd2: hello", lines.get(0));
     }

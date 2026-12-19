@@ -1,7 +1,8 @@
 package com.rmsftc.bttree
 
+import com.rmsftc.utils.logger.Logger
+import com.rmsftc.bttree.logging.LogType
 import com.rmsftc.utils.blackboard.Blackboard
-import com.rmsftc.bttree.logging.Log
 
 abstract class BehaviorNode(val name: String, protected val blackboard: Blackboard) {
     var status: NodeStatus? = null
@@ -100,12 +101,12 @@ abstract class BehaviorNode(val name: String, protected val blackboard: Blackboa
     private fun logLifecycleEvent(caption: String) {
         val type = javaClass.simpleName
         val nodeStatus = status?.name ?: "NONE"
-        Log.info(caption, "name=$name,type=$type,status=$nodeStatus")
+        Logger.info(LogType.TREES, caption, "name=$name,type=$type,status=$nodeStatus")
     }
 
     protected fun log(data: String) {
         val type = javaClass.simpleName
         val nodeStatus = status?.name ?: "NONE"
-        Log.info("com.rmsftc.bttree: Manual Node Log", "name=$name,type=$type,status=$nodeStatus,data=$data")
+        Logger.info(LogType.TREES, "com.rmsftc.bttree: Manual Node Log", "name=$name,type=$type,status=$nodeStatus,data=$data")
     }
 }

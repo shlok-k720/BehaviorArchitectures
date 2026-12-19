@@ -1,6 +1,8 @@
 package com.rmsftc.dataflow;
 
-import com.rmsftc.dataflow.logging.Log;
+import com.rmsftc.utils.logger.Logger;
+import com.rmsftc.dataflow.logging.LogType;
+
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -32,7 +34,7 @@ public final class DataflowRuntime implements IDataflowRuntime {
             try {
                 node.evaluateSubscription();
             } catch (RuntimeException e) {
-                Log.error("dataflow", "subscribed node "
+                Logger.error(LogType.DATAFLOW, "dataflow", "subscribed node "
                         + (node.name() != null ? "'" + node.name() + "' "
                                 : "(unnamed) ")
                         + "threw on tick " + tickId + ": " + e);
@@ -56,7 +58,7 @@ public final class DataflowRuntime implements IDataflowRuntime {
      */
     @Override
     public void reset() {
-        Log.info("dataflow", "reset " + resetters.size()
+        Logger.info(LogType.DATAFLOW, "dataflow", "reset " + resetters.size()
                 + " stateful nodes, " + subscribed.size()
                 + " subscriptions, " + named.size() + " named nodes");
         RuntimeException failure = null;
@@ -67,7 +69,7 @@ public final class DataflowRuntime implements IDataflowRuntime {
                 } catch (RuntimeException e) {
                     // Every resetter runs; failures beyond the first are
                     // logged here since only the first is rethrown.
-                    Log.error("dataflow", "resetter threw during reset: " + e);
+                    Logger.error(LogType.DATAFLOW, "dataflow", "resetter threw during reset: " + e);
                     if (failure == null) {
                         failure = e;
                     }
@@ -102,7 +104,7 @@ public final class DataflowRuntime implements IDataflowRuntime {
             for (Node<?> existing : named) {
                 if (node.name() != null
                         && node.name().equals(existing.name())) {
-                    Log.warn("dataflow", "duplicate node name '"
+                    Logger.warn(LogType.DATAFLOW, "dataflow", "duplicate node name '"
                             + node.name() + "': dump() keeps only one"
                             + " value per name");
                     break;

@@ -46,16 +46,8 @@ class LoggingWiringTest {
     fun restore() {
         telemetryLogger?.let(Logger::removeLogger)
         telemetryLogger = null
-        // Back to standalone defaults: all types enabled, no sinks wired
-        // into Logger, shared runtimes clean for the next test.
+        // Back to defaults: shared runtimes clean for the next test.
         ArchitectureManager().wireLogging()
-        com.rmsftc.cmd1.logging.Log.setTypedSink(null)
-        com.rmsftc.fsm.logging.Log.setTypedSink(null)
-        com.rmsftc.bttree.logging.Log.setTypedSink(null)
-        com.rmsftc.cmd2.logging.Log.setTypedSink(null)
-        com.rmsftc.actors.logging.Log.setTypedSink(null)
-        com.rmsftc.dataflow.logging.Log.setTypedSink(null)
-        com.rmsftc.goap.logging.Log.setTypedSink(null)
         Actors.reset()
         Dataflow.reset()
         Logger.reset()

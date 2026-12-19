@@ -1,13 +1,13 @@
 package com.rmsftc.actors.core;
 
+import com.rmsftc.utils.logger.Logger;
+import com.rmsftc.actors.logging.LogType;
 import com.rmsftc.actors.logging.Fault;
 import com.rmsftc.actors.logging.Faults;
-import com.rmsftc.actors.logging.Log;
 import com.rmsftc.actors.mailbox.FifoMailbox;
 import com.rmsftc.actors.mailbox.IMailbox;
 import com.rmsftc.actors.messaging.TimerHandle;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -221,7 +221,7 @@ public abstract class Actor<M> {
         if (system != null) {
             system.deadLetter(recipient, message, reason);
         } else {
-            Log.warn("actors", "dead letter to " + recipient + ": " + reason
+            Logger.warn(LogType.ACTORS, "actors", "dead letter to " + recipient + ": " + reason
                     + " (actor " + name + " was never spawned)");
             Faults.raise(Fault.DEAD_LETTER, "dead letter to " + recipient
                     + ": " + reason + " (actor " + name
@@ -305,10 +305,10 @@ public abstract class Actor<M> {
                 onStart();
             } catch (RuntimeException failure) {
                 failures++;
-                Log.error("actors", name + " onStart threw: " + failure);
+                Logger.error(LogType.ACTORS, "actors", name + " onStart threw: " + failure);
                 throw failure;
             }
-            Log.info("actors", name + " started");
+            Logger.info(LogType.ACTORS, "actors", name + " started");
         }
         try {
             onTick();
@@ -344,7 +344,7 @@ public abstract class Actor<M> {
 
     /** Applies the supervision strategy. False if processing should stop. */
     private boolean supervise() {
-        Log.warn("actors", name + " supervision: " + supervisionStrategy());
+        Logger.warn(LogType.ACTORS, "actors", name + " supervision: " + supervisionStrategy());
         switch (supervisionStrategy()) {
             case RESUME:
                 return true;
@@ -405,12 +405,12 @@ public abstract class Actor<M> {
                 onStop();
             } catch (RuntimeException failure) {
                 failures++;
-                Log.error("actors", name + " onStop threw: " + failure);
+                Logger.error(LogType.ACTORS, "actors", name + " onStop threw: " + failure);
                 throw failure;
             }
         }
         if (!wasStopped) {
-            Log.info("actors", name + " stopped");
+            Logger.info(LogType.ACTORS, "actors", name + " stopped");
         }
     }
 

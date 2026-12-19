@@ -2,9 +2,9 @@ package com.rmsftc.cmd1;
 
 /**
  * Log captions for command lifecycle events, passed as the caption to
- * {@code com.rmsftc.cmd1.logging.Log}. By default those events forward to
- * FTCUtils' {@code Logger}; attach a {@code LogSystem} there to receive
- * them, or set a typed sink on {@code Log} instead. Lifecycle events are
+ * FTCUtils' {@code Logger} under this module's {@code logging.LogType}.
+ * Attach a {@code LogSystem} (or {@code Logger.attachSink(...)}) there
+ * to receive them; INFO only flows after the type is opted in. Lifecycle events are
  * INFO, {@link #CMD_REJECTED} is WARN, {@link #CMD_ERROR} is ERROR.
  */
 public final class Captions {

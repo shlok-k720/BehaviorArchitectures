@@ -6,10 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-> Requires an FTCUtils release containing the `LogType` interface,
-> fault registry, crash capture, and log sessions (after v0.1.4):
-> bump the `ftcutils` pin in `gradle/libs.versions.toml` when that
-> release lands, before releasing this.
+> **Requires an FTCUtils release containing the `:logger` module,
+> `LogType` interface, fault registry, crash capture, log sessions,
+> daemons, UtilDashboard, MotorEx, and the `TelemetryLogger` rename
+> (after v0.1.4). Until that release lands, the `ftcutils` pin in
+> `gradle/libs.versions.toml` is an unreleased FTCUtils main commit
+> (JitPack commit coordinate) — bump it to the release, and only
+> then release BA.**
 
 ### Added
 
@@ -19,12 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `run`, `startEnd`, `runEnd`, `startRun`, and `defer`) and tick-only
   tree actions (`action("score") { NodeStatus.SUCCESS }`). Existing
   action-first and Java calls remain supported.
-- Typed logging everywhere: every module's `logging.Log` events now
-  carry a `LogType` (which module) and a `LogLevel`
-  (DEBUG/INFO/WARN/ERROR), with `setTypedSink(...)` and
-  `setEnabledTypes(...)` filtering. cmd1, fsm, and behaviorTrees gained a
-  `logging` package matching the other modules; their default sink
-  forwards to FTCUtils' `Logger`, as before.
+- Typed logging everywhere, directly on FTCUtils' `Logger`: every
+  module logs under its own `logging.LogType` (implementing
+  FTCUtils' `LogType`) at a `LogLevel` (DEBUG/INFO/WARN/ERROR).
+  The per-module `logging.Log`/`logging.LogLevel` wrappers are
+  deleted (see Removed); cmd2, dataflow, actors, and goap now depend
+  on the lightweight FTCUtils `logger` module, cmd1/fsm/behaviorTrees
+  get it through `core`.
 - `ftc`: `BAType` enum (implementing FTCUtils' `LogType`) (CMD1, CMD2, FSM, TREES, DATAFLOW, ACTORS,
   GOAP, DSL, FTC) for opt-in filtering.
   `enableLogging(telemetry)` is now quiet by default — only WARN/ERROR
@@ -69,9 +73,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   crash capture (trace + ring-buffer lines, flush, chain to the
   previous handler) and raises `CRASH`. Idempotent;
   `CrashCapture.uninstall()` restores.
-- API consistency: cmd1/fsm/behaviorTrees `Log` gained the legacy
-  `setSink(BiConsumer)` the standalone modules already had, so every
-  module's logging surface is identical from Java and Kotlin.
+- `ftc`: opt-in FTCUtils wiring on the manager —
+  `enableDaemons()`/`stopDaemons()`/`daemonsRunning()` (daemon
+  thread + daemon Clock; off unless called) and
+  `enableDashboard()`/`stopDashboard()` (UtilDashboard, port 20373,
+  no auth; off unless called). MotorEx and the `TelemetryLogger`
+  rename need no BA wiring (no BA motor abstraction; BA already
+  used the new telemetry sink) and are documented in the README.
+
+### Removed
+
+- Every module's `logging.Log` and `logging.LogLevel` wrapper, and
+  the `ftc` module's `FtcLog`: modules log straight to FTCUtils'
+  `Logger` under their `logging.LogType`. Migration:
+  `Log.setTypedSink(...)` -> `Logger.attachSink(...)`,
+  `Log.setSink(...)` -> `Logger.attachSink(BiConsumer)`,
+  `Log.setEnabledTypes(X)` -> `Logger.setEnabledTypes(X)` /
+  `Logger.enableType(X)`, `Log.info(caption, msg)` ->
+  `Logger.info(LogType.<MODULE>, caption, msg)`. Note the default
+  flips to quiet: a module type's INFO/DEBUG only flows after it is
+  opted in (WARN/ERROR always pass). `BAType` gained
+  `moduleType()` mirroring each module type, and
+  `wireLogging`/`enableLogging` enable the module types directly.
 
 ### Fixed
 

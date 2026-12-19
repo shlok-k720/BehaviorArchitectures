@@ -1,15 +1,13 @@
 package com.rmsftc.dataflow;
 
-import com.rmsftc.dataflow.logging.Log;
-import com.rmsftc.dataflow.logging.LogLevel;
+import com.rmsftc.utils.logger.LogLevel;
+import com.rmsftc.utils.logger.Logger;
 import com.rmsftc.dataflow.logging.LogType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
 import java.util.ArrayList;
 import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,8 +23,9 @@ class LoggingTest {
 
     @BeforeEach
     void capture() {
-        Log.setEnabledTypes(LogType.DATAFLOW);
-        Log.setTypedSink((type, level, caption, message) -> {
+        Logger.reset();
+        Logger.setEnabledTypes(LogType.DATAFLOW);
+        Logger.attachSink((type, level, caption, message) -> {
             assertEquals(LogType.DATAFLOW, type);
             levels.add(level);
             events.add(caption + ": " + message);
@@ -35,10 +34,8 @@ class LoggingTest {
 
     @AfterEach
     void restore() {
-        Log.setTypedSink(null);
-        Log.setSink(null);
-        Log.setEnabledTypes(LogType.DATAFLOW);
-    }
+        Logger.reset();
+                    }
 
     @Test
     void resetLogsRegistryCounts() {
@@ -95,7 +92,7 @@ class LoggingTest {
 
     @Test
     void quietFilterDropsResetInfoButNotErrors() {
-        Log.setEnabledTypes();
+        Logger.setEnabledTypes();
         DataflowRuntime runtime = new DataflowRuntime();
         runtime.registerReset(() -> {
             throw new IllegalStateException("boom");

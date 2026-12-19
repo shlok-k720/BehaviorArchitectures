@@ -65,13 +65,6 @@ class LoggingScenarioTest {
         CrashCapture.uninstall()
         // Back to standalone defaults for the next test.
         ArchitectureManager().wireLogging()
-        com.rmsftc.cmd1.logging.Log.setTypedSink(null)
-        com.rmsftc.fsm.logging.Log.setTypedSink(null)
-        com.rmsftc.bttree.logging.Log.setTypedSink(null)
-        com.rmsftc.cmd2.logging.Log.setTypedSink(null)
-        com.rmsftc.actors.logging.Log.setTypedSink(null)
-        com.rmsftc.dataflow.logging.Log.setTypedSink(null)
-        com.rmsftc.goap.logging.Log.setTypedSink(null)
         com.rmsftc.cmd1.logging.Faults.setSink(null)
         com.rmsftc.cmd2.logging.Faults.setSink(null)
         com.rmsftc.actors.logging.Faults.setSink(null)

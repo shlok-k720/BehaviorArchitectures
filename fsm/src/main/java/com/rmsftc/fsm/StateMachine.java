@@ -1,7 +1,8 @@
 package com.rmsftc.fsm;
 
+import com.rmsftc.utils.logger.Logger;
+import com.rmsftc.fsm.logging.LogType;
 import com.rmsftc.utils.blackboard.Blackboard;
-import com.rmsftc.fsm.logging.Log;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -119,7 +120,7 @@ public class StateMachine {
 
     private void startAt(int i) {
         if (cases.isEmpty()) {
-            Log.warn(Captions.FSM_START_IGNORED, "reason=no cases");
+            Logger.warn(LogType.FSM, Captions.FSM_START_IGNORED, "reason=no cases");
             return;
         }
         try {
@@ -131,11 +132,11 @@ public class StateMachine {
                 pendingState = null;
                 pendingAdvance = false;
                 cases.get(index).onStart();
-                Log.info(Captions.FSM_STATE_ENTERED,
+                Logger.info(LogType.FSM, Captions.FSM_STATE_ENTERED,
                         "state=" + cases.get(index).getState().name());
             }
         } catch (RuntimeException e) {
-            Log.error(Captions.FSM_ERROR,
+            Logger.error(LogType.FSM, Captions.FSM_ERROR,
                     "state=" + cases.get(i).getState().name() + ",error=" + e);
             throw e;
         }
@@ -160,7 +161,7 @@ public class StateMachine {
                 advance();
             }
         } catch (RuntimeException e) {
-            Log.error(Captions.FSM_ERROR,
+            Logger.error(LogType.FSM, Captions.FSM_ERROR,
                     "state=" + current.getState().name() + ",error=" + e);
             throw e;
         }
@@ -200,13 +201,13 @@ public class StateMachine {
         if (!running) {
             return;
         }
-        Log.info(Captions.FSM_STATE_EXITED,
+        Logger.info(LogType.FSM, Captions.FSM_STATE_EXITED,
                 "state=" + cases.get(index).getState().name());
         cases.get(index).onTransition(null);
         running = false;
         pendingState = null;
         pendingAdvance = false;
-        Log.info(Captions.FSM_STOPPED,
+        Logger.info(LogType.FSM, Captions.FSM_STOPPED,
                 "state=" + cases.get(index).getState().name());
     }
 
@@ -238,22 +239,22 @@ public class StateMachine {
 
     private void switchTo(Case target) {
         Case from = cases.get(index);
-        Log.info(Captions.FSM_STATE_EXITED,
+        Logger.info(LogType.FSM, Captions.FSM_STATE_EXITED,
                 "state=" + from.getState().name() + ",to=" + target.getState().name());
         from.onTransition(target);
         index = cases.indexOf(target);
         cases.get(index).onStart();
-        Log.info(Captions.FSM_STATE_ENTERED, "state=" + cases.get(index).getState().name());
+        Logger.info(LogType.FSM, Captions.FSM_STATE_ENTERED, "state=" + cases.get(index).getState().name());
     }
 
     private void advance() {
         if (index + 1 < cases.size()) {
             switchTo(cases.get(index + 1));
         } else {
-            Log.info(Captions.FSM_STATE_EXITED, "state=" + cases.get(index).getState().name());
+            Logger.info(LogType.FSM, Captions.FSM_STATE_EXITED, "state=" + cases.get(index).getState().name());
             cases.get(index).onTransition(null);
             running = false;
-            Log.info(Captions.FSM_FINISHED, "state=" + cases.get(index).getState().name());
+            Logger.info(LogType.FSM, Captions.FSM_FINISHED, "state=" + cases.get(index).getState().name());
         }
     }
 }

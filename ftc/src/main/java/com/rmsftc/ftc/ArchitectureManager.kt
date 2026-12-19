@@ -37,30 +37,17 @@ import com.rmsftc.fsm.cases.StartEndCase
 import com.rmsftc.fsm.cases.WaitCase
 import com.rmsftc.fsm.cases.WaitUntilCase
 import com.rmsftc.actors.core.Actors
-import com.rmsftc.actors.logging.Log as ActorsLog
-import com.rmsftc.actors.logging.LogType as ActorsLogType
-import com.rmsftc.bttree.logging.Log as TreesLog
-import com.rmsftc.bttree.logging.LogType as TreesLogType
-import com.rmsftc.cmd1.logging.Log as Cmd1Log
-import com.rmsftc.cmd1.logging.LogType as Cmd1LogType
 import com.rmsftc.cmd2.behavior.ScheduleResult as StreamScheduleResult
 import com.rmsftc.cmd2.frp.Stream
-import com.rmsftc.cmd2.logging.Log as Cmd2Log
-import com.rmsftc.cmd2.logging.LogType as Cmd2LogType
 import com.rmsftc.cmd2.scheduler.Scheduler as StreamScheduler
 import com.rmsftc.dataflow.Dataflow
-import com.rmsftc.dataflow.logging.Log as DataflowLog
-import com.rmsftc.dataflow.logging.LogType as DataflowLogType
-import com.rmsftc.fsm.logging.Log as FsmLog
-import com.rmsftc.fsm.logging.LogType as FsmLogType
 import com.rmsftc.goap.agent.GoapAgent
-import com.rmsftc.goap.logging.Log as GoapLog
-import com.rmsftc.goap.logging.LogType as GoapLogType
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.utils.logger.LogSystem
-import com.rmsftc.utils.logger.LogLevel as FtcLogLevel
 import com.rmsftc.utils.logger.Logger
 import com.rmsftc.utils.ftc.telemetry.LogSinks
+import com.rmsftc.utils.ftc.daemons.Daemons
+import com.rmsftc.utils.ftc.dashboard.UtilDashboard
 import com.rmsftc.actors.logging.Faults as ActorsFaults
 import com.rmsftc.cmd1.logging.Faults as Cmd1Faults
 import com.rmsftc.cmd2.logging.Faults as Cmd2Faults
@@ -164,7 +151,7 @@ class ArchitectureManager @JvmOverloads constructor(
      * call if they are still needed.
      */
     fun resetAndInitialize() {
-        FtcLog.info(
+        Logger.info(BAType.FTC, 
             "com.rmsftc.ftc: Manager Reset",
             "resetAndInitialize: ${trees.size} tree(s), " +
                 "${machines.size} machine(s), ${agents.size} agent(s) dropped"
@@ -351,7 +338,7 @@ class ArchitectureManager @JvmOverloads constructor(
      * machine from its first case (including finished ones).
      */
     fun startAll() {
-        FtcLog.info(
+        Logger.info(BAType.FTC, 
             "com.rmsftc.ftc: Manager Start",
             "startAll: starting ${machines.size} state machine(s)"
         )
@@ -421,7 +408,7 @@ class ArchitectureManager @JvmOverloads constructor(
                 nowNanos - lastOverrunLogNanos >= OVERRUN_LOG_INTERVAL_NANOS
             ) {
                 lastOverrunLogNanos = nowNanos
-                FtcLog.warn(
+                Logger.warn(BAType.FTC, 
                     "com.rmsftc.ftc: Loop Overrun",
                     "tickAll took ${formatMs(elapsedMs)} ms " +
                         "(threshold ${threshold} ms, " +
@@ -497,7 +484,7 @@ class ArchitectureManager @JvmOverloads constructor(
         if (agent !in agents) {
             agents.add(agent)
         } else {
-            FtcLog.warn(
+            Logger.warn(BAType.FTC, 
                 "com.rmsftc.ftc: Duplicate Agent",
                 "agent already registered; registering it again is a no-op"
             )
@@ -536,7 +523,7 @@ class ArchitectureManager @JvmOverloads constructor(
      * call are dead afterward — rebuild them for the next run.
      */
     fun invalidateAll() {
-        FtcLog.info(
+        Logger.info(BAType.FTC, 
             "com.rmsftc.ftc: Manager Invalidate",
             "invalidateAll: ${trees.size} tree(s), ${machines.size} " +
                 "machine(s), ${agents.size} agent(s)"
@@ -562,7 +549,7 @@ class ArchitectureManager @JvmOverloads constructor(
      * are dropped. Every step runs even if an earlier one throws.
      */
     fun resetAll() {
-        FtcLog.info(
+        Logger.info(BAType.FTC, 
             "com.rmsftc.ftc: Manager Reset",
             "resetAll: ${trees.size} tree(s), ${machines.size} " +
                 "machine(s), ${agents.size} agent(s) dropped"
@@ -591,7 +578,7 @@ class ArchitectureManager @JvmOverloads constructor(
             try {
                 step()
             } catch (t: Throwable) {
-                FtcLog.error(
+                Logger.error(BAType.FTC, 
                     "com.rmsftc.ftc: Cleanup Error",
                     "cleanup step '$name' threw: $t"
                 )
@@ -604,14 +591,13 @@ class ArchitectureManager @JvmOverloads constructor(
     }
 
     /**
-     * Routes every module's log events into FTCUtils' Logger under its
-     * [BAType], with every type enabled: each module's sink is pointed
-     * at Logger (cmd1, fsm, and behaviorTrees included, so their events
-     * carry their type instead of the untagged default), and every
-     * [BAType]'s DEBUG/INFO events are opted in. Call once, e.g. in
-     * build(). For quiet-by-default telemetry, use [enableLogging]
-     * instead; to enable only some types' info events, use
-     * [wireLogging] with types.
+     * Enables every module's DEBUG/INFO events in FTCUtils' Logger:
+     * every module already logs straight to Logger under its own
+     * `logging.LogType` (no per-module Log wrapper, no sink wiring),
+     * so this only opts every [BAType] — and the module type it
+     * mirrors — in. Call once, e.g. in build(). For quiet-by-default
+     * telemetry, use [enableLogging] instead; to enable only some
+     * types' info events, use [wireLogging] with types.
      */
     fun wireLogging() {
         wireLogging(*BAType.values())
@@ -624,47 +610,16 @@ class ArchitectureManager @JvmOverloads constructor(
      * `wireLogging(BAType.CMD2, BAType.GOAP)` enables just those two
      * modules' info events. The filtering itself is FTCUtils Logger's
      * type filter, so it applies to every attached log system (not
-     * just telemetry) and `Logger.enableType(BAType.FSM)` can opt
-     * another type in later. Only [BAType] values are touched; types
-     * you enabled yourself stay enabled.
+     * just telemetry). Each [BAType] enables its mirrored module
+     * type directly (see [BAType.moduleType]); only [BAType] values
+     * and their module types are touched, so types you enabled
+     * yourself stay enabled.
      */
     fun wireLogging(vararg types: BAType) {
-        Cmd1Log.setTypedSink { _, level, caption, message ->
-            Logger.log(BAType.CMD1, FtcLogLevel.valueOf(level.name), caption, message)
-        }
-        Cmd2Log.setTypedSink { type, level, caption, message ->
-            Logger.log(
-                if (type.name == "DSL") BAType.DSL else BAType.CMD2,
-                FtcLogLevel.valueOf(level.name), caption, message
-            )
-        }
-        FsmLog.setTypedSink { _, level, caption, message ->
-            Logger.log(BAType.FSM, FtcLogLevel.valueOf(level.name), caption, message)
-        }
-        TreesLog.setTypedSink { _, level, caption, message ->
-            Logger.log(BAType.TREES, FtcLogLevel.valueOf(level.name), caption, message)
-        }
-        DataflowLog.setTypedSink { _, level, caption, message ->
-            Logger.log(BAType.DATAFLOW, FtcLogLevel.valueOf(level.name), caption, message)
-        }
-        ActorsLog.setTypedSink { _, level, caption, message ->
-            Logger.log(BAType.ACTORS, FtcLogLevel.valueOf(level.name), caption, message)
-        }
-        GoapLog.setTypedSink { _, level, caption, message ->
-            Logger.log(BAType.GOAP, FtcLogLevel.valueOf(level.name), caption, message)
-        }
-        // Logger's type filter is the authority once wired; clear any
-        // module-local filtering so the two never disagree.
-        Cmd1Log.setEnabledTypes(*Cmd1LogType.values())
-        Cmd2Log.setEnabledTypes(*Cmd2LogType.values())
-        FsmLog.setEnabledTypes(*FsmLogType.values())
-        TreesLog.setEnabledTypes(*TreesLogType.values())
-        DataflowLog.setEnabledTypes(*DataflowLogType.values())
-        ActorsLog.setEnabledTypes(*ActorsLogType.values())
-        GoapLog.setEnabledTypes(*GoapLogType.values())
         val enabled = types.toSet()
         for (type in BAType.values()) {
             Logger.setTypeEnabled(type, type in enabled)
+            Logger.setTypeEnabled(type.moduleType(), type in enabled)
         }
         wireFaults()
     }
@@ -792,6 +747,49 @@ class ArchitectureManager @JvmOverloads constructor(
     }
 
     /**
+     * Opts in to FTCUtils' daemon thread ([Daemons]): one background
+     * thread ticking registered daemons, with FTCUtils' daemon
+     * `Clock` snapshot ticked first. Off unless called — nothing in
+     * BA starts a thread for you. Call e.g. in `build()`; pair with
+     * [stopDaemons] in `onStop()`. Starting while already running is
+     * a no-op. Note the daemon Clock's dt is the daemon tick
+     * interval, not OpMode loop dt; BA's own loop timing still uses
+     * the manager's core `Clock`.
+     */
+    fun enableDaemons() {
+        Daemons.start()
+    }
+
+    /** [enableDaemons] with an explicit daemon period in milliseconds. */
+    fun enableDaemons(periodMillis: Long) {
+        Daemons.start(periodMillis)
+    }
+
+    /** Stops the FTCUtils daemon thread. No-op if not running. */
+    fun stopDaemons() {
+        Daemons.stop()
+    }
+
+    /** Whether the FTCUtils daemon thread is running. */
+    fun daemonsRunning(): Boolean = Daemons.isRunning()
+
+    /**
+     * Opts in to FTCUtils' UtilDashboard: creates the shared
+     * dashboard and starts its server (default port 20373, so
+     * `http://<robot-ip>:20373/`). Off unless called — BA never
+     * starts a server for you. Returns the dashboard so you can add
+     * pages/config; pair with [stopDashboard] in `onStop()`. There
+     * is no auth on the dashboard: only enable it where that is
+     * acceptable.
+     */
+    fun enableDashboard(): UtilDashboard = UtilDashboard.create().start()
+
+    /** Stops the shared UtilDashboard server, if it is running. */
+    fun stopDashboard() {
+        UtilDashboard.getInstance().stop()
+    }
+
+    /**
      * Logs a one-line session header (caption
      * `com.rmsftc.ftc: Session`): OpMode name, wall-clock start time,
      * which [BAType]s are opted in, and the current fault line. Call
@@ -852,7 +850,7 @@ class ArchitectureManager @JvmOverloads constructor(
             Logger.attachLogger(sink)
             sink
         } catch (e: IOException) {
-            FtcLog.warn(
+            Logger.warn(BAType.FTC, 
                 "com.rmsftc.ftc: File Log",
                 "could not open log file ${session.fileIn(directory)}: $e"
             )

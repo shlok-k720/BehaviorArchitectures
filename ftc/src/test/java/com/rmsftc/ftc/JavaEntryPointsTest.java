@@ -278,10 +278,12 @@ class JavaEntryPointsTest {
         assertTrue(manager.lastLoopTimeMs() >= 0.0);
         assertEquals(0L, manager.loopOverrunCount());
         manager.resetLoopStats();
-        // Module logging surface from Java, incl. legacy setSink on a
-        // direct module (cmd1) matching the standalone modules.
-        com.rmsftc.cmd1.logging.Log.setSink((caption, message) -> { });
-        com.rmsftc.cmd1.logging.Log.setSink(null);
+        // Module logging from Java: modules log straight to Logger
+        // under their own LogType; BAType mirrors it for filtering.
+        com.rmsftc.utils.logger.Logger.enableType(
+                com.rmsftc.cmd1.logging.LogType.CMD1);
+        assertTrue(BAType.CMD1.moduleType()
+                == com.rmsftc.cmd1.logging.LogType.CMD1);
         com.rmsftc.cmd2.logging.Faults.setSink(
                 new com.rmsftc.cmd2.logging.Faults.Sink() {
                     @Override
@@ -302,13 +304,13 @@ class JavaEntryPointsTest {
         com.rmsftc.cmd2.logging.Faults.setSink(null);
         com.rmsftc.actors.logging.Faults.setSink(null);
         com.rmsftc.goap.logging.Faults.setSink(null);
-        com.rmsftc.cmd1.logging.Log.setTypedSink(null);
-        com.rmsftc.fsm.logging.Log.setTypedSink(null);
-        com.rmsftc.bttree.logging.Log.setTypedSink(null);
-        com.rmsftc.cmd2.logging.Log.setTypedSink(null);
-        com.rmsftc.actors.logging.Log.setTypedSink(null);
-        com.rmsftc.dataflow.logging.Log.setTypedSink(null);
-        com.rmsftc.goap.logging.Log.setTypedSink(null);
         com.rmsftc.utils.logger.Logger.reset();
+        // Opt-in FTCUtils daemons from Java: off by default, explicit
+        // start/stop. (Dashboard start binds a port; not run in tests.)
+        assertFalse(manager.daemonsRunning());
+        manager.enableDaemons();
+        assertTrue(manager.daemonsRunning());
+        manager.stopDaemons();
+        assertFalse(manager.daemonsRunning());
     }
 }
