@@ -37,8 +37,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer creates its own cmd1 scheduler by default — it uses
   `Scheduler.getInstance()` and its blackboard (custom clock /
   active-supplier constructors still get an isolated
-  `SchedulerImpl`); board values therefore persist across
-  `resetAndInitialize()` for shared managers.
+  `SchedulerImpl`).
+
+### Fixed
+
+- `ArchitectureManager` is no longer the implementation behind
+  `ArchitecturalOpMode`'s delegates: both now forward to one internal
+  runtime, and the deprecated manager (including the legacy
+  `manager` field / `build(manager)`) is a stateless view of that same
+  runtime, so the two entry points cannot diverge.
+- Shared state no longer leaks across OpModes: `invalidateAll()`,
+  `resetAll()`, and `resetAndInitialize()` clear the blackboard
+  (values and callbacks) in addition to resetting the shared
+  schedulers/actors/dataflow, and `ArchitecturalOpMode` resets
+  everything before `onInit()` on every run. Board values therefore do
+  NOT persist across OpModes or resets — copy out anything needed
+  later before stop.
+- Double-ticking is now an error instead of silent: only one
+  OpMode/manager may tick the shared runtimes at a time. A second
+  `tickAll()`/`executeScheduler()` before the first is
+  invalidated/reset — or a nested one from inside a tree action,
+  case, or command — throws `IllegalStateException` rather than
+  advancing the shared schedulers, actors, and dataflow twice.
+  Cmd1 `SchedulerImpl.reset()` now also drops event listeners (it
+  already dropped triggers), so neither leaks into the next OpMode.
+- `scheduler()` on `ArchitecturalOpMode`/`ArchitectureManager` returns
+  `SchedulerImpl` instead of the `Scheduler` interface (both the shared
+  instance and custom-clock schedulers are impls), so impl-only
+  accessors (`blackboard()`, `runningCommands()`, `clock()`) need no
+  cast. Source-compatible where the result was used as `Scheduler`;
+  recompile against the new version (binary-incompatible).
 
 ## [1.2.1] - 2026-12-19
 

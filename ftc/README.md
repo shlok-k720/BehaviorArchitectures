@@ -81,15 +81,22 @@ buttons; and the logging/dashboard/daemon/loop-stats methods
   `onLoop()` + telemetry update per loop, and `invalidateAll()` +
   `onStop()` at the end (even on stop-during-init or an exception).
   Call `interrupt()` to abort everything and end the run early.
-- `resetAndInitialize()` clears the built trees/machines/agents and
-  resets the shared schedulers in place; the shared blackboard is not
-  replaced, so its values persist.
+- `resetAndInitialize()` clears the built trees/machines/agents,
+  resets the shared schedulers in place, and clears the blackboard
+  (values and callbacks). `invalidateAll()`/`resetAll()` clear the
+  board too, and every run starts with a reset before `onInit()`, so
+  board values do not persist across OpModes — copy out anything
+  needed later before stop. Only one OpMode/manager may tick the
+  shared runtimes at a time: a second `tickAll()` (or a nested one)
+  throws instead of double-ticking. `scheduler()` returns
+  `SchedulerImpl`, so impl-only accessors need no cast.
 
-`ArchitectureManager` still exists as the implementation behind these
-delegates, but it is deprecated for OpMode code — use the direct
-methods. (A default-constructed manager uses `Scheduler.getInstance()`;
-passing a custom clock or active-supplier gives it its own
-`SchedulerImpl` and board, for tests and isolated drivers.)
+`ArchitectureManager` still exists as a deprecated compatibility
+wrapper over the same internal runtime behind these delegates — use
+the direct methods. (A default-constructed manager uses
+`Scheduler.getInstance()`; passing a custom clock or active-supplier
+gives it its own `SchedulerImpl` and board, for tests and isolated
+drivers.)
 
 ## Builders
 

@@ -3,6 +3,8 @@ package com.rmsftc.ftc;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +14,7 @@ import com.rmsftc.bttree.nodes.ReactiveSelectorNode;
 import com.rmsftc.cmd1.cmd.CommandBase;
 import com.rmsftc.cmd1.cmd.Commands;
 import com.rmsftc.cmd1.scheduler.Scheduler;
+import com.rmsftc.cmd1.scheduler.SchedulerImpl;
 import com.rmsftc.cmd2.frp.Streams;
 import com.rmsftc.fsm.State;
 import com.rmsftc.fsm.StateMachine;
@@ -345,5 +348,36 @@ class JavaEntryPointsTest {
         opMode.tickAll();
         assertEquals(3, runs.get());
         opMode.invalidateAll();
+    }
+
+    @Test
+    void schedulerIsImplTypeAndStateIsIsolatedFromJava() {
+        ArchitecturalOpMode opMode = new ArchitecturalOpMode() {
+            @Override
+            protected void build() {
+            }
+        };
+        // No cast: scheduler() returns SchedulerImpl from Java too.
+        SchedulerImpl impl = opMode.scheduler();
+        assertSame(Scheduler.getInstance(), impl);
+        assertSame(opMode.blackboard(), impl.blackboard());
+        assertTrue(impl.runningCommands().isEmpty());
+        // The deprecated manager view shares the delegates' state.
+        assertSame(opMode.blackboard(), opMode.manager.blackboard());
+        assertSame(impl, opMode.manager.scheduler());
+
+        // Board values do not survive invalidate/reset.
+        opMode.blackboard().set("flag", "go");
+        opMode.invalidateAll();
+        assertNull(opMode.blackboard().getIfPresent("flag", String.class));
+
+        // A second manager ticking while this OpMode holds the shared
+        // runtimes fails fast instead of double-ticking.
+        ArchitectureManager other = new ArchitectureManager();
+        opMode.tickAll();
+        assertThrows(IllegalStateException.class, other::tickAll);
+        opMode.invalidateAll();
+        other.tickAll();
+        other.invalidateAll();
     }
 }

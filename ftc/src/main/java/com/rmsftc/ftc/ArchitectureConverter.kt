@@ -507,7 +507,7 @@ object ArchitectureConverter {
 
     /**
      * A stream that ticks a GOAP agent until its goal is reached. Do not
-     * also register the agent with [ArchitectureManager.agent] +
+     * also register the agent with the `agent(...)` delegate +
      * `tickAll()`, or it ticks twice per loop.
      */
     @JvmStatic

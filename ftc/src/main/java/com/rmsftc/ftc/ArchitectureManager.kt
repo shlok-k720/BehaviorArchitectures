@@ -81,29 +81,35 @@ internal fun requireWaitMs(kind: String, millis: Long) {
 }
 
 /**
- * The shared state behind [ArchitecturalOpMode]: behavior trees, state
- * machines, and commands, with one shared [Blackboard], one [Scheduler],
- * and one loop call ([tickAll] ticks every tree, updates every machine,
- * and executes the scheduler).
+ * The shared state behind [ArchitecturalOpMode] and the deprecated
+ * [ArchitectureManager] wrapper: behavior trees, state machines, and
+ * commands, with one shared [Blackboard], one [Scheduler], and one loop
+ * call ([tickAll] ticks every tree, updates every machine, and executes
+ * the scheduler). Internal: OpMode code extends [ArchitecturalOpMode]
+ * and calls its delegate methods; the deprecated manager is only a
+ * compatibility wrapper over this same runtime, so both entry points
+ * always share one state.
  *
- * Deprecated as a direct entry point: extend [ArchitecturalOpMode] and
- * call its delegate methods (`tree(...)`, `stateMachine(...)`,
- * `commands(...)`, `schedule(...)`, `enableLogging(...)`, ...) from
- * `build()` instead of holding a manager. This class stays as the
- * implementation those delegates forward to (and for tests / non-OpMode
- * drivers that tick everything themselves).
- *
- * Scheduler sharing: a default-constructed manager does NOT create its
+ * Scheduler sharing: a default-constructed runtime does NOT create its
  * own scheduler — it uses the shared [Scheduler.instance] (the same one
  * `Command.schedule()` / triggers route to, and the cmd1 twin of the
  * cmd2 stream scheduler's `getInstance()`), and adopts that scheduler's
  * blackboard as the shared board, so trees, machines, and scheduled
- * commands still all see one board. Two default managers therefore
- * share scheduler and board; do not `tickAll()` both in one loop or the
- * scheduler (and the already-shared cmd2/actors/dataflow runtimes)
- * advances twice. Passing a custom [clock] or [isOpModeActive] opts out
- * of sharing: that manager gets its own [SchedulerImpl] with its own
- * board (tests, isolated drivers), exactly as before.
+ * commands still all see one board. Passing a custom [clock] or
+ * [isOpModeActive] opts out of cmd1 sharing: that runtime gets its own
+ * [SchedulerImpl] with its own board (tests, isolated drivers), exactly
+ * as before. The cmd2 stream scheduler, actors, and dataflow are shared
+ * either way, so only one runtime may tick at a time: the first
+ * [tickAll] (or [executeScheduler]) claims the shared runtimes and a
+ * second runtime ticking before the first is invalidated/reset throws
+ * instead of silently advancing everything twice.
+ *
+ * Isolation between runs: [invalidateAll], [resetAll], and
+ * [resetAndInitialize] clear the blackboard (values and callbacks) and
+ * release the tick claim, so no board values, commands, streams, or
+ * triggers leak into the next OpMode. [ArchitecturalOpMode] resets at
+ * the start of every run as well. Board values therefore do NOT persist
+ * across OpModes or resets — copy anything needed later out before stop.
  *
  * Trees start themselves on their first tick, but state machines do not:
  * call [startAll] once (in the OpMode's `start()`) before [tickAll] starts
@@ -122,15 +128,11 @@ internal fun requireWaitMs(kind: String, millis: Long) {
  *   not run when disabled are cancelled while it is false); null (the
  *   default) means always active and the shared scheduler.
  */
-@Deprecated(
-    "Use ArchitecturalOpMode and its delegate methods (tree/stateMachine/" +
-        "commands/schedule/enableLogging/... in build()) instead of " +
-        "holding an ArchitectureManager directly"
-)
-class ArchitectureManager @JvmOverloads constructor(
+internal class ArchitectureRuntime @JvmOverloads constructor(
     clock: Clock? = null,
     isOpModeActive: BooleanSupplier? = null
 ) {
+
     private val effectiveClock: Clock = clock ?: Clock.SYSTEM
     private val activeSupplier: BooleanSupplier =
         isOpModeActive ?: BooleanSupplier { true }
@@ -141,7 +143,7 @@ class ArchitectureManager @JvmOverloads constructor(
         clock == null && isOpModeActive == null
 
     private var blackboard: Blackboard
-    private var scheduler: Scheduler
+    private var scheduler: SchedulerImpl
     private val trees = mutableListOf<ReactiveSelectorNode>()
     private val machines = mutableListOf<StateMachine>()
     private val agents = mutableListOf<GoapAgent>()
@@ -150,19 +152,14 @@ class ArchitectureManager @JvmOverloads constructor(
 
     init {
         if (usesSharedScheduler) {
-            scheduler = Scheduler.instance
+            // Scheduler.instance is always a SchedulerImpl (it is built
+            // as one and cannot be replaced), so no cast check is needed
+            // at call sites: scheduler() returns the impl type directly.
+            scheduler = Scheduler.instance as SchedulerImpl
             // Adopt the shared scheduler's board so scheduled commands
             // (which the scheduler attaches its board to) share data
-            // with this manager's trees and machines.
-            val sharedBoard = (scheduler as? SchedulerImpl)?.blackboard()
-            if (sharedBoard == null) {
-                Logger.warn(BAType.FTC,
-                    "com.rmsftc.ftc: Shared Scheduler",
-                    "Scheduler.instance is not a SchedulerImpl; scheduled " +
-                        "commands will not share this manager's blackboard"
-                )
-            }
-            blackboard = sharedBoard ?: Blackboard()
+            // with this runtime's trees and machines.
+            blackboard = scheduler.blackboard()
         } else {
             blackboard = Blackboard()
             scheduler = SchedulerImpl(effectiveClock, activeSupplier, blackboard)
@@ -177,35 +174,42 @@ class ArchitectureManager @JvmOverloads constructor(
     private var loopOverrunCountValue: Long = 0
     private var lastOverrunLogNanos: Long = Long.MIN_VALUE
 
+    /** True while [tickAll]/[executeScheduler] is on the stack: a nested
+     * call from a tree action, case, or command would advance everything
+     * a second time inside one loop, so it fails fast instead. */
+    private var ticking: Boolean = false
+
     /** The shared blackboard: trees, machines, and scheduled commands all use it. */
     fun blackboard(): Blackboard = blackboard
 
     /**
      * The scheduler commands run on: the shared [Scheduler.instance] for
-     * a default manager, or this manager's own [SchedulerImpl] when a
-     * custom clock / active supplier was passed.
+     * a default runtime, or this runtime's own [SchedulerImpl] when a
+     * custom clock / active supplier was passed. Returned as the impl
+     * type (both cases are one) so impl-only accessors — [blackboard],
+     * `runningCommands()`, `queuedCommands()`, `clock()` — need no cast.
      */
-    fun scheduler(): Scheduler = scheduler
+    fun scheduler(): SchedulerImpl = scheduler
 
     /**
      * Aborts everything managed here and clears the trees, machines, and
-     * agents, so the next build starts from an empty set.
+     * agents, so the next build starts from an empty set. The blackboard
+     * is cleared too (values and callbacks): board values written before
+     * this call are gone afterward, shared scheduler or not — copy out
+     * anything that must survive before calling.
      *
-     * Shared-scheduler (default) managers reset the shared instance in
+     * Shared-scheduler (default) runtimes reset the shared instance in
      * place: [Scheduler.reset] cancels every running/queued/suspended
-     * command and drops its triggers, but the instance — and its
-     * blackboard — cannot be replaced, so board values written before
-     * this call are still there afterward. Overwrite or ignore stale
-     * keys in the next build; do not assume a fresh board.
+     * command and drops its triggers, and the instance — and its board —
+     * keep their identity, just emptied. Custom-clock/active runtimes
+     * get a brand-new blackboard and [SchedulerImpl] (the old board is
+     * cleared as well, so stale references see no leftover values).
+     * Trees, machines, and commands created before this call should not
+     * be ticked afterward either way.
      *
-     * Custom-clock/active managers keep the old semantics: a brand-new
-     * blackboard and [SchedulerImpl]. Trees, machines, and commands
-     * created before this call reference the previous blackboard and
-     * should not be ticked afterward.
-     *
-     * Either way, triggers and scheduler event listeners registered on
-     * the scheduler are dropped — re-register them after this call if
-     * they are still needed.
+     * Triggers and scheduler event listeners registered on the scheduler
+     * are dropped — re-register them after this call if they are still
+     * needed. The shared-runtime tick claim (see [tickAll]) is released.
      */
     fun resetAndInitialize() {
         Logger.info(BAType.FTC,
@@ -221,6 +225,7 @@ class ArchitectureManager @JvmOverloads constructor(
         agents.clear()
         gamepadTriggerCache.clear()
         gamepadStreamTriggerCache.clear()
+        resetLoopStats()
         if (!usesSharedScheduler) {
             blackboard = Blackboard()
             scheduler = SchedulerImpl(effectiveClock, activeSupplier, blackboard)
@@ -265,8 +270,8 @@ class ArchitectureManager @JvmOverloads constructor(
     /**
      * Builds a state machine from the Java builder and manages it; this is
      * the overload Java lambdas bind to (`stateMachine(b -> ...)` in an [ArchitecturalOpMode]). The
-     * machine uses this manager's shared blackboard, even if the block
-     * sets its own (the manager's board is applied after the block runs).
+     * machine uses this runtime's shared blackboard, even if the block
+     * sets its own (the runtime's board is applied after the block runs).
      */
     fun stateMachine(block: Consumer<StateMachines.JavaBuilder>): StateMachine {
         return StateMachines.JavaBuilder.stateMachine(
@@ -279,7 +284,7 @@ class ArchitectureManager @JvmOverloads constructor(
 
     /**
      * Builds a state machine from the Kotlin builder (Java-facing overload)
-     * and manages it. The machine uses this manager's shared blackboard,
+     * and manages it. The machine uses this runtime's shared blackboard,
      * even if the block sets its own.
      */
     @JvmName("kStateMachine")
@@ -292,7 +297,7 @@ class ArchitectureManager @JvmOverloads constructor(
 
     /**
      * Builds a state machine from the Kotlin DSL and manages it. The
-     * machine uses this manager's shared blackboard, even if the block
+     * machine uses this runtime's shared blackboard, even if the block
      * sets its own.
      */
     @JvmName("kDSLStateMachine")
@@ -303,12 +308,12 @@ class ArchitectureManager @JvmOverloads constructor(
         return builder.build().also(machines::add)
     }
 
-    /** Schedules a command on this manager's scheduler (it gets the shared blackboard). */
+    /** Schedules a command on this runtime's scheduler (it gets the shared blackboard). */
     fun schedule(command: Command): ScheduleResult = scheduler.schedule(command)
 
     /**
      * Builds a command with [CommandsBuilder] (Kotlin DSL) and schedules it
-     * on this manager's scheduler (it gets the shared blackboard). Returns
+     * on this runtime's scheduler (it gets the shared blackboard). Returns
      * the built command.
      *
      * ```
@@ -319,7 +324,7 @@ class ArchitectureManager @JvmOverloads constructor(
      * }
      * ```
      *
-     * Scheduling happens immediately: if this manager was constructed with
+     * Scheduling happens immediately: if this runtime was constructed with
      * a custom `isOpModeActive` that is currently false, the scheduler
      * rejects the command while disabled — check
      * `scheduler().isScheduled(cmd)` in that case, or build with
@@ -343,7 +348,7 @@ class ArchitectureManager @JvmOverloads constructor(
 
     /**
      * cmd1 triggers over [gamepad]'s buttons and analog triggers, bound to
-     * this manager's scheduler (so [tickAll] polls them):
+     * this runtime's scheduler (so [tickAll] polls them):
      *
      * ```
      * // Java
@@ -356,7 +361,7 @@ class ArchitectureManager @JvmOverloads constructor(
      * The same [GamepadTriggers] instance is returned for the same
      * [Gamepad] object, so bindings accumulate on one trigger per button.
      * In an [ArchitecturalOpMode], `gamepad1Triggers()` is the shortcut.
-     * Bindings die with this manager: [invalidateAll], [resetAll], and
+     * Bindings die with this runtime: [invalidateAll], [resetAll], and
      * [resetAndInitialize] drop them, and the next call builds fresh ones.
      */
     fun gamepadTriggers(gamepad: Gamepad): GamepadTriggers =
@@ -424,6 +429,9 @@ class ArchitectureManager @JvmOverloads constructor(
      * [BAType.FTC] and raises [BAFault.LOOP_OVERRUN].
      */
     fun tickAll() {
+        claimSharedRuntimes("tickAll")
+        checkNotTicking("tickAll")
+        ticking = true
         val startNanos = effectiveClock.nowNanos()
         try {
             trees.forEach { it.tick() }
@@ -434,7 +442,20 @@ class ArchitectureManager @JvmOverloads constructor(
             Dataflow.tick()
             agents.forEach { it.tick() }
         } finally {
+            ticking = false
             recordLoopTime(effectiveClock.nowNanos() - startNanos)
+        }
+    }
+
+    /** Fails fast on a nested tick (see [ticking]). */
+    private fun checkNotTicking(caller: String) {
+        if (ticking) {
+            throw IllegalStateException(
+                "$caller() called from inside tickAll()/executeScheduler() " +
+                    "(a tree action, case, or command ticking again): " +
+                    "everything would advance twice in one loop. Tick " +
+                    "once per loop, from the OpMode loop only."
+            )
         }
     }
 
@@ -569,19 +590,66 @@ class ArchitectureManager @JvmOverloads constructor(
         machines.forEach { it.update() }
     }
 
-    /** Executes this manager's scheduler once. */
+    /**
+     * Executes this runtime's scheduler once. Claims the shared runtimes
+     * like [tickAll] does, so two runtimes cannot double-tick the shared
+     * cmd1 scheduler through this path either.
+     */
     fun executeScheduler() {
-        scheduler.execute()
+        claimSharedRuntimes("executeScheduler")
+        checkNotTicking("executeScheduler")
+        ticking = true
+        try {
+            scheduler.execute()
+        } finally {
+            ticking = false
+        }
+    }
+
+    /**
+     * Claims the shared runtimes (cmd1 shared scheduler, cmd2 stream
+     * scheduler, actors, dataflow) for this runtime. The claim is held
+     * until [invalidateAll], [resetAll], or [resetAndInitialize] releases
+     * it. A different runtime ticking while the claim is held would
+     * advance every shared runtime a second time per loop, so it fails
+     * fast instead. Teardown through any runtime releases the claim, so
+     * the next OpMode (or test) can tick even if the previous owner never
+     * cleaned up after itself.
+     */
+    private fun claimSharedRuntimes(caller: String) {
+        synchronized(ArchitectureRuntime::class.java) {
+            val owner = activeTicker
+            if (owner != null && owner !== this) {
+                throw IllegalStateException(
+                    "$caller() called on a second ArchitectureRuntime/" +
+                        "ArchitecturalOpMode while another one is already " +
+                        "ticking the shared schedulers/actors/dataflow: " +
+                        "everything would advance twice per loop. Tick " +
+                        "only one OpMode/manager, and invalidateAll() " +
+                        "the old one before ticking a new one."
+                )
+            }
+            activeTicker = this
+        }
+    }
+
+    /** Releases the shared-runtime tick claim, whoever holds it. */
+    private fun releaseSharedRuntimes() {
+        synchronized(ArchitectureRuntime::class.java) {
+            activeTicker = null
+        }
     }
 
     /**
      * Aborts every managed tree and machine, cancels every scheduled
      * command, and resets every shared runtime (cmd2 stream scheduler,
      * actors, dataflow) so no subscriptions, triggers, or stateful nodes
-     * leak into the next OpMode. Registered agents are dropped. Every
-     * step runs even if an earlier one throws; the first exception is
-     * rethrown afterward. Dataflow graphs and streams built before this
-     * call are dead afterward — rebuild them for the next run.
+     * leak into the next OpMode. Registered agents are dropped and the
+     * blackboard is cleared (values and callbacks — copy out anything
+     * needed later before calling). Every step runs even if an earlier
+     * one throws; the first exception is rethrown afterward. Dataflow
+     * graphs and streams built before this call are dead afterward —
+     * rebuild them for the next run. Releases the [tickAll] claim.
      */
     fun invalidateAll() {
         Logger.info(BAType.FTC, 
@@ -598,7 +666,12 @@ class ArchitectureManager @JvmOverloads constructor(
             "dataflow" to { Dataflow.reset() },
             "agents" to { agents.clear() },
             "gamepad triggers" to { gamepadTriggerCache.clear() },
-            "gamepad stream triggers" to { gamepadStreamTriggerCache.clear() }
+            "gamepad stream triggers" to { gamepadStreamTriggerCache.clear() },
+            // Last: trees/machines/commands may still read the board
+            // while stopping. Clears values and callbacks so nothing
+            // stale leaks into the next OpMode.
+            "blackboard" to { blackboard.clearAll() },
+            "tick claim" to { releaseSharedRuntimes() }
         )
     }
 
@@ -607,7 +680,8 @@ class ArchitectureManager @JvmOverloads constructor(
      * cancels every command, and resets every shared runtime (see
      * [invalidateAll] — dataflow graphs and streams must be rebuilt
      * afterward; trees and machines may be reused). Registered agents
-     * are dropped. Every step runs even if an earlier one throws.
+     * are dropped and the blackboard is cleared. Every step runs even
+     * if an earlier one throws. Releases the [tickAll] claim.
      */
     fun resetAll() {
         Logger.info(BAType.FTC, 
@@ -624,7 +698,9 @@ class ArchitectureManager @JvmOverloads constructor(
             "dataflow" to { Dataflow.reset() },
             "agents" to { agents.clear() },
             "gamepad triggers" to { gamepadTriggerCache.clear() },
-            "gamepad stream triggers" to { gamepadStreamTriggerCache.clear() }
+            "gamepad stream triggers" to { gamepadStreamTriggerCache.clear() },
+            "blackboard" to { blackboard.clearAll() },
+            "tick claim" to { releaseSharedRuntimes() }
         )
     }
 
@@ -744,7 +820,7 @@ class ArchitectureManager @JvmOverloads constructor(
      */
     fun telemetryLogger(telemetry: Telemetry): LogSystem {
         val logger = LogSinks.telemetry(telemetry)
-        synchronized(ArchitectureManager::class.java) {
+        synchronized(ArchitectureRuntime::class.java) {
             currentTelemetryLogger?.let(Logger::removeLogger)
             Logger.attachLogger(logger)
             currentTelemetryLogger = logger
@@ -815,7 +891,7 @@ class ArchitectureManager @JvmOverloads constructor(
      * [stopDaemons] in `onStop()`. Starting while already running is
      * a no-op. Note the daemon Clock's dt is the daemon tick
      * interval, not OpMode loop dt; BA's own loop timing still uses
-     * the manager's core `Clock`.
+     * the runtime's core `Clock`.
      */
     fun enableDaemons() {
         Daemons.start()
@@ -929,6 +1005,267 @@ class ArchitectureManager @JvmOverloads constructor(
         /** The one attached telemetry logger, if any (see [telemetryLogger]). */
         @Volatile
         private var currentTelemetryLogger: LogSystem? = null
+
+        /** The runtime currently claiming the shared runtimes, if any
+         * (see [claimSharedRuntimes]). Guarded by the class lock. */
+        private var activeTicker: ArchitectureRuntime? = null
+    }
+
+    /**
+     * The deprecated [ArchitectureManager] view of this runtime, for
+     * [ArchitecturalOpMode]'s legacy `manager` field / `build(manager)`:
+     * same state, so building through the manager and ticking through
+     * the OpMode (or the reverse) cannot diverge.
+     */
+    fun managerView(): ArchitectureManager = ArchitectureManager(this)
+}
+
+
+/**
+ * Deprecated direct entry point, kept for compatibility: extend
+ * [ArchitecturalOpMode] and call its delegate methods (`tree(...)`,
+ * `stateMachine(...)`, `commands(...)`, `schedule(...)`,
+ * `enableLogging(...)`, ...) from `build()` instead of holding a
+ * manager.
+ *
+ * This class holds no state of its own — every method forwards to the
+ * internal runtime that also backs [ArchitecturalOpMode]'s delegates,
+ * so the manager view and the OpMode view can never diverge. The
+ * runtime's isolation rules apply unchanged: the blackboard is cleared
+ * on [invalidateAll]/[resetAll]/[resetAndInitialize] (values do not
+ * persist across OpModes), and only one manager/OpMode may tick the
+ * shared runtimes at a time (a second [tickAll] before the first is
+ * invalidated throws instead of double-ticking).
+ *
+ * @param clock nanosecond clock for loop timing and trigger debounce;
+ *   null (the default) means the system clock and the shared scheduler.
+ * @param isOpModeActive whether the OpMode is active; null (the
+ *   default) means always active and the shared scheduler. Passing
+ *   either argument gives this manager its own scheduler and board.
+ */
+@Deprecated(
+    "Use ArchitecturalOpMode and its delegate methods (tree/stateMachine/" +
+        "commands/schedule/enableLogging/... in build()) instead of " +
+        "holding an ArchitectureManager directly"
+)
+class ArchitectureManager internal constructor(
+    private val runtime: ArchitectureRuntime
+) {
+    @JvmOverloads
+    constructor(
+        clock: Clock? = null,
+        isOpModeActive: BooleanSupplier? = null
+    ) : this(ArchitectureRuntime(clock, isOpModeActive))
+
+    /** The shared blackboard: trees, machines, and scheduled commands all use it. */
+    fun blackboard(): Blackboard = runtime.blackboard()
+
+    /**
+     * The scheduler commands run on, as the impl type so impl-only
+     * accessors (`blackboard()`, `runningCommands()`, `clock()`) need
+     * no cast.
+     */
+    fun scheduler(): SchedulerImpl = runtime.scheduler()
+
+    /** Aborts and clears everything, blackboard included; next build starts empty. */
+    fun resetAndInitialize() = runtime.resetAndInitialize()
+
+    /** The trees built through this manager, in creation order. */
+    fun trees(): List<ReactiveSelectorNode> = runtime.trees()
+
+    /** The state machines built through this manager, in creation order. */
+    fun machines(): List<StateMachine> = runtime.machines()
+
+    /** Builds a tree from the Java builder and manages it. */
+    fun tree(builderConsumer: Consumer<Trees.JavaBuilder>): ReactiveSelectorNode =
+        runtime.tree(builderConsumer)
+
+    /** Builds a tree from the Kotlin builder (Java-facing overload) and manages it. */
+    @JvmName("kTree")
+    fun tree(builderConsumer: Consumer<Trees.KotlinSelectorBuilder>): ReactiveSelectorNode =
+        runtime.tree(builderConsumer)
+
+    /** Builds a tree from the Kotlin DSL and manages it. */
+    @JvmName("kDSLTree")
+    fun tree(builder: Trees.KotlinSelectorBuilder.() -> Unit): ReactiveSelectorNode =
+        runtime.tree(builder)
+
+    /** Builds a state machine from the Java builder and manages it. */
+    fun stateMachine(block: Consumer<StateMachines.JavaBuilder>): StateMachine =
+        runtime.stateMachine(block)
+
+    /** Builds a state machine from the Kotlin builder (Java-facing overload). */
+    @JvmName("kStateMachine")
+    fun stateMachine(block: Consumer<StateMachines.KotlinBuilder>): StateMachine =
+        runtime.stateMachine(block)
+
+    /** Builds a state machine from the Kotlin DSL and manages it. */
+    @JvmName("kDSLStateMachine")
+    fun stateMachine(init: StateMachines.KotlinBuilder.() -> Unit): StateMachine =
+        runtime.stateMachine(init)
+
+    /** Schedules a command on this manager's scheduler. */
+    fun schedule(command: Command): ScheduleResult = runtime.schedule(command)
+
+    /** Builds a command with [CommandsBuilder] (Kotlin DSL) and schedules it. */
+    @JvmName("commandsDsl")
+    fun commands(init: CommandsBuilder.() -> Unit): CommandBase =
+        runtime.commands(init)
+
+    /** Builds a command with [CommandsBuilder] (Java-facing overload) and schedules it. */
+    fun commands(block: Consumer<CommandsBuilder>): CommandBase =
+        runtime.commands(block)
+
+    /** cmd1 triggers over [gamepad], bound to this manager's scheduler. */
+    fun gamepadTriggers(gamepad: Gamepad): GamepadTriggers =
+        runtime.gamepadTriggers(gamepad)
+
+    /** The cmd2 (stream) twin of [gamepadTriggers]. */
+    fun gamepadStreamTriggers(gamepad: Gamepad): GamepadStreamTriggers =
+        runtime.gamepadStreamTriggers(gamepad)
+
+    /** Cancels a command scheduled through this manager. */
+    fun cancel(command: Command) = runtime.cancel(command)
+
+    /** Cancels every command scheduled through this manager. */
+    fun cancelAllCommands() = runtime.cancelAllCommands()
+
+    /** Starts every managed state machine from its first case. */
+    fun startAll() = runtime.startAll()
+
+    /**
+     * One loop tick for everything managed here. Only one
+     * manager/OpMode may tick at a time; see the class docs.
+     */
+    fun tickAll() = runtime.tickAll()
+
+    /** Ticks every managed tree once and returns each result in creation order. */
+    fun tickTrees(): List<NodeStatus> = runtime.tickTrees()
+
+    /** Updates every managed state machine once. */
+    fun updateMachines() = runtime.updateMachines()
+
+    /** Executes this manager's scheduler once (claims the shared runtimes). */
+    fun executeScheduler() = runtime.executeScheduler()
+
+    /**
+     * Aborts everything, cancels every command, resets every shared
+     * runtime, and clears the blackboard, so nothing leaks into the
+     * next OpMode. Registered agents are dropped.
+     */
+    fun invalidateAll() = runtime.invalidateAll()
+
+    /** Like [invalidateAll], but trees/machines return to never-started. */
+    fun resetAll() = runtime.resetAll()
+
+    /** Loop-overrun threshold for [tickAll] in ms (0 disables detection). */
+    fun setLoopOverrunThresholdMs(thresholdMs: Long) =
+        runtime.setLoopOverrunThresholdMs(thresholdMs)
+
+    /** The current loop-overrun threshold in ms (0 = disabled). */
+    fun loopOverrunThresholdMs(): Long = runtime.loopOverrunThresholdMs()
+
+    /** How long the most recent [tickAll] took, in ms. */
+    fun lastLoopTimeMs(): Double = runtime.lastLoopTimeMs()
+
+    /** The slowest [tickAll] since construction/[resetLoopStats], in ms. */
+    fun maxLoopTimeMs(): Double = runtime.maxLoopTimeMs()
+
+    /** How many [tickAll] calls ran over the threshold. */
+    fun loopOverrunCount(): Long = runtime.loopOverrunCount()
+
+    /** Zeroes last/max loop time and the overrun count. */
+    fun resetLoopStats() = runtime.resetLoopStats()
+
+    /** Schedules a cmd2 stream on the shared stream scheduler. */
+    fun scheduleStream(stream: Stream<Boolean>): StreamScheduleResult =
+        runtime.scheduleStream(stream)
+
+    /** Cancels a stream scheduled with [scheduleStream]. */
+    fun cancelStream(stream: Stream<Boolean>) = runtime.cancelStream(stream)
+
+    /** Registers a GOAP agent to tick every loop. Returns it. */
+    fun agent(agent: GoapAgent): GoapAgent = runtime.agent(agent)
+
+    /** Stops ticking [agent]. Returns true if it was registered. */
+    fun removeAgent(agent: GoapAgent): Boolean = runtime.removeAgent(agent)
+
+    /** The registered GOAP agents, in registration order. */
+    fun agents(): List<GoapAgent> = runtime.agents()
+
+    /** Enables every module's DEBUG/INFO log events. */
+    fun wireLogging() = runtime.wireLogging()
+
+    /** Enables only [types]' DEBUG/INFO events; WARN/ERROR always pass. */
+    fun wireLogging(vararg types: BAType) = runtime.wireLogging(*types)
+
+    /** Routes every module's named faults into the [Faults] registry. */
+    fun wireFaults() = runtime.wireFaults()
+
+    /** Attaches the telemetry log sink (replacing any previous one). */
+    fun telemetryLogger(telemetry: Telemetry): LogSystem =
+        runtime.telemetryLogger(telemetry)
+
+    /** One-call quiet-by-default logging setup. */
+    fun enableLogging(telemetry: Telemetry): LogSystem =
+        runtime.enableLogging(telemetry)
+
+    /** [enableLogging] with [types] opted in. */
+    fun enableLogging(telemetry: Telemetry, vararg types: BAType): LogSystem =
+        runtime.enableLogging(telemetry, *types)
+
+    /** [enableLogging] with the crash-capture option. */
+    fun enableLogging(
+        telemetry: Telemetry,
+        crashCapture: Boolean,
+        vararg types: BAType
+    ): LogSystem = runtime.enableLogging(telemetry, crashCapture, *types)
+
+    /** Opts in to crash capture without touching log wiring. Idempotent. */
+    fun installCrashCapture() = runtime.installCrashCapture()
+
+    /** Opts in to the FTCUtils daemon thread. Pair with [stopDaemons]. */
+    fun enableDaemons() = runtime.enableDaemons()
+
+    /** [enableDaemons] with an explicit daemon period in milliseconds. */
+    fun enableDaemons(periodMillis: Long) = runtime.enableDaemons(periodMillis)
+
+    /** Stops the FTCUtils daemon thread. No-op if not running. */
+    fun stopDaemons() = runtime.stopDaemons()
+
+    /** Whether the FTCUtils daemon thread is running. */
+    fun daemonsRunning(): Boolean = runtime.daemonsRunning()
+
+    /** Opts in to the FTCUtils UtilDashboard and starts its server. */
+    fun enableDashboard(): UtilDashboard = runtime.enableDashboard()
+
+    /** Stops the shared UtilDashboard server, if it is running. */
+    fun stopDashboard() = runtime.stopDashboard()
+
+    /** Logs the one-line session header for [opModeName]; returns its text. */
+    fun logSessionHeader(opModeName: String): String =
+        runtime.logSessionHeader(opModeName)
+
+    /** The session-header text [logSessionHeader] logs, without logging it. */
+    fun sessionHeader(opModeName: String): String =
+        runtime.sessionHeader(opModeName)
+
+    /** The per-OpMode log file name for a session starting now. */
+    fun sessionLogFileName(opModeName: String): String =
+        runtime.sessionLogFileName(opModeName)
+
+    /** Attaches a per-OpMode file log under `/sdcard/FIRST/`. Opt-in only. */
+    fun enableFileLogging(opModeName: String): FileLogSystem? =
+        runtime.enableFileLogging(opModeName)
+
+    /** [enableFileLogging] into a chosen [directory]. */
+    fun enableFileLogging(opModeName: String, directory: File): FileLogSystem? =
+        runtime.enableFileLogging(opModeName, directory)
+
+    companion object {
+        /** Default [loopOverrunThresholdMs]: a tick over this many ms is an overrun. */
+        const val DEFAULT_LOOP_OVERRUN_THRESHOLD_MS: Long =
+            ArchitectureRuntime.DEFAULT_LOOP_OVERRUN_THRESHOLD_MS
     }
 }
 
@@ -936,7 +1273,7 @@ class ArchitectureManager @JvmOverloads constructor(
  * The behavior-tree builders, moved here from the behaviorTrees module so
  * OpMode code has one place to look. Build a tree with
  * [Trees.JavaBuilder] from Java or [Trees.KotlinBuilder] from Kotlin, or
- * through [ArchitectureManager.tree].
+ * through the `tree` delegate.
  */
 object Trees {
 

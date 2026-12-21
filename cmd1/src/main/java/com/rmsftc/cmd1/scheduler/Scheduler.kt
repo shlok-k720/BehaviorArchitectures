@@ -39,7 +39,11 @@ interface Scheduler {
     /** Registers a lifecycle-event listener. */
     fun addEventListener(listener: SchedulerEventListener) {}
 
-    /** Cancels everything (same as [cancelAll]). */
+    /**
+     * Cancels everything and forgets scheduler state (triggers and
+     * event listeners on [SchedulerImpl]), so nothing leaks into the
+     * next OpMode. The default only cancels commands.
+     */
     fun reset() {
         cancelAll()
     }
@@ -58,8 +62,8 @@ interface Scheduler {
          * instance — `Scheduler.getInstance().execute()` (Kotlin:
          * `Scheduler.instance.execute()`) once per loop. Ticking a
          * different scheduler does not run commands scheduled here.
-         * Prefer an `ArchitectureManager`'s scheduler (ticked by the
-         * manager) or an explicit `SchedulerImpl` you execute yourself.
+         * Prefer an `ArchitecturalOpMode`'s scheduler (ticked by its
+         * `tickAll()`) or an explicit `SchedulerImpl` you execute yourself.
          */
         // @JvmField, not a plain val: a property getter would be
         // getInstance() on the JVM and clash with getInstance() below.

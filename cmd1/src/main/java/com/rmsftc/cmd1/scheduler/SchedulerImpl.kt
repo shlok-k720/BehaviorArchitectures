@@ -193,8 +193,12 @@ class SchedulerImpl @JvmOverloads constructor(
     }
 
     override fun reset() {
+        // cancelAll first, so listeners still see the cancellations;
+        // then forget triggers and listeners so neither leaks into the
+        // next OpMode.
         cancelAll()
         triggers.clear()
+        listeners.clear()
     }
 
     /** The shared [Blackboard]: attached to every command this scheduler runs. */

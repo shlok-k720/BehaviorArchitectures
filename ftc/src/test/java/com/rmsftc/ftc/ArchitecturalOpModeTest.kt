@@ -141,10 +141,13 @@ class ArchitecturalOpModeTest {
         opMode.buildForTest()
         assertEquals(1, opMode.trees().size)
         assertSame(Scheduler.instance, opMode.scheduler())
-        assertSame(
-            (Scheduler.instance as com.rmsftc.cmd1.scheduler.SchedulerImpl).blackboard(),
-            opMode.blackboard()
-        )
+        // scheduler() is the impl type: no cast for impl-only accessors.
+        assertSame(opMode.scheduler().blackboard(), opMode.blackboard())
+        assertTrue(opMode.scheduler().runningCommands().isNotEmpty())
+        // The deprecated manager view shares the delegates' state.
+        assertEquals(1, opMode.manager.trees().size)
+        assertSame(opMode.blackboard(), opMode.manager.blackboard())
+        assertSame(opMode.scheduler(), opMode.manager.scheduler())
         opMode.startAll()
         opMode.tickAll()
         assertEquals(1, treeTicks)

@@ -68,8 +68,12 @@ class LoggingScenarioTest {
         telemetryLogger?.let(Logger::removeLogger)
         telemetryLogger = null
         CrashCapture.uninstall()
-        // Back to standalone defaults for the next test.
-        ArchitectureManager().wireLogging()
+        // Back to standalone defaults for the next test, and release
+        // the shared-runtime tick claim the scenario manager held.
+        ArchitectureManager().apply {
+            invalidateAll()
+            wireLogging()
+        }
         com.rmsftc.cmd1.logging.Faults.setSink(null)
         com.rmsftc.cmd2.logging.Faults.setSink(null)
         com.rmsftc.actors.logging.Faults.setSink(null)

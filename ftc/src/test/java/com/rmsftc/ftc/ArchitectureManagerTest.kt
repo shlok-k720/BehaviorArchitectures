@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 
@@ -147,11 +149,100 @@ class ArchitectureManagerTest {
         assertTrue(manager.trees().isEmpty())
         assertTrue(manager.machines().isEmpty())
         assertFalse(manager.scheduler().isScheduled(probe))
-        // The shared instance and its board cannot be replaced: same
-        // scheduler, same board, values still there (documented).
+        // The shared instance and its board keep their identity, but
+        // the board is cleared: no stale values leak into the next run.
         assertSame(Scheduler.instance, manager.scheduler())
         assertSame(board, manager.blackboard())
-        assertEquals("go", manager.blackboard().getIfPresent("flag", String::class.java))
+        assertNull(manager.blackboard().getIfPresent("flag", String::class.java))
+    }
+
+    @Test
+    fun `invalidateAll and resetAll clear the blackboard`() {
+        val manager = ArchitectureManager()
+        manager.blackboard().set("flag", "go")
+        manager.invalidateAll()
+        assertNull(manager.blackboard().getIfPresent("flag", String::class.java))
+        // A fresh manager (next OpMode) sees the same shared board: empty.
+        assertNull(ArchitectureManager().blackboard()
+            .getIfPresent("flag", String::class.java))
+
+        manager.blackboard().set("flag", "go")
+        manager.resetAll()
+        assertNull(manager.blackboard().getIfPresent("flag", String::class.java))
+    }
+
+    @Test
+    fun `second manager tickAll throws instead of double ticking`() {
+        val first = ArchitectureManager()
+        val second = ArchitectureManager()
+        var ticks = 0
+        second.tree {
+            action("count", tick = {
+                ticks++
+                NodeStatus.RUNNING
+            })
+        }
+        first.tickAll()
+        // Same runtime ticking again is fine; a second one is not.
+        first.tickAll()
+        assertThrows(IllegalStateException::class.java) { second.tickAll() }
+        assertThrows(IllegalStateException::class.java) {
+            second.executeScheduler()
+        }
+        assertEquals(0, ticks)
+        // Teardown releases the claim, even through another manager.
+        ArchitectureManager().invalidateAll()
+        second.tickAll()
+        assertEquals(1, ticks)
+    }
+
+    @Test
+    fun `nested tickAll or executeScheduler throws instead of double ticking`() {
+        val manager = ArchitectureManager()
+        var nestedTickThrew = false
+        var nestedExecuteThrew = false
+        manager.tree {
+            action("reenter", tick = {
+                try {
+                    manager.tickAll()
+                } catch (e: IllegalStateException) {
+                    nestedTickThrew = true
+                }
+                try {
+                    manager.executeScheduler()
+                } catch (e: IllegalStateException) {
+                    nestedExecuteThrew = true
+                }
+                NodeStatus.RUNNING
+            })
+        }
+        manager.tickAll()
+        assertTrue(nestedTickThrew)
+        assertTrue(nestedExecuteThrew)
+        // The guard releases after the outer tick: ticking again works.
+        manager.tickAll()
+    }
+
+    @Test
+    fun `scheduler returns impl type with no cast`() {
+        val manager = ArchitectureManager()
+        // Compile-time proof: impl-only accessors, no `as SchedulerImpl`.
+        assertSame(manager.blackboard(), manager.scheduler().blackboard())
+        assertTrue(manager.scheduler().runningCommands().isEmpty())
+        assertSame(Scheduler.instance, manager.scheduler())
+    }
+
+    @Test
+    fun `custom manager reset clears old board and swaps in a fresh one`() {
+        val manager = ArchitectureManager(
+            isOpModeActive = java.util.function.BooleanSupplier { true }
+        )
+        val oldBoard = manager.blackboard()
+        oldBoard.set("flag", "go")
+        manager.resetAndInitialize()
+        assertNotSame(oldBoard, manager.blackboard())
+        assertNull(oldBoard.getIfPresent("flag", String::class.java))
+        assertNull(manager.blackboard().getIfPresent("flag", String::class.java))
     }
 
     @Test

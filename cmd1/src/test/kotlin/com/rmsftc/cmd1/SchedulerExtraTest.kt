@@ -219,18 +219,33 @@ class SchedulerExtraTest {
     }
 
     @Test
-    fun `reset cancels everything and forgets triggers`() {
+    fun `reset cancels everything and forgets triggers and listeners`() {
         val s = scheduler()
         var pressed = false
         var count = 0
         Trigger(BooleanSupplier { pressed }, s)
             .onTrue(Commands.runOnce(Runnable { count++ }))
+        val events = ArrayList<String>()
+        s.addEventListener(object : SchedulerEventListener {
+            override fun onScheduled(command: Command) {
+                events.add("scheduled")
+            }
+
+            override fun onCancelled(command: Command) {
+                events.add("cancelled")
+            }
+        })
         val running = RunForeverCommand()
         s.schedule(running)
         s.execute()
         s.reset()
         assertFalse(s.isScheduled(running))
         assertEquals(EndCondition.INTERRUPTED, running.lastEndCondition)
+        // The listener saw the reset cancellation, then was forgotten:
+        // scheduling after reset reports nothing to it.
+        assertEquals(listOf("scheduled", "cancelled"), events)
+        s.schedule(RunForeverCommand())
+        assertEquals(listOf("scheduled", "cancelled"), events)
         pressed = true
         s.execute()
         assertEquals(0, count)
