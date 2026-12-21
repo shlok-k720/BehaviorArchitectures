@@ -19,7 +19,7 @@ import java.util.function.Consumer;
  * </pre>
  */
 public final class Actors {
-    private static final ActorSystemImpl SYSTEM = new ActorSystemImpl();
+    private static ActorSystem SYSTEM = new ActorSystemImpl();
 
     private Actors() {
     }
@@ -27,6 +27,12 @@ public final class Actors {
     /** The shared system behind this facade; same as {@link ActorSystem#getInstance()}. */
     public static ActorSystem system() {
         return SYSTEM;
+    }
+
+    /** Replaces the shared system (install before spawning anything). */
+    public static void setInstance(ActorSystem system) {
+        if (system == null) throw new NullPointerException("system");
+        SYSTEM = system;
     }
 
     /**

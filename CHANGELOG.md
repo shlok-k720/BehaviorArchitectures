@@ -4,6 +4,26 @@ All notable changes to this project are documented here, in Keep a Changelog for
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed (breaking)
+
+- `Clock.instance` everywhere instead of `Clock.SYSTEM` (needs the
+  FTCUtils release that adds core `Clock.instance`; pin bump follows).
+- `setInstance(...)` is back on every shared instance: cmd1
+  `Scheduler.setInstance(...)` (Kotlin: `Scheduler.instance = ...`),
+  cmd2 `Scheduler.setInstance(...)`, `ActorSystem.setInstance(...)`,
+  and `DataflowRuntime.setInstance(...)` replace the shared instance
+  (install before building/scheduling anything).
+- `ArchitecturalOpMode.scheduler()` / `ArchitectureManager.scheduler()`
+  return the `Scheduler` interface, not `SchedulerImpl` — the installed
+  instance may be a `QueueScheduler`. Cast for impl-only accessors.
+- The runtime always uses the shared scheduler instance; the
+  use-shared-scheduler opt-out is deleted, and with it
+  `ArchitectureManager(clock, isOpModeActive)`'s second argument.
+  Install a custom `SchedulerImpl` (clock/active supplier) or
+  `QueueScheduler` via `Scheduler.setInstance(...)` instead.
+
 ## [1.3.0] - 2026-12-21
 
 - FTCUtils pin bumped `v0.2.1` -> `v0.3.0` (JitPack-verified, all

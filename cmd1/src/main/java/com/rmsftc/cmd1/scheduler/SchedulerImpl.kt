@@ -54,7 +54,7 @@ import com.rmsftc.utils.Clock
  *   run when disabled are cancelled while it is false. The OpMode sets this.
  */
 class SchedulerImpl @JvmOverloads constructor(
-    private val clock: Clock = Clock.SYSTEM,
+    private val clock: Clock = Clock.instance,
     private val isOpModeActive: BooleanSupplier = BooleanSupplier { true },
     private val blackboard: Blackboard = Blackboard()
 ) : Scheduler {

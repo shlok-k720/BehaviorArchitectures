@@ -7,6 +7,10 @@ package com.rmsftc.ftc
 
 import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.cmd.Commands
+import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
+import com.rmsftc.utils.Clock
+import com.rmsftc.utils.blackboard.Blackboard
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
@@ -300,12 +304,19 @@ class CommandsBuilderTest {
 
     @Test
     fun `manager commands is rejected while the OpMode is inactive`() {
-        val manager = ArchitectureManager(
-            isOpModeActive = BooleanSupplier { false }
-        )
-        val cmd = manager.commands {
-            runOnce(Runnable { })
+        val previous = Scheduler.instance
+        try {
+            Scheduler.setInstance(
+                SchedulerImpl(Clock.instance, BooleanSupplier { false }, Blackboard())
+            )
+            val manager = ArchitectureManager()
+            val cmd = manager.commands {
+                runOnce(Runnable { })
+            }
+            assertFalse(manager.scheduler().isScheduled(cmd))
+        } finally {
+            ArchitectureManager().invalidateAll()
+            Scheduler.setInstance(previous)
         }
-        assertFalse(manager.scheduler().isScheduled(cmd))
     }
 }

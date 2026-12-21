@@ -524,6 +524,24 @@ class SchedulerExtraTest {
     }
 
     @Test
+    fun `setInstance replaces the shared scheduler`() {
+        val previous = Scheduler.instance
+        val queue = QueueScheduler()
+        try {
+            Scheduler.setInstance(queue)
+            assertSame(queue, Scheduler.instance)
+            assertSame(queue, Scheduler.getInstance())
+            val cmd = Commands.none()
+            cmd.schedule()
+            assertTrue(queue.isScheduled(cmd))
+            queue.execute()
+            assertFalse(queue.isScheduled(cmd))
+        } finally {
+            Scheduler.setInstance(previous)
+        }
+    }
+
+    @Test
     fun `command schedule cancel and isScheduled use the default scheduler`() {
         val cmd = RunForeverCommand()
         assertFalse(cmd.isScheduled())

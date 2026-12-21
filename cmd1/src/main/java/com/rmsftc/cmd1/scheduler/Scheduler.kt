@@ -54,6 +54,8 @@ interface Scheduler {
          * `Scheduler.getInstance()` (Java) or `Scheduler.instance`
          * (Kotlin) — both return this same scheduler.
          *
+         * Replace it with [setInstance] (e.g. a [QueueScheduler]).
+         *
          * WARNING: nothing in this library ticks the default scheduler.
          * [Trigger], `ProxyCommand`, `ScheduleCommand`, and
          * [Command.schedule] / [Command.cancel] / [Command.isScheduled]
@@ -65,10 +67,24 @@ interface Scheduler {
          * Prefer an `ArchitecturalOpMode`'s scheduler (ticked by its
          * `tickAll()`) or an explicit `SchedulerImpl` you execute yourself.
          */
-        // @JvmField, not a plain val: a property getter would be
-        // getInstance() on the JVM and clash with getInstance() below.
-        @JvmField
-        val instance: Scheduler = SchedulerImpl()
+        /**
+         * The shared scheduler. Assigning (`Scheduler.instance = mine`
+         * in Kotlin, [setInstance] in Java) replaces it for everything
+         * that routes here — [Command.schedule], triggers, and
+         * `ArchitecturalOpMode.scheduler()` — e.g. install a
+         * [QueueScheduler] for strictly sequential autos. Install
+         * before building/scheduling anything; the old instance is
+         * not reset for you. (JVM accessors renamed: the default
+         * getInstance()/setInstance() would clash with the explicit
+         * Java spellings below.)
+         */
+        @get:JvmName("instance")
+        @set:JvmName("assignInstance")
+        var instance: Scheduler = SchedulerImpl()
+
+        /** Java spelling of assigning [instance]: `Scheduler.setInstance(new QueueScheduler())`. */
+        @JvmStatic
+        fun setInstance(scheduler: Scheduler) { instance = scheduler }
 
         /**
          * The default scheduler — the same object as [instance]. This is

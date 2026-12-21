@@ -26,6 +26,7 @@ import com.rmsftc.cmd1.cmd.groups.ParallelDeadlineGroup
 import com.rmsftc.cmd1.cmd.groups.ParallelRaceGroup
 import com.rmsftc.cmd1.cmd.groups.SequentialCommandGroup
 import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.QueueScheduler
 import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import com.rmsftc.fsm.Case
 import com.rmsftc.fsm.CaseBuilder
@@ -90,22 +91,23 @@ internal fun requireWaitMs(kind: String, millis: Long) {
  * compatibility wrapper over this same runtime, so both entry points
  * always share one state.
  *
- * Scheduler sharing: a default-constructed runtime does NOT create its
- * own scheduler — it uses the shared [Scheduler.instance] (the same one
+ * Scheduler sharing: a runtime never creates its own scheduler — it
+ * always uses the shared [Scheduler.instance] (the same one
  * `Command.schedule()` / triggers route to, and the cmd1 twin of the
  * cmd2 stream scheduler's `getInstance()`), and adopts that scheduler's
- * blackboard as the shared board, so trees, machines, and scheduled
- * commands still all see one board. Passing a custom [clock] or
- * [isOpModeActive] opts out of cmd1 sharing: that runtime gets its own
- * [SchedulerImpl] with its own board (tests, isolated drivers), exactly
- * as before. The cmd2 stream scheduler, actors, and dataflow are shared
- * either way, so only one runtime may tick at a time: the first
+ * blackboard() as the shared board, so trees, machines, and scheduled
+ * commands still all see one board. To run on a different scheduler
+ * (a [QueueScheduler], or a [SchedulerImpl] with a custom clock /
+ * active supplier), install it with `Scheduler.setInstance(...)`
+ * before building anything. The cmd2 stream scheduler, actors, and
+ * dataflow are shared the same way, so only one runtime may tick at
+ * a time: the first
  * [tickAll] (or [executeScheduler]) claims the shared runtimes and a
  * second runtime ticking before the first is invalidated/reset throws
  * instead of silently advancing everything twice.
  *
  * Isolation between runs: [invalidateAll], [resetAll], and
- * [resetAndInitialize] clear the blackboard (values and callbacks) and
+ * [resetAndInitialize] clear the blackboard() (values and callbacks) and
  * release the tick claim, so no board values, commands, streams, or
  * triggers leak into the next OpMode. [ArchitecturalOpMode] resets at
  * the start of every run as well. Board values therefore do NOT persist
@@ -123,48 +125,23 @@ internal fun requireWaitMs(kind: String, millis: Long) {
  * case, ...), see [ArchitectureConverter].
  *
  * @param clock nanosecond clock for loop timing and trigger debounce;
- *   null (the default) means the system clock and the shared scheduler.
- * @param isOpModeActive whether the OpMode is active (commands that do
- *   not run when disabled are cancelled while it is false); null (the
- *   default) means always active and the shared scheduler.
+ *   null (the default) means the system clock. It does not change the
+ *   scheduler: install a custom one with `Scheduler.setInstance(...)`.
  */
 internal class ArchitectureRuntime @JvmOverloads constructor(
-    clock: Clock? = null,
-    isOpModeActive: BooleanSupplier? = null
+    clock: Clock? = null
 ) {
 
-    private val effectiveClock: Clock = clock ?: Clock.SYSTEM
-    private val activeSupplier: BooleanSupplier =
-        isOpModeActive ?: BooleanSupplier { true }
+    private val effectiveClock: Clock = clock ?: Clock.instance
 
-    /** True when this manager runs on the shared [Scheduler.instance]
-     * (default construction) rather than its own [SchedulerImpl]. */
-    private val usesSharedScheduler: Boolean =
-        clock == null && isOpModeActive == null
-
-    private var blackboard: Blackboard
-    private var scheduler: SchedulerImpl
+    /** Board for a custom scheduler that carries none of its own
+     * (neither [SchedulerImpl] nor [QueueScheduler]). */
+    private val fallbackBlackboard = Blackboard()
     private val trees = mutableListOf<ReactiveSelectorNode>()
     private val machines = mutableListOf<StateMachine>()
     private val agents = mutableListOf<GoapAgent>()
     private val gamepadTriggerCache = IdentityHashMap<Gamepad, GamepadTriggers>()
     private val gamepadStreamTriggerCache = IdentityHashMap<Gamepad, GamepadStreamTriggers>()
-
-    init {
-        if (usesSharedScheduler) {
-            // Scheduler.instance is always a SchedulerImpl (it is built
-            // as one and cannot be replaced), so no cast check is needed
-            // at call sites: scheduler() returns the impl type directly.
-            scheduler = Scheduler.instance as SchedulerImpl
-            // Adopt the shared scheduler's board so scheduled commands
-            // (which the scheduler attaches its board to) share data
-            // with this runtime's trees and machines.
-            blackboard = scheduler.blackboard()
-        } else {
-            blackboard = Blackboard()
-            scheduler = SchedulerImpl(effectiveClock, activeSupplier, blackboard)
-        }
-    }
 
     // Loop-time tracking for tickAll overrun logging. Threshold 0
     // disables overrun detection (stats still update).
@@ -179,33 +156,38 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
      * a second time inside one loop, so it fails fast instead. */
     private var ticking: Boolean = false
 
-    /** The shared blackboard: trees, machines, and scheduled commands all use it. */
-    fun blackboard(): Blackboard = blackboard
+    /**
+     * The shared blackboard(): the installed scheduler's board
+     * ([SchedulerImpl]/[QueueScheduler] carry one), so trees, machines,
+     * and scheduled commands all see one board.
+     */
+    fun blackboard(): Blackboard = when (val s = Scheduler.instance) {
+        is SchedulerImpl -> s.blackboard()
+        is QueueScheduler -> s.blackboard()
+        else -> fallbackBlackboard
+    }
 
     /**
-     * The scheduler commands run on: the shared [Scheduler.instance] for
-     * a default runtime, or this runtime's own [SchedulerImpl] when a
-     * custom clock / active supplier was passed. Returned as the impl
-     * type (both cases are one) so impl-only accessors — [blackboard],
-     * `runningCommands()`, `queuedCommands()`, `clock()` — need no cast.
+     * The scheduler commands run on: always the shared
+     * [Scheduler.instance], typed as the [Scheduler] interface because
+     * the installed instance may be any implementation (install a
+     * [QueueScheduler] with `Scheduler.setInstance(...)`). Cast to
+     * [SchedulerImpl] for impl-only accessors.
      */
-    fun scheduler(): SchedulerImpl = scheduler
+    fun scheduler(): Scheduler = Scheduler.instance
 
     /**
      * Aborts everything managed here and clears the trees, machines, and
-     * agents, so the next build starts from an empty set. The blackboard
+     * agents, so the next build starts from an empty set. The blackboard()
      * is cleared too (values and callbacks): board values written before
      * this call are gone afterward, shared scheduler or not — copy out
      * anything that must survive before calling.
      *
-     * Shared-scheduler (default) runtimes reset the shared instance in
-     * place: [Scheduler.reset] cancels every running/queued/suspended
-     * command and drops its triggers, and the instance — and its board —
-     * keep their identity, just emptied. Custom-clock/active runtimes
-     * get a brand-new blackboard and [SchedulerImpl] (the old board is
-     * cleared as well, so stale references see no leftover values).
-     * Trees, machines, and commands created before this call should not
-     * be ticked afterward either way.
+     * The shared instance is reset in place: [Scheduler.reset] cancels
+     * every running/queued/suspended command and drops its triggers,
+     * and the instance — and its board — keep their identity, just
+     * emptied. Trees, machines, and commands created before this call
+     * should not be ticked afterward.
      *
      * Triggers and scheduler event listeners registered on the scheduler
      * are dropped — re-register them after this call if they are still
@@ -226,10 +208,6 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
         gamepadTriggerCache.clear()
         gamepadStreamTriggerCache.clear()
         resetLoopStats()
-        if (!usesSharedScheduler) {
-            blackboard = Blackboard()
-            scheduler = SchedulerImpl(effectiveClock, activeSupplier, blackboard)
-        }
     }
 
     /** The trees built through this manager, in creation order. */
@@ -244,7 +222,7 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
      */
     fun tree(builderConsumer: Consumer<Trees.JavaBuilder>): ReactiveSelectorNode {
         return Trees.JavaBuilder.rootTree(
-            blackboard,
+            blackboard(),
             builderConsumer
         ).also(trees::add)
     }
@@ -253,7 +231,7 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
     @JvmName("kTree")
     fun tree(builderConsumer: Consumer<Trees.KotlinSelectorBuilder>): ReactiveSelectorNode {
         return Trees.KotlinBuilder.rootTree(
-            blackboard,
+            blackboard(),
             builderConsumer
         ).also(trees::add)
     }
@@ -262,7 +240,7 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
     @JvmName("kDSLTree")
     fun tree(builder: Trees.KotlinSelectorBuilder.() -> Unit): ReactiveSelectorNode {
         return Trees.KotlinBuilder.rootTree(
-            blackboard,
+            blackboard(),
             builder
         ).also(trees::add)
     }
@@ -270,50 +248,50 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
     /**
      * Builds a state machine from the Java builder and manages it; this is
      * the overload Java lambdas bind to (`stateMachine(b -> ...)` in an [ArchitecturalOpMode]). The
-     * machine uses this runtime's shared blackboard, even if the block
+     * machine uses this runtime's shared blackboard(), even if the block
      * sets its own (the runtime's board is applied after the block runs).
      */
     fun stateMachine(block: Consumer<StateMachines.JavaBuilder>): StateMachine {
         return StateMachines.JavaBuilder.stateMachine(
             Consumer { b ->
                 block.accept(b)
-                b.blackboard(blackboard)
+                b.blackboard(blackboard())
             }
         ).also(machines::add)
     }
 
     /**
      * Builds a state machine from the Kotlin builder (Java-facing overload)
-     * and manages it. The machine uses this runtime's shared blackboard,
+     * and manages it. The machine uses this runtime's shared blackboard(),
      * even if the block sets its own.
      */
     @JvmName("kStateMachine")
     fun stateMachine(block: Consumer<StateMachines.KotlinBuilder>): StateMachine {
         val builder = StateMachines.KotlinBuilder()
         block.accept(builder)
-        builder.blackboard(blackboard)
+        builder.blackboard(blackboard())
         return builder.build().also(machines::add)
     }
 
     /**
      * Builds a state machine from the Kotlin DSL and manages it. The
-     * machine uses this runtime's shared blackboard, even if the block
+     * machine uses this runtime's shared blackboard(), even if the block
      * sets its own.
      */
     @JvmName("kDSLStateMachine")
     fun stateMachine(init: StateMachines.KotlinBuilder.() -> Unit): StateMachine {
         val builder = StateMachines.KotlinBuilder()
         builder.init()
-        builder.blackboard(blackboard)
+        builder.blackboard(blackboard())
         return builder.build().also(machines::add)
     }
 
-    /** Schedules a command on this runtime's scheduler (it gets the shared blackboard). */
-    fun schedule(command: Command): ScheduleResult = scheduler.schedule(command)
+    /** Schedules a command on this runtime's scheduler (it gets the shared blackboard()). */
+    fun schedule(command: Command): ScheduleResult = scheduler().schedule(command)
 
     /**
      * Builds a command with [CommandsBuilder] (Kotlin DSL) and schedules it
-     * on this runtime's scheduler (it gets the shared blackboard). Returns
+     * on this runtime's scheduler (it gets the shared blackboard()). Returns
      * the built command.
      *
      * ```
@@ -324,16 +302,16 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
      * }
      * ```
      *
-     * Scheduling happens immediately: if this runtime was constructed with
-     * a custom `isOpModeActive` that is currently false, the scheduler
-     * rejects the command while disabled — check
+     * Scheduling happens immediately: if the installed scheduler's
+     * active supplier is currently false, it rejects the command
+     * while disabled — check
      * `scheduler().isScheduled(cmd)` in that case, or build with
      * [CommandsBuilder] directly and [schedule] it later.
      */
     @JvmName("commandsDsl")
     fun commands(init: CommandsBuilder.() -> Unit): CommandBase {
         val cmd = CommandsBuilder().apply(init).build()
-        scheduler.schedule(cmd)
+        scheduler().schedule(cmd)
         return cmd
     }
 
@@ -342,7 +320,7 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
         val builder = CommandsBuilder()
         block.accept(builder)
         val cmd = builder.build()
-        scheduler.schedule(cmd)
+        scheduler().schedule(cmd)
         return cmd
     }
 
@@ -366,7 +344,7 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
      */
     fun gamepadTriggers(gamepad: Gamepad): GamepadTriggers =
         gamepadTriggerCache.getOrPut(gamepad) {
-            GamepadTriggers(gamepad, scheduler, effectiveClock)
+            GamepadTriggers(gamepad, scheduler(), effectiveClock)
         }
 
     /**
@@ -389,12 +367,12 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
 
     /** Cancels a command scheduled through this manager. */
     fun cancel(command: Command) {
-        scheduler.cancel(command)
+        scheduler().cancel(command)
     }
 
     /** Cancels every command scheduled through this manager. */
     fun cancelAllCommands() {
-        scheduler.cancelAll()
+        scheduler().cancelAll()
     }
 
     /**
@@ -436,7 +414,7 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
         try {
             trees.forEach { it.tick() }
             machines.forEach { it.update() }
-            scheduler.execute()
+            scheduler().execute()
             StreamScheduler.getInstance().execute()
             Actors.tick()
             Dataflow.tick()
@@ -600,7 +578,7 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
         checkNotTicking("executeScheduler")
         ticking = true
         try {
-            scheduler.execute()
+            scheduler().execute()
         } finally {
             ticking = false
         }
@@ -645,7 +623,7 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
      * command, and resets every shared runtime (cmd2 stream scheduler,
      * actors, dataflow) so no subscriptions, triggers, or stateful nodes
      * leak into the next OpMode. Registered agents are dropped and the
-     * blackboard is cleared (values and callbacks — copy out anything
+     * blackboard() is cleared (values and callbacks — copy out anything
      * needed later before calling). Every step runs even if an earlier
      * one throws; the first exception is rethrown afterward. Dataflow
      * graphs and streams built before this call are dead afterward —
@@ -660,7 +638,7 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
         runAllCleanup(
             "trees" to { trees.forEach { it.invalidate() } },
             "machines" to { machines.forEach { it.stop() } },
-            "cmd1 scheduler" to { scheduler.reset() },
+            "cmd1 scheduler" to { scheduler().reset() },
             "cmd2 scheduler" to { StreamScheduler.getInstance().reset() },
             "actors" to { Actors.reset() },
             "dataflow" to { Dataflow.reset() },
@@ -670,7 +648,7 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
             // Last: trees/machines/commands may still read the board
             // while stopping. Clears values and callbacks so nothing
             // stale leaks into the next OpMode.
-            "blackboard" to { blackboard.clearAll() },
+            "blackboard()" to { blackboard().clearAll() },
             "tick claim" to { releaseSharedRuntimes() }
         )
     }
@@ -680,7 +658,7 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
      * cancels every command, and resets every shared runtime (see
      * [invalidateAll] — dataflow graphs and streams must be rebuilt
      * afterward; trees and machines may be reused). Registered agents
-     * are dropped and the blackboard is cleared. Every step runs even
+     * are dropped and the blackboard() is cleared. Every step runs even
      * if an earlier one throws. Releases the [tickAll] claim.
      */
     fun resetAll() {
@@ -692,14 +670,14 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
         runAllCleanup(
             "trees" to { trees.forEach { it.reset() } },
             "machines" to { machines.forEach { it.reset() } },
-            "cmd1 scheduler" to { scheduler.reset() },
+            "cmd1 scheduler" to { scheduler().reset() },
             "cmd2 scheduler" to { StreamScheduler.getInstance().reset() },
             "actors" to { Actors.reset() },
             "dataflow" to { Dataflow.reset() },
             "agents" to { agents.clear() },
             "gamepad triggers" to { gamepadTriggerCache.clear() },
             "gamepad stream triggers" to { gamepadStreamTriggerCache.clear() },
-            "blackboard" to { blackboard.clearAll() },
+            "blackboard()" to { blackboard().clearAll() },
             "tick claim" to { releaseSharedRuntimes() }
         )
     }
@@ -1038,10 +1016,9 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
  * invalidated throws instead of double-ticking).
  *
  * @param clock nanosecond clock for loop timing and trigger debounce;
- *   null (the default) means the system clock and the shared scheduler.
- * @param isOpModeActive whether the OpMode is active; null (the
- *   default) means always active and the shared scheduler. Passing
- *   either argument gives this manager its own scheduler and board.
+ *   null (the default) means the system clock. The scheduler is always
+ *   the shared [Scheduler.instance]; install a different one (e.g. a
+ *   [QueueScheduler]) with `Scheduler.setInstance(...)` first.
  */
 @Deprecated(
     "Use ArchitecturalOpMode and its delegate methods (tree/stateMachine/" +
@@ -1053,19 +1030,19 @@ class ArchitectureManager internal constructor(
 ) {
     @JvmOverloads
     constructor(
-        clock: Clock? = null,
-        isOpModeActive: BooleanSupplier? = null
-    ) : this(ArchitectureRuntime(clock, isOpModeActive))
+        clock: Clock? = null
+    ) : this(ArchitectureRuntime(clock))
 
     /** The shared blackboard: trees, machines, and scheduled commands all use it. */
     fun blackboard(): Blackboard = runtime.blackboard()
 
     /**
-     * The scheduler commands run on, as the impl type so impl-only
-     * accessors (`blackboard()`, `runningCommands()`, `clock()`) need
-     * no cast.
+     * The scheduler commands run on: always the shared
+     * [Scheduler.instance], typed as the [Scheduler] interface (the
+     * installed instance may be a [QueueScheduler]). Cast to
+     * [SchedulerImpl] for impl-only accessors.
      */
-    fun scheduler(): SchedulerImpl = runtime.scheduler()
+    fun scheduler(): Scheduler = runtime.scheduler()
 
     /** Aborts and clears everything, blackboard included; next build starts empty. */
     fun resetAndInitialize() = runtime.resetAndInitialize()
@@ -1860,7 +1837,7 @@ object StateMachines {
         private val cases = ArrayList<Case>()
         private var initialState: State? = null
         private var blackboard: Blackboard = Blackboard()
-        private var clock: Clock = Clock.SYSTEM
+        private var clock: Clock = Clock.instance
 
         /** Declares a case for this state. Returns the built case. */
         fun case(state: State, init: CaseDsl.() -> Unit): Case {
@@ -2053,7 +2030,7 @@ object StateMachines {
         private val cases = ArrayList<Case>()
         private var initial: State? = null
         private var blackboard: Blackboard = Blackboard()
-        private var clock: Clock = Clock.SYSTEM
+        private var clock: Clock = Clock.instance
 
         companion object {
             /** Single entry point: configures a builder and returns the built machine. */

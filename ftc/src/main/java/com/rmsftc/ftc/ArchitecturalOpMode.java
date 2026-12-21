@@ -239,11 +239,13 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
     }
 
     /**
-     * The shared cmd1 scheduler ({@code Scheduler.getInstance()}), as
-     * the impl type so impl-only accessors ({@code blackboard()},
-     * {@code runningCommands()}, {@code clock()}) need no cast.
+     * The shared cmd1 scheduler ({@code Scheduler.getInstance()}),
+     * typed as the {@link Scheduler} interface because the installed
+     * instance may be any implementation (e.g. a QueueScheduler
+     * installed with {@code Scheduler.setInstance(...)}). Cast to
+     * {@link SchedulerImpl} for impl-only accessors.
      */
-    public final SchedulerImpl scheduler() {
+    public final Scheduler scheduler() {
         return runtime.scheduler();
     }
 

@@ -22,7 +22,7 @@ import com.rmsftc.utils.Clock
 class Trigger(
     private val condition: BooleanSupplier,
     private val scheduler: Scheduler = Scheduler.instance,
-    private val clock: Clock = Clock.SYSTEM
+    private val clock: Clock = Clock.instance
 ): BooleanSupplier {
     private class Binding(
         val onRising: Runnable?,

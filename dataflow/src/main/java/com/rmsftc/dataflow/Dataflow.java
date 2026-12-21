@@ -21,7 +21,7 @@ import java.util.Map;
  * the other's graph.
  */
 public final class Dataflow {
-    private static final DataflowRuntimeImpl RUNTIME = new DataflowRuntimeImpl();
+    private static DataflowRuntime RUNTIME = new DataflowRuntimeImpl();
 
     private Dataflow() {
     }
@@ -29,6 +29,12 @@ public final class Dataflow {
     /** The shared runtime behind this facade; same as {@link DataflowRuntime#getInstance()}. */
     public static DataflowRuntime runtime() {
         return RUNTIME;
+    }
+
+    /** Replaces the shared runtime (install before building any nodes). */
+    public static void setInstance(DataflowRuntime runtime) {
+        if (runtime == null) throw new NullPointerException("runtime");
+        RUNTIME = runtime;
     }
 
     public static long tickId() {

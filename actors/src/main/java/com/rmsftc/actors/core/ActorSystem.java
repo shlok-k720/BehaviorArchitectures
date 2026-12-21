@@ -20,6 +20,11 @@ public interface ActorSystem {
         return Actors.system();
     }
 
+    /** Replaces the shared system behind {@link Actors} (install before spawning). */
+    static void setInstance(ActorSystem system) {
+        Actors.setInstance(system);
+    }
+
     /** Spawns an actor, or respawns a stopped one (stopped flag cleared). */
     <M> ActorRef<M> spawn(Actor<M> actor);
 

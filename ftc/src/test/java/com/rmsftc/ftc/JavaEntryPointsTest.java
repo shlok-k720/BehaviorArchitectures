@@ -351,14 +351,14 @@ class JavaEntryPointsTest {
     }
 
     @Test
-    void schedulerIsImplTypeAndStateIsIsolatedFromJava() {
+    void schedulerIsInterfaceTypeAndStateIsIsolatedFromJava() {
         ArchitecturalOpMode opMode = new ArchitecturalOpMode() {
             @Override
             protected void build() {
             }
         };
-        // No cast: scheduler() returns SchedulerImpl from Java too.
-        SchedulerImpl impl = opMode.scheduler();
+        // scheduler() returns the Scheduler interface; cast for impl accessors.
+        SchedulerImpl impl = (SchedulerImpl) opMode.scheduler();
         assertSame(Scheduler.getInstance(), impl);
         assertSame(opMode.blackboard(), impl.blackboard());
         assertTrue(impl.runningCommands().isEmpty());

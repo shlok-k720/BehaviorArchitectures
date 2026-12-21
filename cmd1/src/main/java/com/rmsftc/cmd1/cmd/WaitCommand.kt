@@ -13,7 +13,7 @@ import com.rmsftc.utils.Clock
  */
 class WaitCommand @JvmOverloads constructor(
     durationMillis: Long,
-    private val clock: Clock = Clock.SYSTEM
+    private val clock: Clock = Clock.instance
 ) : CommandBase() {
     private val durationNanos: Long = durationMillis * 1_000_000L
 

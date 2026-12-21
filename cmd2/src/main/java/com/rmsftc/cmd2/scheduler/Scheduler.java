@@ -62,4 +62,10 @@ public interface Scheduler {
     static Scheduler getInstance() {
         return InstanceHolder.getSchedulerInstance();
     }
+
+    /** Replaces the shared scheduler (install before scheduling anything). */
+    static void setInstance(Scheduler scheduler) {
+        if (scheduler == null) throw new NullPointerException("scheduler");
+        InstanceHolder.setSchedulerInstance(scheduler);
+    }
 }

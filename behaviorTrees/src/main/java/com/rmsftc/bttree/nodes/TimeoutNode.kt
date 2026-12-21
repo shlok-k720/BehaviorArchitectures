@@ -15,7 +15,7 @@ class TimeoutNode(
     blackboard: Blackboard,
     private val durationMs: Long,
     private val child: BehaviorNode,
-    private val clock: Clock = Clock.SYSTEM
+    private val clock: Clock = Clock.instance
 ) : BehaviorNode(name, blackboard) {
     private var startTimeNs = 0L
 

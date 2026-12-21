@@ -45,7 +45,7 @@ public class StateMachine {
 
     /** A machine over {@code cases} in order, using {@code System.nanoTime()} and its own {@link Blackboard}. */
     public StateMachine(Case... cases) {
-        this(new Blackboard(), Clock.SYSTEM, cases);
+        this(new Blackboard(), Clock.getInstance(), cases);
     }
 
     /** A machine over {@code cases} in order, with an injected nanosecond clock (for tests) and its own {@link Blackboard}. */
@@ -55,7 +55,7 @@ public class StateMachine {
 
     /** A machine over {@code cases} in order, sharing this {@link Blackboard} with the cases (see {@link Case#blackboard()}). */
     public StateMachine(Blackboard blackboard, Case... cases) {
-        this(blackboard, Clock.SYSTEM, cases);
+        this(blackboard, Clock.getInstance(), cases);
     }
 
     /** A machine over {@code cases} in order, sharing this {@link Blackboard} and using this clock. */

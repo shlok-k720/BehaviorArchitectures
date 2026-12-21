@@ -8,6 +8,7 @@ package com.rmsftc.ftc
 import com.rmsftc.bttree.NodeStatus
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import java.util.function.Consumer
 import java.util.function.Supplier
 import com.rmsftc.fsm.State
@@ -141,9 +142,10 @@ class ArchitecturalOpModeTest {
         opMode.buildForTest()
         assertEquals(1, opMode.trees().size)
         assertSame(Scheduler.instance, opMode.scheduler())
-        // scheduler() is the impl type: no cast for impl-only accessors.
-        assertSame(opMode.scheduler().blackboard(), opMode.blackboard())
-        assertTrue(opMode.scheduler().runningCommands().isNotEmpty())
+        // scheduler() is the interface type; cast for impl-only accessors.
+        val impl = opMode.scheduler() as SchedulerImpl
+        assertSame(impl.blackboard(), opMode.blackboard())
+        assertTrue(impl.runningCommands().isNotEmpty())
         // The deprecated manager view shares the delegates' state.
         assertEquals(1, opMode.manager.trees().size)
         assertSame(opMode.blackboard(), opMode.manager.blackboard())

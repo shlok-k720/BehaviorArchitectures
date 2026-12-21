@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test
 
 class SchedulerTest {
     private fun scheduler(active: Boolean = true): SchedulerImpl =
-        SchedulerImpl(clock = Clock.SYSTEM,
+        SchedulerImpl(clock = Clock.instance,
             isOpModeActive = BooleanSupplier { active })
 
     @Test

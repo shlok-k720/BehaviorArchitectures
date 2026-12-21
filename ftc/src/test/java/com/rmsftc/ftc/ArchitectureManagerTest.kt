@@ -10,6 +10,7 @@ import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.QueueScheduler
 import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import com.rmsftc.fsm.State
 import com.rmsftc.ftc.fsm.TestCase
@@ -114,17 +115,23 @@ class ArchitectureManagerTest {
     }
 
     @Test
-    fun `custom active supplier gets its own scheduler and board`() {
-        val manager = ArchitectureManager(
-            isOpModeActive = java.util.function.BooleanSupplier { true }
-        )
-
-        assertNotSame(Scheduler.instance, manager.scheduler())
-        assertTrue(manager.scheduler() is SchedulerImpl)
-        assertNotSame(
-            (Scheduler.instance as SchedulerImpl).blackboard(),
-            manager.blackboard()
-        )
+    fun `setInstance installs a QueueScheduler as the shared scheduler`() {
+        val previous = Scheduler.instance
+        val queue = QueueScheduler()
+        try {
+            Scheduler.setInstance(queue)
+            val manager = ArchitectureManager()
+            // scheduler() is typed as the interface: a QueueScheduler fits.
+            assertSame(queue, manager.scheduler())
+            assertSame(queue.blackboard(), manager.blackboard())
+            val probe = BoardProbe()
+            manager.schedule(probe)
+            manager.tickAll()
+            assertSame(queue.blackboard(), probe.seen)
+        } finally {
+            ArchitectureManager().invalidateAll()
+            Scheduler.setInstance(previous)
+        }
     }
 
     @Test
@@ -224,25 +231,23 @@ class ArchitectureManagerTest {
     }
 
     @Test
-    fun `scheduler returns impl type with no cast`() {
+    fun `scheduler returns the shared instance as the interface type`() {
         val manager = ArchitectureManager()
-        // Compile-time proof: impl-only accessors, no `as SchedulerImpl`.
-        assertSame(manager.blackboard(), manager.scheduler().blackboard())
-        assertTrue(manager.scheduler().runningCommands().isEmpty())
         assertSame(Scheduler.instance, manager.scheduler())
+        // Impl-only accessors need a cast now.
+        val impl = manager.scheduler() as SchedulerImpl
+        assertSame(manager.blackboard(), impl.blackboard())
+        assertTrue(impl.runningCommands().isEmpty())
     }
 
     @Test
-    fun `custom manager reset clears old board and swaps in a fresh one`() {
-        val manager = ArchitectureManager(
-            isOpModeActive = java.util.function.BooleanSupplier { true }
-        )
-        val oldBoard = manager.blackboard()
-        oldBoard.set("flag", "go")
+    fun `reset clears the shared board in place`() {
+        val manager = ArchitectureManager()
+        val board = manager.blackboard()
+        board.set("flag", "go")
         manager.resetAndInitialize()
-        assertNotSame(oldBoard, manager.blackboard())
-        assertNull(oldBoard.getIfPresent("flag", String::class.java))
-        assertNull(manager.blackboard().getIfPresent("flag", String::class.java))
+        assertSame(board, manager.blackboard())
+        assertNull(board.getIfPresent("flag", String::class.java))
     }
 
     @Test

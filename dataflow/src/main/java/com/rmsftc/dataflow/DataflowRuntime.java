@@ -28,6 +28,11 @@ public interface DataflowRuntime {
         return Dataflow.runtime();
     }
 
+    /** Replaces the shared runtime behind {@link Dataflow} (install before building nodes). */
+    static void setInstance(DataflowRuntime runtime) {
+        Dataflow.setInstance(runtime);
+    }
+
     long tickId();
 
     /** Advances the clock and evaluates subscribed nodes. Once per loop. */
