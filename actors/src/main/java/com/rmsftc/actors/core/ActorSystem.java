@@ -1,6 +1,7 @@
 package com.rmsftc.actors.core;
 
 import com.rmsftc.actors.messaging.DeadLetter;
+import com.rmsftc.actors.inspect.ActorSystemSnapshot;
 
 import java.util.List;
 
@@ -52,4 +53,14 @@ public interface ActorSystem {
     List<Actor<?>> registered();
 
     List<DeadLetter> deadLetters();
+
+    /**
+     * A read-only snapshot of this system right now: every registered
+     * actor (mailbox depth, counts, supervision, children) and the dead
+     * letters. Never ticks or messages anything, so it is safe to call
+     * from a dashboard thread.
+     */
+    default ActorSystemSnapshot snapshot() {
+        return ActorSystemSnapshot.of(registered(), deadLetters(), -1);
+    }
 }

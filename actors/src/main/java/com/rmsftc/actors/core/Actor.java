@@ -8,6 +8,7 @@ import com.rmsftc.actors.mailbox.FifoMailbox;
 import com.rmsftc.actors.mailbox.Mailbox;
 import com.rmsftc.actors.messaging.TimerHandle;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
+import com.rmsftc.actors.inspect.ActorSnapshot;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -420,6 +421,39 @@ public abstract class Actor<M> {
 
     public final int pendingMessages() {
         return mailbox.size();
+    }
+
+    /**
+     * A read-only snapshot of this actor right now: mailbox depth, stash,
+     * processed/failure counts, supervision strategy, behavior depth,
+     * timers, and children. Message contents are not included, only
+     * counts. Never ticks or messages the actor, so it is safe to call
+     * from a dashboard thread. Supervisors override this to add their
+     * supervised children and restart count.
+     */
+    public ActorSnapshot snapshot() {
+        return snapshot(false, java.util.Collections.<String>emptyList(), -1, false);
+    }
+
+    /** Snapshot builder for subclasses (the supervisor) that add their own fields. */
+    protected final ActorSnapshot snapshot(boolean supervisor,
+                                           List<String> supervisedChildren,
+                                           int restarts, boolean autoRestart) {
+        List<String> childNames = new ArrayList<>();
+        for (Actor<?> child : children) {
+            childNames.add(child.getName());
+        }
+        String strategy;
+        try {
+            strategy = supervisionStrategy().name();
+        } catch (Throwable t) {
+            strategy = "<error: " + t.getClass().getSimpleName() + ">";
+        }
+        return new ActorSnapshot(name, getClass().getSimpleName(), stopped,
+                mailbox.size(), stash.size(), messagesProcessed, failures,
+                mailbox.getClass().getSimpleName(), strategy,
+                behaviors.size(), timers.size(), childNames,
+                supervisor, supervisedChildren, restarts, autoRestart);
     }
 
     private static final class TimerEntry {

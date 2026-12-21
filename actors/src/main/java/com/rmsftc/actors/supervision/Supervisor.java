@@ -7,6 +7,7 @@ import com.rmsftc.actors.behavior.FunctionalActor;
 import com.rmsftc.actors.core.Actor;
 import com.rmsftc.actors.core.ActorRef;
 import com.rmsftc.actors.core.Validate;
+import com.rmsftc.actors.inspect.ActorSnapshot;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -211,6 +212,16 @@ public final class Supervisor<M> extends Actor<Supervisor.Command<M>> {
 
     public int restarts() {
         return restarts;
+    }
+
+    /** Whether stopped children are recreated automatically (default on). */
+    public boolean isAutoRestart() {
+        return autoRestart;
+    }
+
+    @Override
+    public ActorSnapshot snapshot() {
+        return snapshot(true, childNames(), restarts, autoRestart);
     }
 
     @Override

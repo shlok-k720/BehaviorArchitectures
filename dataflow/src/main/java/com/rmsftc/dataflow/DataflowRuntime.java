@@ -1,6 +1,11 @@
 package com.rmsftc.dataflow;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+
+import com.rmsftc.dataflow.inspect.DataflowSnapshot;
 
 /**
  * A dataflow runtime instance: the clock, subscriptions, resets, and named
@@ -54,6 +59,36 @@ public interface DataflowRuntime {
 
     /** Every named node's current value, for telemetry/logging. */
     Map<String, Object> dump();
+
+    /**
+     * A read-only snapshot of this runtime right now: tick count and every
+     * named node's current value. Never ticks anything, so it is safe to
+     * call from a dashboard thread. Only nodes named with
+     * {@code .named("...")} appear. The default builds from
+     * {@link #dump()}; {@link DataflowRuntimeImpl} overrides it to read
+     * each node separately (one throwing node does not hide the rest) and
+     * to report registry sizes.
+     */
+    default DataflowSnapshot snapshot() {
+        List<DataflowSnapshot.NodeValueSnapshot> values = new ArrayList<>();
+        Map<String, Object> dumped;
+        try {
+            dumped = dump();
+        } catch (Throwable t) {
+            values.add(new DataflowSnapshot.NodeValueSnapshot(
+                    "<dump failed>", "<error: " + t.getClass().getSimpleName() + ">", null));
+            return new DataflowSnapshot(tickId(), values, -1, -1, -1);
+        }
+        List<String> names = new ArrayList<>(dumped.keySet());
+        Collections.sort(names);
+        for (String name : names) {
+            Object value = dumped.get(name);
+            values.add(new DataflowSnapshot.NodeValueSnapshot(name,
+                    value == null ? "null" : String.valueOf(value),
+                    value == null ? null : value.getClass().getSimpleName()));
+        }
+        return new DataflowSnapshot(tickId(), values, -1, values.size(), -1);
+    }
 
     /** Registers a named node for {@link #dump()}. Called by {@code Node.named(...)}. */
     default void registerNamed(Node<?> node) {

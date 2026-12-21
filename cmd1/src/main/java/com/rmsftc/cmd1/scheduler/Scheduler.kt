@@ -3,6 +3,7 @@ package com.rmsftc.cmd1.scheduler
 import com.rmsftc.cmd1.ScheduleResult
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.trigger.Trigger
+import com.rmsftc.cmd1.inspect.SchedulerSnapshot
 
 /**
  * Runs commands. The OpMode loop calls [execute] once per loop; commands are
@@ -32,6 +33,19 @@ interface Scheduler {
 
     /** The running command that currently holds [token], or null. */
     fun requiring(token: Any): Command? = null
+
+    /**
+     * A read-only snapshot of this scheduler right now: running, queued,
+     * and suspended commands, who holds each requirement token, and which
+     * requirements are in conflict. Taking a snapshot never ticks or
+     * changes anything, so it is safe to call from a dashboard thread.
+     * The default is an empty snapshot; [SchedulerImpl] and
+     * [QueueScheduler] override it with the real state. A custom scheduler
+     * can override it with
+     * [com.rmsftc.cmd1.inspect.schedulerSnapshot].
+     */
+    fun snapshot(): SchedulerSnapshot =
+        SchedulerSnapshot.empty(javaClass.simpleName)
 
     /** Registers [trigger] for polling on every tick. */
     fun addTrigger(trigger: Trigger) {}

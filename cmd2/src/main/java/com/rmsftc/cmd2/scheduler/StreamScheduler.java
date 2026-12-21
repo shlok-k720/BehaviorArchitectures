@@ -15,6 +15,8 @@ import com.rmsftc.cmd2.logging.Faults;
 import com.rmsftc.cmd2.requirements.Subsystem;
 import com.rmsftc.cmd2.requirements.Token;
 import com.rmsftc.cmd2.trigger.Trigger;
+import com.rmsftc.cmd2.inspect.SchedulerSnapshot;
+import com.rmsftc.cmd2.inspect.SubsystemSnapshot;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -338,6 +340,35 @@ public class StreamScheduler implements Scheduler {
             joined.append(command.getName());
         }
         return joined.toString();
+    }
+
+    @Override
+    public SchedulerSnapshot snapshot() {
+        List<Command> running = new ArrayList<>();
+        List<Command> queued = new ArrayList<>();
+        List<Command> suspended = new ArrayList<>();
+        for (StreamEntry entry : new ArrayList<>(entries)) {
+            switch (entry.lifecycle) {
+                case RUNNING:
+                    running.add(entry.command);
+                    break;
+                case QUEUED:
+                    queued.add(entry.command);
+                    break;
+                case SUSPENDED:
+                    suspended.add(entry.command);
+                    break;
+                default:
+                    break;
+            }
+        }
+        List<SubsystemSnapshot> subsystemSnapshots = new ArrayList<>();
+        for (Subsystem subsystem : new ArrayList<>(subsystems)) {
+            subsystemSnapshots.add(SubsystemSnapshot.of(subsystem));
+        }
+        subsystemSnapshots.sort((a, b) -> a.getName().compareTo(b.getName()));
+        return SchedulerSnapshot.of("StreamScheduler", running, queued, suspended,
+                subsystemSnapshots, finished.size());
     }
 
     /** The running command claiming {@code token}, or null if none does. */

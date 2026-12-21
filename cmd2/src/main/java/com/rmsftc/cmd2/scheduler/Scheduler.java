@@ -5,6 +5,7 @@ import com.rmsftc.cmd2.behavior.ScheduleResult;
 import com.rmsftc.cmd2.command.Command;
 import com.rmsftc.cmd2.requirements.Subsystem;
 import com.rmsftc.cmd2.trigger.Trigger;
+import com.rmsftc.cmd2.inspect.SchedulerSnapshot;
 
 public interface Scheduler {
     /**
@@ -47,6 +48,20 @@ public interface Scheduler {
      * scheduled and has ended. The two are not interchangeable.
      */
     CommandLifecycle getLifecycle(Command command);
+
+    /**
+     * A read-only snapshot of this scheduler right now: running, queued,
+     * and suspended commands (with stream values), who holds each
+     * requirement token, and which requirements are in conflict. Taking a
+     * snapshot never ticks or changes anything, so it is safe to call from
+     * a dashboard thread. The default is an empty snapshot;
+     * {@link StreamScheduler} overrides it with the real state. A custom
+     * scheduler can override it with
+     * {@link SchedulerSnapshot#of}.
+     */
+    default SchedulerSnapshot snapshot() {
+        return SchedulerSnapshot.empty(getClass().getSimpleName());
+    }
 
     void addTrigger(Trigger trigger);
 

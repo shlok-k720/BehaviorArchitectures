@@ -17,6 +17,8 @@ import com.rmsftc.cmd1.logging.Faults
 import java.util.ArrayDeque
 import java.util.function.BooleanSupplier
 import com.rmsftc.utils.Clock
+import com.rmsftc.cmd1.inspect.SchedulerSnapshot
+import com.rmsftc.cmd1.inspect.schedulerSnapshot
 
 /**
  * The scheduler. Runs commands in parallel, one tick per [execute] call:
@@ -200,6 +202,9 @@ class SchedulerImpl @JvmOverloads constructor(
         triggers.clear()
         listeners.clear()
     }
+
+    override fun snapshot(): SchedulerSnapshot =
+        schedulerSnapshot("SchedulerImpl", running.toList(), queued.toList(), suspended.toList())
 
     /** The shared [Blackboard]: attached to every command this scheduler runs. */
     fun blackboard(): Blackboard = blackboard

@@ -5,6 +5,7 @@ import com.rmsftc.actors.logging.LogType;
 import com.rmsftc.actors.logging.Fault;
 import com.rmsftc.actors.logging.Faults;
 import com.rmsftc.actors.messaging.DeadLetter;
+import com.rmsftc.actors.inspect.ActorSystemSnapshot;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -82,6 +83,12 @@ public final class ActorSystemImpl implements ActorSystem {
     @Override
     public List<Actor<?>> registered() {
         return new ArrayList<>(actors);
+    }
+
+    @Override
+    public ActorSystemSnapshot snapshot() {
+        return ActorSystemSnapshot.of(
+                registered(), deadLetters(), messageBudget);
     }
 
     @Override

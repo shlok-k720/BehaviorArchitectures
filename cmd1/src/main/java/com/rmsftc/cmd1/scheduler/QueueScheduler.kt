@@ -12,6 +12,8 @@ import com.rmsftc.cmd1.logging.Fault
 import com.rmsftc.cmd1.logging.Faults
 import java.util.ArrayDeque
 import java.util.Queue
+import com.rmsftc.cmd1.inspect.SchedulerSnapshot
+import com.rmsftc.cmd1.inspect.schedulerSnapshot
 
 /**
  * The simplest scheduler: a FIFO queue that runs one command at a time, in
@@ -89,6 +91,21 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : Schedu
 
     override fun isScheduled(command: Command): Boolean =
         commandQueue.contains(command) || suspended.contains(command)
+
+    /**
+     * Snapshot: the head of the queue is the running command, the rest are
+     * queued behind it. Only one command runs at a time here, so there are
+     * never requirement conflicts.
+     */
+    override fun snapshot(): SchedulerSnapshot {
+        val all = commandQueue.toList()
+        return schedulerSnapshot(
+            "QueueScheduler",
+            all.take(1),
+            all.drop(1),
+            suspended.toList()
+        )
+    }
 
     /** All commands currently suspended (snapshot). Always empty in
      * practice: this scheduler never suspends commands. */

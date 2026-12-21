@@ -50,6 +50,10 @@ import com.rmsftc.utils.logger.Logger
 import com.rmsftc.utils.ftc.telemetry.LogSinks
 import com.rmsftc.utils.ftc.daemons.Daemons
 import com.rmsftc.utils.ftc.dashboard.UtilDashboard
+import com.rmsftc.ftc.inspect.Inspector
+import com.rmsftc.ftc.inspect.InspectorPage
+import com.rmsftc.actors.core.ActorSystem
+import com.rmsftc.dataflow.DataflowRuntime
 import com.rmsftc.actors.logging.Faults as ActorsFaults
 import com.rmsftc.cmd1.logging.Faults as Cmd1Faults
 import com.rmsftc.cmd2.logging.Faults as Cmd2Faults
@@ -889,15 +893,45 @@ internal class ArchitectureRuntime @JvmOverloads constructor(
     fun daemonsRunning(): Boolean = Daemons.isRunning()
 
     /**
-     * Opts in to FTCUtils' UtilDashboard: creates the shared
-     * dashboard and starts its server (default port 20373, so
-     * `http://<robot-ip>:20373/`). Off unless called — BA never
-     * starts a server for you. Returns the dashboard so you can add
+     * Opts in to FTCUtils' UtilDashboard: creates the dashboard, adds
+     * the read-only live inspector page ([inspector], at
+     * `http://<robot-ip>:20373/inspector`), and starts its server
+     * (default port 20373). Off unless called — BA never starts a
+     * server for you. Returns the dashboard so you can add
      * pages/config; pair with [stopDashboard] in `onStop()`. There
      * is no auth on the dashboard: only enable it where that is
      * acceptable.
      */
-    fun enableDashboard(): UtilDashboard = UtilDashboard.create().start()
+    /**
+     * The live inspector for this runtime: shared cmd1/cmd2 schedulers,
+     * actor system, dataflow runtime, the shared blackboard (register
+     * watched keys on it), and every machine/tree/agent built through
+     * this runtime — including ones built after this call. The same
+     * inspector is returned every time, so registrations stick.
+     * [enableDashboard] serves it as a page; you can also snapshot it
+     * yourself for telemetry or tests.
+     */
+    fun inspector(): Inspector {
+        val current = inspectorInstance ?: Inspector.create()
+            .stateMachines { machines() }
+            .trees { trees() }
+            .agents { agents() }
+            .also { inspectorInstance = it }
+        // Refresh the shared-instance sections on every call: a custom
+        // scheduler/system installed after the inspector was built must
+        // be the one shown.
+        current.cmd1Scheduler(Scheduler.instance)
+        current.cmd2Scheduler(StreamScheduler.getInstance())
+        current.actorSystem(ActorSystem.getInstance())
+        current.dataflowRuntime(DataflowRuntime.getInstance())
+        current.watchBlackboard("shared", blackboard())
+        return current
+    }
+
+    private var inspectorInstance: Inspector? = null
+
+    fun enableDashboard(): UtilDashboard =
+        UtilDashboard.create().addPage(InspectorPage(inspector())).start()
 
     /** Stops the shared UtilDashboard server, if it is running. */
     fun stopDashboard() {
@@ -1213,7 +1247,10 @@ class ArchitectureManager internal constructor(
     /** Whether the FTCUtils daemon thread is running. */
     fun daemonsRunning(): Boolean = runtime.daemonsRunning()
 
-    /** Opts in to the FTCUtils UtilDashboard and starts its server. */
+    /** The live inspector for this manager's runtime (see [ArchitectureRuntime.inspector]). */
+    fun inspector(): Inspector = runtime.inspector()
+
+    /** Opts in to the FTCUtils UtilDashboard (with inspector page) and starts its server. */
     fun enableDashboard(): UtilDashboard = runtime.enableDashboard()
 
     /** Stops the shared UtilDashboard server, if it is running. */

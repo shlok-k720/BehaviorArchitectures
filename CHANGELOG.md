@@ -4,6 +4,38 @@ All notable changes to this project are documented here, in Keep a Changelog for
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Live inspector: read-only snapshots of every architecture, plus a
+  UtilDashboard page that renders them live. Each core module gained an
+  `inspect` package with typed snapshot types and a `snapshot()` method
+  (cmd1/cmd2 `Scheduler.snapshot()` — running/queued/suspended commands,
+  requirement holders, conflicts, cmd2 stream values and subsystems;
+  `StateMachine.snapshot()`; `BehaviorNode.snapshot()`; dataflow
+  `DataflowRuntime.snapshot()` named-node values; `ActorSystem.snapshot()`
+  / `Actor.snapshot()` mailbox counts, supervision, dead letters;
+  `GoapAgent.snapshot()` goal, plan, replans, planner explanation).
+  Snapshots are plain copies, safe to take from a dashboard thread, and
+  never tick or change anything.
+- ftc module: `com.rmsftc.ftc.inspect` — `Inspector` (register
+  schedulers, machines, trees, agents, actors, dataflow, watched
+  blackboard keys, custom values; `Inspector.defaults()` wires the
+  shared instances), `InspectorSnapshot`, `InspectorJson`, and
+  `InspectorPage` (UtilDashboard page at `/inspector`, polls
+  `GET /api/page/inspector/data` every 250 ms). Kotlin: `inspector { }`
+  / `defaultInspector { }` DSL and `dashboard.addInspectorPage(...)`.
+  The page is read-only on purpose (no cancel/restart buttons; the
+  dashboard has no password) and refuses non-GET API calls with 405.
+- `ArchitecturalOpMode.inspector()` (and the deprecated manager twin):
+  the inspector wired to the OpMode's schedulers, machines, trees, and
+  agents. `enableDashboard()` now also adds the inspector page.
+- Blackboard contents show watched keys only: FTCUtils v0.3.1's
+  `Blackboard` cannot list its keys, so register the keys to show with
+  `watchBlackboard(name, board, keys...)`. The page says so instead of
+  pretending the board is empty.
+
 ## [1.3.1] - 2026-12-21
 
 - FTCUtils pin bumped `v0.3.0` -> `v0.3.1` (JitPack-verified, all

@@ -14,6 +14,7 @@ import com.rmsftc.fsm.StateMachine;
 import com.rmsftc.goap.agent.GoapAgent;
 import com.rmsftc.utils.blackboard.Blackboard;
 import com.rmsftc.utils.ftc.dashboard.UtilDashboard;
+import com.rmsftc.ftc.inspect.Inspector;
 import com.rmsftc.utils.logger.FileLogSystem;
 import com.rmsftc.utils.logger.LogSystem;
 import com.rmsftc.utils.logger.Logger;
@@ -554,9 +555,23 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
     }
 
     /**
-     * Opts in to the FTCUtils UtilDashboard and starts its server
-     * (default port 20373). Returns the dashboard; pair with
-     * {@link #stopDashboard()}. There is no auth on the dashboard.
+     * The live inspector for this OpMode: shared cmd1/cmd2 schedulers,
+     * actor system, dataflow runtime, the shared blackboard, and every
+     * machine/tree/agent built through this OpMode. Register blackboard
+     * keys to watch and custom values on it during {@link #build()}:
+     * {@code inspector().watchBlackboard("shared", blackboard(), "pose")}.
+     * {@link #enableDashboard()} serves it as a read-only page.
+     */
+    public final Inspector inspector() {
+        return runtime.inspector();
+    }
+
+    /**
+     * Opts in to the FTCUtils UtilDashboard, adds the read-only live
+     * inspector page (at {@code http://<robot-ip>:20373/inspector}),
+     * and starts its server (default port 20373). Returns the
+     * dashboard; pair with {@link #stopDashboard()}. There is no auth
+     * on the dashboard.
      */
     public final UtilDashboard enableDashboard() {
         return runtime.enableDashboard();

@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import com.rmsftc.utils.Clock;
+import com.rmsftc.fsm.inspect.StateMachineSnapshot;
 
 /**
  * Runs a switch/case state machine: an ordered list of {@link Case}s, one
@@ -235,6 +236,28 @@ public class StateMachine {
     public State getCurrentState() {
         Case current = getCurrentCase();
         return current == null ? null : current.getState();
+    }
+
+    /**
+     * A read-only snapshot of this machine right now: running or not,
+     * current state, every case in order, and any transition already
+     * requested but not yet applied. Never ticks or changes the machine,
+     * so it is safe to call from a dashboard thread.
+     */
+    public StateMachineSnapshot snapshot() {
+        List<StateMachineSnapshot.CaseSnapshot> caseSnapshots = new ArrayList<>();
+        List<Case> copy = new ArrayList<>(cases);
+        for (int i = 0; i < copy.size(); i++) {
+            Case c = copy.get(i);
+            caseSnapshots.add(new StateMachineSnapshot.CaseSnapshot(
+                    c.getState().name(), c.getClass().getSimpleName(), running && i == index));
+        }
+        State current = getCurrentState();
+        return new StateMachineSnapshot(running, isFinished(),
+                current == null ? null : current.name(),
+                running ? index : -1,
+                pendingState == null ? null : pendingState.name(),
+                pendingAdvance, caseSnapshots);
     }
 
     private void switchTo(Case target) {

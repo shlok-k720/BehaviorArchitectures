@@ -62,6 +62,10 @@ public final class GoapAgentImpl implements GoapAgent {
     private PlanResult lastPlanResult;
     private int noPlanStreak;
     private boolean noPlanLogged;
+    /** World as sensed on the most recent tick; null before the first. */
+    private WorldState lastWorldState;
+    /** Whether the most recent tick found no unsatisfied active goal. */
+    private boolean lastGoalReached;
 
     public GoapAgentImpl(Supplier<WorldState> sense, WorldState goal,
                      List<GoapAction> actions) {
@@ -124,7 +128,9 @@ public final class GoapAgentImpl implements GoapAgent {
 
     private void tickOnce() {
         WorldState world = sense.get();
+        lastWorldState = world;
         GoapGoal selected = selectGoal(world);
+        lastGoalReached = selected == null;
         if (selected == null) {
             boolean goalReached = activeGoal != null && activeGoal.isSatisfied(world);
             stopCurrent(goalReached, goalReached ? "goal reached" : "no goal selected");
@@ -267,6 +273,24 @@ public final class GoapAgentImpl implements GoapAgent {
     }
 
     /** Ticks left in no-plan backoff before the planner runs again. */
+    /**
+     * World as sensed on the most recent tick, or null before the first
+     * tick. For inspection: reading this never senses again (unlike
+     * {@link #goalReached()}, which senses fresh).
+     */
+    public WorldState lastWorldState() {
+        return lastWorldState;
+    }
+
+    /**
+     * Whether the most recent tick found every active goal satisfied.
+     * False before the first tick. For inspection: reading this never
+     * senses again (unlike {@link #goalReached()}).
+     */
+    public boolean lastGoalReached() {
+        return lastGoalReached;
+    }
+
     public int ticksUntilReplan() {
         return ticksUntilReplan;
     }

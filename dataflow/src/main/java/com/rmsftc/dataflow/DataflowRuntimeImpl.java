@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import com.rmsftc.dataflow.inspect.DataflowSnapshot;
+
 /**
  * Default {@link DataflowRuntime}: pull-based, memoized per tick.
  * Nodes belong to the runtime they were created with (the shared static
@@ -120,6 +122,26 @@ public final class DataflowRuntimeImpl implements DataflowRuntime {
         if (!subscribed.contains(node)) {
             subscribed.add(node);
         }
+    }
+
+    @Override
+    public DataflowSnapshot snapshot() {
+        List<DataflowSnapshot.NodeValueSnapshot> values = new ArrayList<>();
+        for (Node<?> node : new ArrayList<>(named)) {
+            String name = node.name() == null ? "<unnamed>" : node.name();
+            try {
+                Object value = node.get();
+                values.add(new DataflowSnapshot.NodeValueSnapshot(name,
+                        value == null ? "null" : String.valueOf(value),
+                        value == null ? null : value.getClass().getSimpleName()));
+            } catch (Throwable t) {
+                values.add(new DataflowSnapshot.NodeValueSnapshot(name,
+                        "<error: " + t.getClass().getSimpleName() + ">", null));
+            }
+        }
+        values.sort((a, b) -> a.getName().compareTo(b.getName()));
+        return new DataflowSnapshot(tickId, values,
+                subscribed.size(), named.size(), resetters.size());
     }
 
     // Registry sizes, for leak tests in this package.
