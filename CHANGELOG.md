@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- FTCUtils pin bumped `v0.2.1` -> `v0.3.0` (JitPack-verified, all
+  modules). No BA release for this bump alone.
+
 ### Changed (breaking)
 
 - Interfaces drop the `I` prefix and the old concrete class takes
