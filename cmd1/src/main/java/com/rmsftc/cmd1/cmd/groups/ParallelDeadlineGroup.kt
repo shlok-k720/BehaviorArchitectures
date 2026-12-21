@@ -2,9 +2,9 @@ package com.rmsftc.cmd1.cmd.groups
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.utils.blackboard.Blackboard
-import com.rmsftc.cmd1.cmd.ICommand
+import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.ComposedCommands
 
 /**
@@ -13,10 +13,10 @@ import com.rmsftc.cmd1.scheduler.ComposedCommands
  * only ever running "until the deadline").
  */
 class ParallelDeadlineGroup(
-    private val deadline: ICommand,
-    vararg others: ICommand
-) : Command() {
-    private val children: List<ICommand> = listOf(deadline) + others.toList()
+    private val deadline: Command,
+    vararg others: Command
+) : CommandImpl() {
+    private val children: List<Command> = listOf(deadline) + others.toList()
     private val finished = BooleanArray(children.size)
 
     init {
@@ -52,7 +52,7 @@ class ParallelDeadlineGroup(
     /** Passes the scheduler's board down to the children, so they share it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        children.forEach { (it as? Command)?.attachBlackboard(board) }
+        children.forEach { (it as? CommandImpl)?.attachBlackboard(board) }
     }
 
     override fun start() {

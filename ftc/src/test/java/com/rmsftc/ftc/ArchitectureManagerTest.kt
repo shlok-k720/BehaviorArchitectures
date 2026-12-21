@@ -1,20 +1,29 @@
+@file:Suppress("DEPRECATION")
+
 package com.rmsftc.ftc
+
+// ArchitectureManager is deprecated for OpMode code (use
+// ArchitecturalOpMode delegates); these tests exercise it directly.
 
 import com.rmsftc.bttree.NodeStatus
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.Commands
+import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import com.rmsftc.fsm.State
 import com.rmsftc.ftc.fsm.TestCase
 import com.rmsftc.utils.blackboard.Blackboard
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotSame
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 
 /** A command that records which blackboard the scheduler attached to it. */
-private class BoardProbe : Command() {
+private class BoardProbe : CommandImpl() {
     var seen: Blackboard? = null
 
     override fun start() {}
@@ -27,6 +36,12 @@ private class BoardProbe : Command() {
 }
 
 class ArchitectureManagerTest {
+
+    @AfterEach
+    fun tearDown() {
+        // Default managers share Scheduler.instance: leave it clean.
+        ArchitectureManager().invalidateAll()
+    }
 
     @Test
     fun `tree machine and scheduled command share one blackboard`() {
@@ -83,9 +98,38 @@ class ArchitectureManagerTest {
     }
 
     @Test
-    fun `resetAndInitialize clears everything and gives a fresh board`() {
+    fun `default manager uses the shared scheduler instance and its board`() {
         val manager = ArchitectureManager()
-        val oldBoard = manager.blackboard()
+        val other = ArchitectureManager()
+
+        assertSame(Scheduler.instance, manager.scheduler())
+        assertSame(manager.scheduler(), other.scheduler())
+        assertSame(manager.blackboard(), other.blackboard())
+        assertSame(
+            (Scheduler.instance as SchedulerImpl).blackboard(),
+            manager.blackboard()
+        )
+    }
+
+    @Test
+    fun `custom active supplier gets its own scheduler and board`() {
+        val manager = ArchitectureManager(
+            isOpModeActive = java.util.function.BooleanSupplier { true }
+        )
+
+        assertNotSame(Scheduler.instance, manager.scheduler())
+        assertTrue(manager.scheduler() is SchedulerImpl)
+        assertNotSame(
+            (Scheduler.instance as SchedulerImpl).blackboard(),
+            manager.blackboard()
+        )
+    }
+
+    @Test
+    fun `resetAndInitialize clears everything and resets the shared scheduler in place`() {
+        val manager = ArchitectureManager()
+        val board = manager.blackboard()
+        manager.blackboard().set("flag", "go")
 
         manager.tree {
             action("ok", tick = { NodeStatus.SUCCESS })
@@ -93,13 +137,21 @@ class ArchitectureManagerTest {
         manager.stateMachine {
             case("check") { onExecute { } }
         }
+        val probe = BoardProbe()
+        manager.schedule(probe)
         assertEquals(1, manager.trees().size)
         assertEquals(1, manager.machines().size)
+        assertTrue(manager.scheduler().isScheduled(probe))
 
         manager.resetAndInitialize()
         assertTrue(manager.trees().isEmpty())
         assertTrue(manager.machines().isEmpty())
-        assertNotSame(oldBoard, manager.blackboard())
+        assertFalse(manager.scheduler().isScheduled(probe))
+        // The shared instance and its board cannot be replaced: same
+        // scheduler, same board, values still there (documented).
+        assertSame(Scheduler.instance, manager.scheduler())
+        assertSame(board, manager.blackboard())
+        assertEquals("go", manager.blackboard().getIfPresent("flag", String::class.java))
     }
 
     @Test

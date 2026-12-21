@@ -9,8 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.rmsftc.bttree.NodeStatus;
 import com.rmsftc.bttree.nodes.ReactiveSelectorNode;
-import com.rmsftc.cmd1.cmd.Command;
+import com.rmsftc.cmd1.cmd.CommandImpl;
 import com.rmsftc.cmd1.cmd.Commands;
+import com.rmsftc.cmd1.scheduler.Scheduler;
 import com.rmsftc.cmd2.frp.Streams;
 import com.rmsftc.fsm.State;
 import com.rmsftc.fsm.StateMachine;
@@ -27,6 +28,9 @@ import org.junit.jupiter.api.Test;
  * did not exist from Java (only {@code jTree}/{@code jStateMachine}), and
  * {@code manager.commands(b -> ...)} was ambiguous.
  */
+// ArchitectureManager is deprecated for OpMode code (use
+// ArchitecturalOpMode delegates); these tests exercise it directly.
+@SuppressWarnings("deprecation")
 class JavaEntryPointsTest {
 
     @AfterEach
@@ -68,7 +72,7 @@ class JavaEntryPointsTest {
     void managerCommandsLambdaIsUnambiguousFromJava() {
         ArchitectureManager manager = new ArchitectureManager();
         AtomicInteger runs = new AtomicInteger();
-        Command cmd = manager.commands(b -> b
+        CommandImpl cmd = manager.commands(b -> b
                 .runOnce(runs::incrementAndGet, "intake")
                 .waitMs(0)
                 .runOnce(runs::incrementAndGet, "shooter"));
@@ -82,7 +86,7 @@ class JavaEntryPointsTest {
     @Test
     void standaloneCommandsBuildFromJavaWithoutRunningDuringConfiguration() {
         AtomicInteger runs = new AtomicInteger();
-        Command cmd = CommandsBuilder.build(b -> b
+        CommandImpl cmd = CommandsBuilder.build(b -> b
                 .runOnce(runs::incrementAndGet, "intake")
                 .parallel(p -> p
                         .runOnce(runs::incrementAndGet, "shooter")
@@ -98,7 +102,7 @@ class JavaEntryPointsTest {
     @Test
     void commandsBuilderNestedGroupsBindFromJava() {
         AtomicInteger runs = new AtomicInteger();
-        Command cmd = new CommandsBuilder()
+        CommandImpl cmd = new CommandsBuilder()
                 .sequence(b -> b.runOnce(runs::incrementAndGet))
                 .parallel(b -> b.runOnce(runs::incrementAndGet))
                 .race(b -> b.runOnce(runs::incrementAndGet))
@@ -234,7 +238,7 @@ class JavaEntryPointsTest {
                 .execute());
         assertEquals(1, runs.get());
         // cmd2 -> cmd1 command
-        Command wrapped = ArchitectureConverter
+        CommandImpl wrapped = ArchitectureConverter
                 .toCommand(Streams.runOnce(runs::incrementAndGet));
         assertFalse(wrapped.execute());
         assertEquals(2, runs.get());
@@ -312,5 +316,34 @@ class JavaEntryPointsTest {
         assertTrue(manager.daemonsRunning());
         manager.stopDaemons();
         assertFalse(manager.daemonsRunning());
+    }
+
+    @Test
+    void architecturalOpModeDelegatesBindFromJava() {
+        AtomicInteger runs = new AtomicInteger();
+        ArchitecturalOpMode opMode = new ArchitecturalOpMode() {
+            @Override
+            protected void build() {
+                // Direct delegate methods: no manager field needed.
+                tree(b -> b.action("score", () -> NodeStatus.SUCCESS));
+                stateMachine(b -> b
+                        .instant("go", runs::incrementAndGet)
+                        .initial("go"));
+                CommandImpl cmd = commands(b -> b
+                        .runOnce(runs::incrementAndGet, "intake"));
+                assertTrue(scheduler().isScheduled(cmd));
+                schedule(Commands.runOnce(runs::incrementAndGet));
+                enableLogging(new RecordingTelemetry());
+            }
+        };
+        opMode.build();
+        assertEquals(1, opMode.trees().size());
+        assertEquals(1, opMode.machines().size());
+        assertSame(Scheduler.getInstance(), opMode.scheduler());
+        assertNotNull(opMode.blackboard());
+        opMode.startAll();
+        opMode.tickAll();
+        assertEquals(3, runs.get());
+        opMode.invalidateAll();
     }
 }

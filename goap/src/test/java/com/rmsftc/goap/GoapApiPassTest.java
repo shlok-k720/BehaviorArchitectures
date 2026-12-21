@@ -1,12 +1,12 @@
 package com.rmsftc.goap;
 
-import com.rmsftc.goap.agent.GoapAgent;
+import com.rmsftc.goap.agent.GoapAgentImpl;
 import com.rmsftc.goap.agent.GoapGoal;
 import com.rmsftc.goap.core.Fact;
 import com.rmsftc.goap.core.GoapAction;
 import com.rmsftc.goap.core.WorldState;
 import com.rmsftc.goap.planner.AStarPlanner;
-import com.rmsftc.goap.planner.IPlanner;
+import com.rmsftc.goap.planner.Planner;
 import com.rmsftc.goap.planner.PlanResult;
 import org.junit.jupiter.api.Test;
 
@@ -240,7 +240,7 @@ class GoapApiPassTest {
 
     @Test
     void customPlannerGetsDiagnosticsByDefault() {
-        IPlanner onlyPlan = (start, goal, actions) ->
+        Planner onlyPlan = (start, goal, actions) ->
                 new AStarPlanner().plan(start, goal, actions);
         PlanResult unreachable = onlyPlan.planWithDiagnostics(
                 WorldState.empty(),
@@ -260,7 +260,7 @@ class GoapApiPassTest {
     @Test
     void agentExposesLastPlanResult() {
         GoapGoal goal = GoapGoal.named("score").set(SCORED, 1).build();
-        GoapAgent agent = new GoapAgent(WorldState::empty,
+        GoapAgentImpl agent = new GoapAgentImpl(WorldState::empty,
                 Collections.singletonList(goal),
                 Collections.singletonList(shoot()));
         assertNull(agent.lastPlanResult());

@@ -1,10 +1,10 @@
 package com.rmsftc.cmd1.cmd.decorators
 
 import com.rmsftc.cmd1.EndCondition
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.Command
-import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.cmd1.scheduler.ComposedCommands
-import com.rmsftc.cmd1.scheduler.IScheduler
+import com.rmsftc.cmd1.scheduler.Scheduler
 import com.rmsftc.utils.blackboard.Blackboard
 import java.util.function.BooleanSupplier
 
@@ -12,7 +12,7 @@ import java.util.function.BooleanSupplier
  * Runs [wrapped] and, while it runs, polls one-shot callbacks registered
  * with [when]: each callback fires at most once, on the first tick its
  * condition is true (SolversLib's `CallbackCommand`). Built by
- * [Command.when].
+ * [CommandImpl.when].
  *
  * Unlike SolversLib, the wrapped command is driven inline by this command
  * instead of being scheduled separately: this command holds the wrapped
@@ -22,9 +22,9 @@ import java.util.function.BooleanSupplier
  * as its own scheduled unit and must not already be composed elsewhere.
  */
 class CallbackCommand(
-    private val wrapped: ICommand,
-    private val scheduler: IScheduler = IScheduler.instance
-) : Command() {
+    private val wrapped: Command,
+    private val scheduler: Scheduler = Scheduler.instance
+) : CommandImpl() {
     private class Callback(
         val condition: BooleanSupplier,
         val action: Runnable
@@ -56,13 +56,13 @@ class CallbackCommand(
     /** Schedules [command] once, on the first tick [condition] is true
      * while the wrapped command is running. Returns this command for
      * chaining. */
-    override fun `when`(condition: BooleanSupplier, command: ICommand): CallbackCommand =
+    override fun `when`(condition: BooleanSupplier, command: Command): CallbackCommand =
         `when`(condition, Runnable { scheduler.schedule(command) })
 
     /** Passes the scheduler's board down to the wrapped command, so it shares it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        (wrapped as? Command)?.attachBlackboard(board)
+        (wrapped as? CommandImpl)?.attachBlackboard(board)
     }
 
     override fun start() {

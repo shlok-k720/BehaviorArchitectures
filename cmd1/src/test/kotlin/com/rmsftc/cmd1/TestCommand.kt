@@ -1,6 +1,6 @@
 package com.rmsftc.cmd1
 
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.utils.Clock
 import com.rmsftc.utils.math.units.NumericalValue
 import com.rmsftc.utils.math.units.basic.TimeUnit
@@ -15,7 +15,7 @@ class TestCommand(
     private val results: List<Boolean>,
     private val repeatLast: Boolean = false,
     vararg tokens: Any
-) : Command() {
+) : CommandImpl() {
     var starts = 0
         private set
     var loops = 0
@@ -53,7 +53,7 @@ class TestCommand(
 }
 
 /** A command that runs forever (status always RUNNING). */
-class RunForeverCommand(vararg tokens: Any) : Command() {
+class RunForeverCommand(vararg tokens: Any) : CommandImpl() {
     var loops = 0
         private set
     var ends = 0

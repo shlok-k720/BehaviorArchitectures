@@ -3,16 +3,16 @@ package com.rmsftc.cmd1.cmd.decorators
 import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.Command
-import com.rmsftc.cmd1.cmd.ICommand
 import java.util.function.Consumer
 
 /**
  * Runs [handler] after the wrapped command ends, with the reason it ended.
- * Built by [Command.finallyDo] and [Command.handleInterrupt].
+ * Built by [CommandImpl.finallyDo] and [CommandImpl.handleInterrupt].
  */
 class FinallyDoCommand(
-    wrapped: ICommand,
+    wrapped: Command,
     private val handler: Consumer<EndCondition>
 ) : WrapperCommand(wrapped) {
     private var hookRan = false
@@ -37,7 +37,7 @@ class FinallyDoCommand(
 
 /** Overrides the wrapped command's interruption behavior. */
 class InterruptBehaviorCommand(
-    wrapped: ICommand,
+    wrapped: Command,
     behavior: InterruptionBehavior
 ) : WrapperCommand(wrapped) {
     init {
@@ -47,7 +47,7 @@ class InterruptBehaviorCommand(
 
 /** Overrides whether the wrapped command may run while the OpMode is inactive. */
 class RunsWhenDisabledCommand(
-    wrapped: ICommand,
+    wrapped: Command,
     ignore: Boolean
 ) : WrapperCommand(wrapped) {
     init {
@@ -57,7 +57,7 @@ class RunsWhenDisabledCommand(
 
 /** Overrides the wrapped command's name. */
 class NamedCommand(
-    wrapped: ICommand,
+    wrapped: Command,
     newName: String
 ) : WrapperCommand(wrapped) {
     init {
@@ -68,7 +68,7 @@ class NamedCommand(
 /** Overrides what happens when the wrapped command needs a token held by a
  * running command at the same priority. */
 class ConflictBehaviorCommand(
-    wrapped: ICommand,
+    wrapped: Command,
     behavior: ConflictBehavior
 ) : WrapperCommand(wrapped) {
     init {

@@ -3,7 +3,7 @@ package com.rmsftc.cmd1
 import com.rmsftc.cmd1.logging.Fault
 import com.rmsftc.cmd1.logging.Faults
 import com.rmsftc.cmd1.scheduler.QueueScheduler
-import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -35,7 +35,7 @@ class FaultsTest {
     @Test
     fun `rejection raises and next accept clears`() {
         capture()
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val holder = RunForeverCommand("arm").apply {
             name = "holder"
             priority = 10
@@ -83,7 +83,7 @@ class FaultsTest {
                 throw RuntimeException("sink boom")
             }
         })
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val holder = RunForeverCommand("arm").apply { priority = 10 }
         assertEquals(ScheduleResult.SCHEDULED, scheduler.schedule(holder))
         assertEquals(

@@ -19,7 +19,7 @@ class DataflowApiPassTest {
 
     @Test
     void doubleScalarArithmeticChains() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         DoubleNode power = Nodes.doubleConstant(runtime, 0.4);
         // The motivating example: feedforward, then scale by ticks.
         assertEquals(0.005, power.plus(0.1).div(100).getAsDouble(), 1e-9);
@@ -36,7 +36,7 @@ class DataflowApiPassTest {
 
     @Test
     void doubleNodeArithmeticCompleted() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         DoubleNode a = Nodes.doubleConstant(runtime, 10);
         DoubleNode b = Nodes.doubleConstant(runtime, 4);
         assertEquals(40, a.times(b).getAsDouble(), 1e-9);
@@ -51,7 +51,7 @@ class DataflowApiPassTest {
 
     @Test
     void intNodeFullParity() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         IntNode ticks = Nodes.intConstant(runtime, 537);
         IntNode other = Nodes.intConstant(runtime, 37);
         assertEquals(574, ticks.plus(other).getAsInt());
@@ -83,7 +83,7 @@ class DataflowApiPassTest {
 
     @Test
     void longNodeFullParity() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         LongNode micros = Nodes.longConstant(runtime, 1_500_000L);
         LongNode other = Nodes.longConstant(runtime, 500_000L);
         assertEquals(2_000_000L, micros.plus(other).getAsLong());
@@ -110,7 +110,7 @@ class DataflowApiPassTest {
 
     @Test
     void intLongStatefulOperators() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         int[] raw = {10};
         IntNode ticks = Nodes.intSource(runtime, () -> raw[0]);
         IntNode delta = ticks.delta();
@@ -135,7 +135,7 @@ class DataflowApiPassTest {
 
     @Test
     void booleanAllAnyXor() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         BooleanNode t = Nodes.booleanConstant(runtime, true);
         BooleanNode f = Nodes.booleanConstant(runtime, false);
         assertTrue(BooleanNode.all(t, t, t).getAsBoolean());
@@ -151,7 +151,7 @@ class DataflowApiPassTest {
 
     @Test
     void booleanToggleFlipsOnRisingEdge() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         boolean[] button = {false};
         BooleanNode intakeOn = Nodes.booleanSource(runtime, () -> button[0]).toggle();
         runtime.tick();
@@ -175,7 +175,7 @@ class DataflowApiPassTest {
 
     @Test
     void booleanToggleInitialAndSelect() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         boolean[] button = {false};
         BooleanNode on = Nodes.booleanSource(runtime, () -> button[0]).toggle(true);
         runtime.tick();
@@ -190,7 +190,7 @@ class DataflowApiPassTest {
 
     @Test
     void mapToFamilyPreservesOperators() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         Node<String> label = Nodes.source(runtime, () -> "1234");
         // mapToDouble result is a DoubleNode: scalar arithmetic chains.
         assertEquals(12.44, label.mapToDouble(Double::parseDouble)
@@ -221,7 +221,7 @@ class DataflowApiPassTest {
 
     @Test
     void nodesConstants() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         assertEquals("x", Nodes.constant("x").get());
         assertEquals("x", Nodes.constant(runtime, "x").get());
         assertEquals(1.5, Nodes.doubleConstant(1.5).getAsDouble(), 1e-9);
@@ -240,7 +240,7 @@ class DataflowApiPassTest {
 
     @Test
     void onChangeFiresAndKeepsType() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         double[] raw = {1};
         List<Double> seen = new ArrayList<>();
         DoubleNode node = Nodes.doubleSource(runtime, () -> raw[0])
@@ -256,7 +256,7 @@ class DataflowApiPassTest {
 
     @Test
     void doubleDelta() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         double[] raw = {5};
         DoubleNode delta = Nodes.doubleSource(runtime, () -> raw[0]).delta();
         runtime.tick();
@@ -268,7 +268,7 @@ class DataflowApiPassTest {
 
     @Test
     void clampValidationNamesValuesAndFix() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         DoubleNode node = Nodes.doubleConstant(runtime, 3);
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> node.clamp(5, 1));
@@ -285,7 +285,7 @@ class DataflowApiPassTest {
 
     @Test
     void durationWindowAndScalarValidation() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         DoubleNode node = Nodes.doubleConstant(runtime, 3);
         BooleanNode flag = Nodes.booleanConstant(runtime, true);
         assertThrows(IllegalArgumentException.class, () -> flag.debounce(-100));
@@ -319,7 +319,7 @@ class DataflowApiPassTest {
 
     @Test
     void nullValidation() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         DoubleNode node = Nodes.doubleConstant(runtime, 3);
         assertThrows(NullPointerException.class, () -> node.plus((DoubleNode) null));
         assertThrows(NullPointerException.class, () -> node.mapDouble(null));

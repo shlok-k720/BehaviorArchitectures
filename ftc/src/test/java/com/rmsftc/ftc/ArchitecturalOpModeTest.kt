@@ -1,6 +1,15 @@
+@file:Suppress("DEPRECATION")
+
 package com.rmsftc.ftc
 
+// ArchitectureManager is deprecated for OpMode code (use
+// ArchitecturalOpMode delegates); these tests exercise it directly.
+
 import com.rmsftc.bttree.NodeStatus
+import com.rmsftc.cmd1.cmd.Commands
+import com.rmsftc.cmd1.scheduler.Scheduler
+import java.util.function.Consumer
+import java.util.function.Supplier
 import com.rmsftc.fsm.State
 import com.rmsftc.fsm.StateMachine
 import com.rmsftc.ftc.fsm.TestCase
@@ -8,6 +17,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode
 import com.qualcomm.robotcore.robocol.TelemetryMessage
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeServices
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -105,6 +115,41 @@ class ArchitecturalOpModeTest {
         assertEquals(listOf("init", "build", "initLoop", "initLoop", "start", "loop", "stop"), opMode.events)
         assertEquals(1, opMode.treeTicks)
         assertTrue(opMode.machine!!.isFinished())
+    }
+
+    @Test
+    fun `delegate methods build and tick without the manager`() {
+        var treeTicks = 0
+        var commandRuns = 0
+        val opMode = object : ArchitecturalOpMode() {
+            override fun build() {
+                tree(Consumer { b ->
+                    b.action("count", Supplier {
+                        treeTicks++
+                        NodeStatus.RUNNING
+                    })
+                })
+                commands(Consumer { b ->
+                    b.runOnce(Runnable { commandRuns++ })
+                })
+                schedule(Commands.runOnce(Runnable { commandRuns++ }))
+            }
+
+            fun buildForTest() = build()
+        }
+        opMode.telemetry = RecordingTelemetry()
+        opMode.buildForTest()
+        assertEquals(1, opMode.trees().size)
+        assertSame(Scheduler.instance, opMode.scheduler())
+        assertSame(
+            (Scheduler.instance as com.rmsftc.cmd1.scheduler.SchedulerImpl).blackboard(),
+            opMode.blackboard()
+        )
+        opMode.startAll()
+        opMode.tickAll()
+        assertEquals(1, treeTicks)
+        assertEquals(2, commandRuns)
+        opMode.invalidateAll()
     }
 
     @Test

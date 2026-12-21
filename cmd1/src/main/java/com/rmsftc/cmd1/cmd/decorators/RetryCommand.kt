@@ -2,8 +2,8 @@ package com.rmsftc.cmd1.cmd.decorators
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.Command
-import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.cmd1.scheduler.ComposedCommands
 import com.rmsftc.utils.blackboard.Blackboard
 import java.util.function.BooleanSupplier
@@ -13,27 +13,27 @@ import java.util.function.BooleanSupplier
  * failed runs [retryCommand] again, up to [maxRetries] extra attempts
  * (Marrow's / SolversLib's `RetryCommand`). Total attempts are
  * `1 + maxRetries`; running out of retries finishes normally, it does not
- * throw or interrupt. Built by [Command.retryUntil] and
- * [Command.retryWith].
+ * throw or interrupt. Built by [CommandImpl.retryUntil] and
+ * [CommandImpl.retryWith].
  *
  * The two-argument form retries the same command instance. Either way the
  * children are consumed by this composition and cannot be scheduled on
  * their own afterwards.
  */
 class RetryCommand(
-    private val command: ICommand,
-    private val retryCommand: ICommand,
+    private val command: Command,
+    private val retryCommand: Command,
     private val successCondition: BooleanSupplier,
     private val maxRetries: Int
-) : Command() {
+) : CommandImpl() {
     /** Retries [command] itself when it fails. */
     constructor(
-        command: ICommand,
+        command: Command,
         successCondition: BooleanSupplier,
         maxRetries: Int
     ) : this(command, command, successCondition, maxRetries)
 
-    private var current: ICommand = command
+    private var current: Command = command
     private var currentRunning = false
     private var attemptsDone = 0
     private var finished = false
@@ -66,9 +66,9 @@ class RetryCommand(
     /** Passes the scheduler's board down to both children, so they share it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        (command as? Command)?.attachBlackboard(board)
+        (command as? CommandImpl)?.attachBlackboard(board)
         if (retryCommand !== command) {
-            (retryCommand as? Command)?.attachBlackboard(board)
+            (retryCommand as? CommandImpl)?.attachBlackboard(board)
         }
     }
 

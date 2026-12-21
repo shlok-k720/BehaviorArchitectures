@@ -9,8 +9,8 @@ package com.rmsftc.ftc;
  * the {@link Faults} registry so the fault line shows it.
  *
  * <p>Off by default (quiet defaults): nothing installs this for you.
- * Opt in with {@code manager.installCrashCapture()} or
- * {@code manager.enableLogging(telemetry, true, BAType.CMD2)} in
+ * Opt in with {@code installCrashCapture()} or
+ * {@code enableLogging(telemetry, true, BAType.CMD2)} in
  * {@code build()}. Installing twice is a no-op; {@link #uninstall()}
  * restores the previous handler, but only if capture is still the
  * installed handler (someone else's later handler is left alone).

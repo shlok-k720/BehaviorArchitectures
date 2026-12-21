@@ -1,7 +1,7 @@
 package com.rmsftc.cmd1.cmd.decorators
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.scheduler.ComposedCommands
 import java.util.function.BooleanSupplier
@@ -9,7 +9,7 @@ import java.util.function.IntSupplier
 
 /**
  * Restarts [child] from the beginning every time it finishes. Built by
- * [Command.repeatedly].
+ * [CommandImpl.repeatedly].
  *
  * The plain form repeats until interrupted and never finishes on its own.
  * The bounded forms finish after a set number of cycles, or once
@@ -19,25 +19,25 @@ import java.util.function.IntSupplier
  * less finishes immediately without running the child.
  */
 class RepeatCommand private constructor(
-    private val child: Command,
+    private val child: CommandImpl,
     private val fixedTimes: Int?,
     private val until: BooleanSupplier?,
     private val timesSupplier: IntSupplier?
-) : Command() {
+) : CommandImpl() {
     /** Repeats [child] until interrupted. */
-    constructor(child: Command) : this(child, null, null, null)
+    constructor(child: CommandImpl) : this(child, null, null, null)
 
     /** Repeats [child] exactly [times] times. [times] must be > 0. */
-    constructor(child: Command, times: Int) :
+    constructor(child: CommandImpl, times: Int) :
         this(child, requirePositiveTimes(times), null, null)
 
     /** Repeats [child] until [until] is true after a cycle finishes. */
-    constructor(child: Command, until: BooleanSupplier) :
+    constructor(child: CommandImpl, until: BooleanSupplier) :
         this(child, null, until, null)
 
     /** Repeats [child] the number of times [times] returns when this
      * command starts. */
-    constructor(child: Command, times: IntSupplier) :
+    constructor(child: CommandImpl, times: IntSupplier) :
         this(child, null, null, times)
 
     private var cyclesDone = 0

@@ -1,6 +1,6 @@
 package com.rmsftc.goap;
 
-import com.rmsftc.goap.agent.GoapAgent;
+import com.rmsftc.goap.agent.GoapAgentImpl;
 import com.rmsftc.goap.core.Fact;
 import com.rmsftc.goap.core.GoapAction;
 import com.rmsftc.goap.core.WorldState;
@@ -39,7 +39,7 @@ class GoapTest {
         assertEquals(3, plan.size());
         assertEquals("shoot", plan.get(2).getName());
 
-        GoapAgent agent = new GoapAgent(
+        GoapAgentImpl agent = new GoapAgentImpl(
                 () -> WorldState.empty().with(HAS, has[0])
                         .with(AT_SPEED, speed[0]).with(SCORED, scored[0]),
                 goal, actions);

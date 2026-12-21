@@ -1,137 +1,64 @@
 package com.rmsftc.dataflow;
 
-import com.rmsftc.utils.logger.Logger;
-import com.rmsftc.dataflow.logging.LogType;
-
-
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
- * Default {@link IDataflowRuntime}: pull-based, memoized per tick.
- * Nodes belong to the runtime they were created with (the shared static
- * {@link Dataflow} runtime unless a factory overload takes a runtime);
- * derived nodes inherit their parent's runtime.
+ * A dataflow runtime instance: the clock, subscriptions, resets, and named
+ * nodes for one graph. Prefer the shared instance from
+ * {@link #getInstance()} (the static {@link Dataflow} facade delegates
+ * to it); create your own {@link DataflowRuntimeImpl} only for isolation
+ * (tests, separate graphs) and pass it to a node factory, e.g.
+ * {@code Nodes.doubleSource(runtime, supplier)}. Every node derived from
+ * that node (map, lowPass, and, ...) stays on the same runtime; combining
+ * nodes from two different runtimes throws {@link IllegalArgumentException}.
+ *
+ * <p>Custom implementations must advance {@link #tickId()} on every
+ * {@link #tick()} (nodes memoize per tick id) and must implement
+ * {@link #registerNamed(Node)} / {@link #registerSubscription(Node)} if
+ * their nodes use {@code named(...)} / {@code subscribe(...)} — the
+ * defaults throw. {@link DataflowRuntimeImpl} is the ready-made implementation.
  */
-public final class DataflowRuntime implements IDataflowRuntime {
-    private long tickId = 0;
-    private final List<Node<?>> subscribed = new ArrayList<>();
-    private final List<Runnable> resetters = new ArrayList<>();
-    private final List<Node<?>> named = new ArrayList<>();
-
-    @Override
-    public long tickId() {
-        return tickId;
+public interface DataflowRuntime {
+    /**
+     * The shared runtime behind the {@link Dataflow} facade — the same
+     * instance as {@link Dataflow#runtime()}. Prefer this over
+     * {@code new DataflowRuntimeImpl()} unless you need an isolated graph.
+     */
+    static DataflowRuntime getInstance() {
+        return Dataflow.runtime();
     }
 
-    @Override
-    public void tick() {
-        tickId++;
-        for (Node<?> node : new ArrayList<>(subscribed)) {
-            try {
-                node.evaluateSubscription();
-            } catch (RuntimeException e) {
-                Logger.error(LogType.DATAFLOW, "dataflow", "subscribed node "
-                        + (node.name() != null ? "'" + node.name() + "' "
-                                : "(unnamed) ")
-                        + "threw on tick " + tickId + ": " + e);
-                throw e;
-            }
-        }
-    }
+    long tickId();
 
-    @Override
-    public void registerReset(Runnable resetter) {
-        resetters.add(Objects.requireNonNull(resetter, "resetter"));
-    }
+    /** Advances the clock and evaluates subscribed nodes. Once per loop. */
+    void tick();
+
+    /** Registers a stateful node's reset, run by {@link #reset()}. */
+    void registerReset(Runnable resetter);
 
     /**
-     * Runs every resetter, then clears all three registries
-     * (resetters, subscriptions, named nodes) even if a resetter throws,
-     * so a stopped graph retains nothing and is never ticked again.
-     * Every resetter runs; the first exception (if any) is rethrown after.
-     * The tick counter is deliberately not rewound: nodes memoize by tick
-     * id, and rewinding could make a stale memoized value look current.
+     * End-of-run teardown: runs every registered resetter, then clears the
+     * resetter, subscription, and named-node registries so nothing from
+     * this graph is retained (or ticked) after the OpMode stops. The graph
+     * is dead afterward — build a fresh graph for the next run instead of
+     * reusing these nodes. Call it at stop (ArchitecturalOpMode's
+     * {@code invalidateAll()} already does for the shared runtime), not
+     * after building a graph you still want to tick.
      */
-    @Override
-    public void reset() {
-        Logger.info(LogType.DATAFLOW, "dataflow", "reset " + resetters.size()
-                + " stateful nodes, " + subscribed.size()
-                + " subscriptions, " + named.size() + " named nodes");
-        RuntimeException failure = null;
-        try {
-            for (Runnable resetter : new ArrayList<>(resetters)) {
-                try {
-                    resetter.run();
-                } catch (RuntimeException e) {
-                    // Every resetter runs; failures beyond the first are
-                    // logged here since only the first is rethrown.
-                    Logger.error(LogType.DATAFLOW, "dataflow", "resetter threw during reset: " + e);
-                    if (failure == null) {
-                        failure = e;
-                    }
-                }
-            }
-        } finally {
-            resetters.clear();
-            for (Node<?> node : subscribed) {
-                node.clearSubscriptionState();
-            }
-            subscribed.clear();
-            named.clear();
-        }
-        if (failure != null) {
-            throw failure;
-        }
+    void reset();
+
+    /** Every named node's current value, for telemetry/logging. */
+    Map<String, Object> dump();
+
+    /** Registers a named node for {@link #dump()}. Called by {@code Node.named(...)}. */
+    default void registerNamed(Node<?> node) {
+        throw new UnsupportedOperationException(
+                "this DataflowRuntime does not support named nodes; use DataflowRuntimeImpl");
     }
 
-    @Override
-    public Map<String, Object> dump() {
-        Map<String, Object> values = new LinkedHashMap<>();
-        for (Node<?> node : new ArrayList<>(named)) {
-            values.put(node.name(), node.get());
-        }
-        return values;
-    }
-
-    @Override
-    public void registerNamed(Node<?> node) {
-        Objects.requireNonNull(node, "node");
-        if (!named.contains(node)) {
-            for (Node<?> existing : named) {
-                if (node.name() != null
-                        && node.name().equals(existing.name())) {
-                    Logger.warn(LogType.DATAFLOW, "dataflow", "duplicate node name '"
-                            + node.name() + "': dump() keeps only one"
-                            + " value per name");
-                    break;
-                }
-            }
-            named.add(node);
-        }
-    }
-
-    @Override
-    public void registerSubscription(Node<?> node) {
-        Objects.requireNonNull(node, "node");
-        if (!subscribed.contains(node)) {
-            subscribed.add(node);
-        }
-    }
-
-    // Registry sizes, for leak tests in this package.
-    int subscribedCount() {
-        return subscribed.size();
-    }
-
-    int namedCount() {
-        return named.size();
-    }
-
-    int resetterCount() {
-        return resetters.size();
+    /** Registers a subscribed node for {@link #tick()}. Called by {@code Node.subscribe(...)}. */
+    default void registerSubscription(Node<?> node) {
+        throw new UnsupportedOperationException(
+                "this DataflowRuntime does not support subscriptions; use DataflowRuntimeImpl");
     }
 }

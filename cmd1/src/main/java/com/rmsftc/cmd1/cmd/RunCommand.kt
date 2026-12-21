@@ -5,12 +5,12 @@ import com.rmsftc.cmd1.EndCondition
 /**
  * Runs [action] on every tick and never finishes on its own (WPILib v2's
  * `RunCommand`). End it by cancelling it, or wrap it in a group/decorator
- * that ends it (for example [Command.withTimeout] or [Command.until]).
+ * that ends it (for example [CommandImpl.withTimeout] or [CommandImpl.until]).
  */
 open class RunCommand(
     private val action: Runnable = Runnable {},
     vararg tokens: Any
-) : Command() {
+) : CommandImpl() {
     init {
         addRequirements(*tokens)
     }

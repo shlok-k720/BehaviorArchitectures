@@ -2,9 +2,9 @@ package com.rmsftc.cmd1.cmd.forking
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.ScheduleResult
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.Command
-import com.rmsftc.cmd1.cmd.ICommand
-import com.rmsftc.cmd1.scheduler.IScheduler
+import com.rmsftc.cmd1.scheduler.Scheduler
 
 /**
  * Schedules [inner] through the scheduler and ends when it ends (WPILib
@@ -18,9 +18,9 @@ import com.rmsftc.cmd1.scheduler.IScheduler
  * command finishes when it resumes.
  */
 class ProxyCommand(
-    private val inner: ICommand,
-    private val scheduler: IScheduler = IScheduler.instance
-) : Command() {
+    private val inner: Command,
+    private val scheduler: Scheduler = Scheduler.instance
+) : CommandImpl() {
     private var scheduledOk = false
 
     init {

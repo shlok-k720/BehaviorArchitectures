@@ -39,7 +39,7 @@ class LoggingTest {
 
     @Test
     void resetLogsRegistryCounts() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         Nodes.doubleSource(runtime, () -> 1).named("speed")
                 .subscribeDouble(v -> {
                 });
@@ -51,7 +51,7 @@ class LoggingTest {
 
     @Test
     void everyResetterFailureIsLoggedAndFirstIsRethrown() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         runtime.registerReset(() -> {
             throw new IllegalStateException("first");
         });
@@ -69,7 +69,7 @@ class LoggingTest {
 
     @Test
     void aThrowingSubscriberLogsTheNodeNameAndPropagates() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         Nodes.doubleSource(runtime, () -> 1).named("speed")
                 .subscribeDouble(v -> {
                     throw new IllegalStateException("motor boom");
@@ -82,7 +82,7 @@ class LoggingTest {
 
     @Test
     void duplicateNodeNamesWarn() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         Nodes.doubleSource(runtime, () -> 1).named("speed");
         Nodes.doubleSource(runtime, () -> 2).named("speed");
         assertTrue(events.stream().anyMatch(line ->
@@ -93,7 +93,7 @@ class LoggingTest {
     @Test
     void quietFilterDropsResetInfoButNotErrors() {
         Logger.setEnabledTypes();
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         runtime.registerReset(() -> {
             throw new IllegalStateException("boom");
         });

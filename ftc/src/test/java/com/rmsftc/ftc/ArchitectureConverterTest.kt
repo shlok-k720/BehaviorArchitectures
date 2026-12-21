@@ -2,7 +2,7 @@ package com.rmsftc.ftc
 
 import com.rmsftc.bttree.NodeStatus
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.fsm.State
 import com.rmsftc.fsm.StateMachine
@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /** A command that records its lifecycle, for the converter tests. */
-private class RecordingCommand(private val runsForever: Boolean = true) : Command() {
+private class RecordingCommand(private val runsForever: Boolean = true) : CommandImpl() {
     var starts = 0
     var loops = 0
     var ends = 0

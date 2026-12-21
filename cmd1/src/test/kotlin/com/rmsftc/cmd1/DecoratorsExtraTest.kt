@@ -1,8 +1,8 @@
 package com.rmsftc.cmd1
 
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.Commands
-import com.rmsftc.cmd1.cmd.ICommand
+import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.decorators.CallbackCommand
 import com.rmsftc.cmd1.cmd.decorators.ConflictBehaviorCommand
 import com.rmsftc.cmd1.cmd.decorators.FinallyDoCommand
@@ -25,7 +25,7 @@ import com.rmsftc.cmd1.cmd.selectors.ConditionalCommand
 import com.rmsftc.cmd1.cmd.selectors.DeferredCommand
 import com.rmsftc.cmd1.cmd.selectors.MatchCommand
 import com.rmsftc.cmd1.cmd.selectors.SelectCommand
-import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import java.util.EnumMap
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
@@ -40,7 +40,7 @@ import org.junit.jupiter.api.Test
  * main test files do not already cover. */
 class DecoratorsExtraTest {
 
-    // ---- Command decorator methods ----
+    // ---- CommandImpl decorator methods ----
 
     @Test
     fun `andThen with an action runs it after the command`() {
@@ -155,7 +155,7 @@ class DecoratorsExtraTest {
 
     @Test
     fun `asProxy on an explicit scheduler ends with the inner command`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val inner = TestCommand(listOf(true, false))
         val proxy = inner.asProxy(scheduler)
         scheduler.schedule(proxy)
@@ -352,10 +352,10 @@ class DecoratorsExtraTest {
     }
 
     @Test
-    fun `perpetual drives a plain ICommand child and ignores its finish`() {
+    fun `perpetual drives a plain Command child and ignores its finish`() {
         var ticks = 0
         var invalidated = false
-        val child = object : ICommand {
+        val child = object : Command {
             override fun execute(): Boolean {
                 ticks++
                 return false
@@ -509,14 +509,14 @@ class DecoratorsExtraTest {
     @Test
     fun `selectors reject empty command sets`() {
         assertThrows(IllegalArgumentException::class.java) {
-            SelectCommand(emptyMap<String, ICommand>(), Supplier { "a" })
+            SelectCommand(emptyMap<String, Command>(), Supplier { "a" })
         }
         assertThrows(IllegalArgumentException::class.java) {
             BranchCommand(emptyMap())
         }
         assertThrows(IllegalArgumentException::class.java) {
             MatchCommand(
-                EnumMap<Mode, ICommand>(Mode::class.java), Supplier { Mode.LEFT }
+                EnumMap<Mode, Command>(Mode::class.java), Supplier { Mode.LEFT }
             )
         }
     }
@@ -533,7 +533,7 @@ class DecoratorsExtraTest {
 
     @Test
     fun `match with an unknown key throws at start`() {
-        val map = EnumMap<Mode, ICommand>(Mode::class.java)
+        val map = EnumMap<Mode, Command>(Mode::class.java)
         map[Mode.LEFT] = Commands.none()
         val cmd = MatchCommand(map, Supplier { Mode.RIGHT })
         assertThrows(IllegalStateException::class.java) { cmd.execute() }
@@ -563,7 +563,7 @@ class DecoratorsExtraTest {
     @Test
     fun `interrupting a deferred command interrupts the built command`() {
         val inner = RunForeverCommand()
-        val cmd = DeferredCommand(Supplier<ICommand> { inner })
+        val cmd = DeferredCommand(Supplier<Command> { inner })
         assertTrue(cmd.execute())
         cmd.invalidate()
         assertEquals(EndCondition.INTERRUPTED, inner.lastEndCondition)
@@ -572,7 +572,7 @@ class DecoratorsExtraTest {
     @Test
     fun `deferred command declares its tokens up front`() {
         val cmd = DeferredCommand(
-            Supplier<ICommand> { Commands.idle("arm") }, "arm"
+            Supplier<Command> { Commands.idle("arm") }, "arm"
         )
         assertEquals(setOf("arm"), cmd.requirements)
         assertTrue(cmd.execute())
@@ -582,7 +582,7 @@ class DecoratorsExtraTest {
 
     @Test
     fun `proxy interrupt cancels the inner command`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val inner = RunForeverCommand()
         val proxy = ProxyCommand(inner, scheduler)
         scheduler.schedule(proxy)
@@ -599,7 +599,7 @@ class DecoratorsExtraTest {
         val inner = TestCommand(listOf(true), false, "arm")
         inner.priority = 4
         inner.runsWhenDisabled = true
-        val proxy = ProxyCommand(inner, Scheduler())
+        val proxy = ProxyCommand(inner, SchedulerImpl())
         assertEquals(emptySet<Any>(), proxy.requirements) // inner claims its own
         assertEquals(4, proxy.priority)
         assertTrue(proxy.runsWhenDisabled)
@@ -607,7 +607,7 @@ class DecoratorsExtraTest {
 
     @Test
     fun `proxy of a token-holding inner does not conflict with itself`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val inner = RunForeverCommand("arm")
         val proxy = ProxyCommand(inner, scheduler)
         scheduler.schedule(proxy)
@@ -620,7 +620,7 @@ class DecoratorsExtraTest {
 
     @Test
     fun `await on an already running command waits for it`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val inner = TestCommand(listOf(true, false))
         scheduler.schedule(inner)
         val await = AwaitCommand(inner, scheduler)
@@ -634,7 +634,7 @@ class DecoratorsExtraTest {
 
     @Test
     fun `await finishes at once when the inner command is rejected`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val holder = RunForeverCommand("arm")
         holder.priority = 10
         scheduler.schedule(holder)
@@ -645,7 +645,7 @@ class DecoratorsExtraTest {
 
     @Test
     fun `interrupting await leaves the inner command running`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val inner = RunForeverCommand()
         val await = AwaitCommand(inner, scheduler)
         scheduler.schedule(await)
@@ -657,7 +657,7 @@ class DecoratorsExtraTest {
 
     @Test
     fun `schedule command finishes even if the forked command is rejected`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val holder = RunForeverCommand("arm")
         holder.priority = 10
         scheduler.schedule(holder)
@@ -678,7 +678,7 @@ class DecoratorsExtraTest {
 
     @Test
     fun `command name defaults to the class name`() {
-        val cmd: Command = Commands.idle()
+        val cmd: CommandImpl = Commands.idle()
         assertEquals("RunCommand", cmd.name)
     }
 }

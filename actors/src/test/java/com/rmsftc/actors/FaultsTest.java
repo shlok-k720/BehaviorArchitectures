@@ -1,7 +1,7 @@
 package com.rmsftc.actors;
 
 import com.rmsftc.actors.core.Actor;
-import com.rmsftc.actors.core.ActorSystem;
+import com.rmsftc.actors.core.ActorSystemImpl;
 import com.rmsftc.actors.logging.Fault;
 import com.rmsftc.actors.logging.Faults;
 import org.junit.jupiter.api.AfterEach;
@@ -54,7 +54,7 @@ class FaultsTest {
     @Test
     void deadLettersRaiseAndResetClears() {
         capture();
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Worker worker = new Worker("worker");
         system.spawn(worker);
         system.tick();
@@ -74,7 +74,7 @@ class FaultsTest {
     @Test
     void handlerFailureRaisesDeadLetterFault() {
         capture();
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Worker worker = new Worker("fragile");
         system.spawn(worker);
         system.tick();
@@ -99,7 +99,7 @@ class FaultsTest {
                 throw new RuntimeException("sink boom");
             }
         });
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Worker worker = new Worker("worker");
         system.spawn(worker);
         system.tick();

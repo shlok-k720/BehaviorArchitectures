@@ -19,11 +19,10 @@ through the `ftc` module.
   with supervision that can restart a failed actor.
 - `goap` — goal-oriented action planning: give it actions and a goal,
   and it plans the cheapest sequence of actions that reaches the goal.
-- `ftc` — OpMode integration for all of the above: `ArchitectureManager`
-  (one entry point that ticks trees, machines, commands, streams,
-  actors, dataflow, and GOAP), `ArchitectureConverter` (convert between
-  architectures), and `ArchitecturalOpMode` (a `LinearOpMode` base that
-  runs everything through one manager).
+- `ftc` — OpMode integration for all of the above: `ArchitecturalOpMode` (a `LinearOpMode` base whose delegate methods
+  tick trees, machines, commands, streams, actors, dataflow, and GOAP;
+  `ArchitectureManager` is deprecated in its favor) and
+  `ArchitectureConverter` (convert between architectures).
 
 Shared state and logging for `cmd1`, `fsm`, and `behaviorTrees`
 (`Blackboard`, `Logger`) live in
@@ -72,15 +71,15 @@ On a robot, one call wires everything into FTCUtils' `Logger` and
 telemetry, quiet by default — only WARN and ERROR reach telemetry:
 
 ```kotlin
-manager.enableLogging(telemetry)                       // quiet
-manager.enableLogging(telemetry, BAType.CMD2, BAType.GOAP)  // opt in
+enableLogging(telemetry)  // in ArchitecturalOpMode.build()                       // quiet
+enableLogging(telemetry, BAType.CMD2, BAType.GOAP)  // opt in
 ```
 
 `BAType` (in the `ftc` module, implementing FTCUtils' `LogType`) has one value per module: `CMD1`,
 `CMD2`, `FSM`, `TREES`, `DATAFLOW`, `ACTORS`, `GOAP`, `DSL` (cmd2 text
 scripts), and `FTC` (manager/OpMode). Passing a type also enables its
 INFO/DEBUG events; WARN and ERROR from every type always pass, so a
-quiet configuration never hides a problem. `manager.wireLogging()`
+quiet configuration never hides a problem. `wireLogging()`
 enables every type in `Logger` (for your own log systems instead of
 telemetry), and `wireLogging(BAType.FSM, ...)` filters the same way
 without attaching telemetry. Each `BAType` mirrors the module's own
@@ -109,7 +108,7 @@ rejections (cmd1 and cmd2), actor dead letters, and GOAP no-plan raise
 named faults (`BAFault`) into a registry — counted, and active until
 the module recovers (next accepted command, actor reset, successful
 plan). `enableLogging`/`wireLogging` wire this for you
-(`manager.wireFaults()` alone wires only faults), into FTCUtils'
+(`wireFaults()` alone wires only faults), into FTCUtils'
 shared fault registry (`Logger.faults()`); only transitions log
 (WARN on becoming active, INFO on clearing), never one line per
 raise. Show the summary wherever you like:
@@ -121,8 +120,8 @@ telemetry.addData("Faults", Faults.telemetryLine())
 
 `ArchitecturalOpMode` resets the registry at init, so counts are per
 run. Loop overruns raise `LOOP_OVERRUN` too: `tickAll()` measures its
-own loop time (`manager.lastLoopTimeMs()` / `maxLoopTimeMs()`), and a
-tick over `manager.loopOverrunThresholdMs()` (default 50 ms, 0
+own loop time (`lastLoopTimeMs()` / `maxLoopTimeMs()`), and a
+tick over `loopOverrunThresholdMs()` (default 50 ms, 0
 disables) logs a WARN under `BAType.FTC`, throttled to one line per
 second. BA's typed `Faults` surface sits over FTCUtils' registry
 behind a small `FaultRegistry` interface, so tests can swap it.
@@ -131,13 +130,13 @@ behind a small `FaultRegistry` interface, so tests can swap it.
 
 `ArchitecturalOpMode` logs a one-line session header after `build()`
 (OpMode name, start time, opted-in types, fault line); standalone,
-call `manager.logSessionHeader("MyAuto")` after `enableLogging`. The
+call `logSessionHeader("MyAuto")` after `enableLogging`. The
 header is untagged INFO, so it lands even in the quiet configuration.
 
 For a per-run file on the Control Hub instead of one growing log:
 
 ```kotlin
-val fileLog = manager.enableFileLogging("MyAuto") // /sdcard/FIRST/yyyy-MM-dd_HHmmss_MyAuto.log
+val fileLog = enableFileLogging("MyAuto") // /sdcard/FIRST/yyyy-MM-dd_HHmmss_MyAuto.log
 // at stop: Logger.removeLogger(fileLog); fileLog?.close()
 ```
 
@@ -147,8 +146,8 @@ FTCUtils' session header at the top, flushed per line. It returns
 never crashes the OpMode.
 
 Crash capture is off unless asked for:
-`manager.enableLogging(telemetry, true, BAType.CMD2)` or
-`manager.installCrashCapture()` installs FTCUtils' crash capture
+`enableLogging(telemetry, true, BAType.CMD2)` or
+`installCrashCapture()` installs FTCUtils' crash capture
 (logs the trace and recent ring-buffer lines, flushes sinks, chains
 to the previous handler — the crash still crashes, it is just
 recorded first) and raises the `CRASH` fault.
@@ -173,8 +172,8 @@ daemon thread (registered daemons ticked in the background, daemon
 manager, e.g. in `build()`, and stop them in `onStop()`:
 
 ```kotlin
-manager.enableDaemons()     // FTCUtils Daemons thread; stopDaemons() to end
-manager.enableDashboard()   // UtilDashboard on port 20373; stopDashboard() to end
+enableDaemons()     // FTCUtils Daemons thread; stopDaemons() to end
+enableDashboard()   // UtilDashboard on port 20373; stopDashboard() to end
 ```
 
 The daemon Clock's dt is the daemon tick interval, not OpMode loop
@@ -187,4 +186,4 @@ no motor abstraction of its own to wire it into, so use it directly
 in your hardware code. Likewise FTCUtils' telemetry family is now
 `TelemetryLogger` (renamed from `Logger` in the telemetry module;
 the `logger` module's `Logger` above is a different class) — BA's
-`manager.telemetryLogger(telemetry)` already uses the new wiring.
+`telemetryLogger(telemetry)` already uses the new wiring.

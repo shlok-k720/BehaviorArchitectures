@@ -1,4 +1,9 @@
+@file:Suppress("DEPRECATION")
+
 package com.rmsftc.ftc
+
+// ArchitectureManager is deprecated for OpMode code (use
+// ArchitecturalOpMode delegates); these tests exercise it directly.
 
 import com.rmsftc.actors.core.Actors
 import com.rmsftc.bttree.Captions as TreeCaptions
@@ -11,7 +16,7 @@ import com.rmsftc.cmd2.frp.Streams
 import com.rmsftc.cmd2.requirements.Token
 import com.rmsftc.dataflow.Dataflow
 import com.rmsftc.fsm.Captions as FsmCaptions
-import com.rmsftc.goap.agent.GoapAgent
+import com.rmsftc.goap.agent.GoapAgentImpl
 import com.rmsftc.goap.core.Fact
 import com.rmsftc.goap.core.GoapAction
 import com.rmsftc.goap.core.WorldState
@@ -78,7 +83,7 @@ class LoggingWiringTest {
         }
         Dataflow.reset()
         val scored = Fact.of(0)
-        val agent = GoapAgent(
+        val agent = GoapAgentImpl(
             java.util.function.Supplier { WorldState.empty().with(scored, 0) },
             WorldState.empty().with(scored, 1),
             listOf(

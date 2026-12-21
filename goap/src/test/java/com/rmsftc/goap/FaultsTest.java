@@ -1,6 +1,6 @@
 package com.rmsftc.goap;
 
-import com.rmsftc.goap.agent.GoapAgent;
+import com.rmsftc.goap.agent.GoapAgentImpl;
 import com.rmsftc.goap.core.Fact;
 import com.rmsftc.goap.core.GoapAction;
 import com.rmsftc.goap.core.WorldState;
@@ -51,7 +51,7 @@ class FaultsTest {
         GoapAction shoot = GoapAction.named("shoot").requires(HAS, true)
                 .effect(SCORED, 1).perform(() -> { })
                 .doneWhen(() -> true).build();
-        GoapAgent agent = new GoapAgent(
+        GoapAgentImpl agent = new GoapAgentImpl(
                 () -> WorldState.empty().with(HAS, has[0]),
                 WorldState.empty().with(SCORED, 1),
                 Collections.singletonList(shoot));
@@ -86,7 +86,7 @@ class FaultsTest {
         });
         GoapAction shoot = GoapAction.named("shoot").requires(HAS, true)
                 .effect(SCORED, 1).build();
-        GoapAgent agent = new GoapAgent(
+        GoapAgentImpl agent = new GoapAgentImpl(
                 () -> WorldState.empty(),
                 WorldState.empty().with(SCORED, 1),
                 Collections.singletonList(shoot));

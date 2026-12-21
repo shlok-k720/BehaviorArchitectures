@@ -2,9 +2,9 @@ package com.rmsftc.cmd1.cmd.selectors
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.utils.blackboard.Blackboard
-import com.rmsftc.cmd1.cmd.ICommand
+import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.ComposedCommands
 import java.util.function.BooleanSupplier
 
@@ -15,10 +15,10 @@ import java.util.function.BooleanSupplier
  * condition is true, it finishes immediately without running anything.
  */
 class BranchCommand(
-    branches: Map<BooleanSupplier, ICommand>
-) : Command() {
-    private val branches: LinkedHashMap<BooleanSupplier, ICommand> = LinkedHashMap(branches)
-    private var chosen: ICommand? = null
+    branches: Map<BooleanSupplier, Command>
+) : CommandImpl() {
+    private val branches: LinkedHashMap<BooleanSupplier, Command> = LinkedHashMap(branches)
+    private var chosen: Command? = null
     private var lastRunning: Boolean = true
 
     init {
@@ -55,7 +55,7 @@ class BranchCommand(
     /** Passes the scheduler's board down to the children, so they share it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        branches.values.forEach { (it as? Command)?.attachBlackboard(board) }
+        branches.values.forEach { (it as? CommandImpl)?.attachBlackboard(board) }
     }
 
     override fun start() {

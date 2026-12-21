@@ -1,7 +1,7 @@
 package com.rmsftc.actors;
 
 import com.rmsftc.actors.core.Actor;
-import com.rmsftc.actors.core.ActorSystem;
+import com.rmsftc.actors.core.ActorSystemImpl;
 import com.rmsftc.utils.logger.LogLevel;
 import com.rmsftc.utils.logger.Logger;
 import com.rmsftc.actors.logging.LogType;
@@ -68,7 +68,7 @@ class LoggingTest {
 
     @Test
     void spawnStartStopRespawnAndResetAreLogged() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Worker worker = new Worker("worker");
         system.spawn(worker);
         system.tick();
@@ -85,7 +85,7 @@ class LoggingTest {
 
     @Test
     void handlerFailureLogsErrorAndSupervisionDecision() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Worker worker = new Worker("worker");
         worker.strategy = SupervisionStrategy.RESTART;
         system.spawn(worker);
@@ -100,7 +100,7 @@ class LoggingTest {
 
     @Test
     void supervisorRestartAndReplaceAreLogged() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Supervisor<String> supervisor = Supervisor.create("robot");
         supervisor.supervise("shooter", () -> new Worker("shooter"));
         system.spawn(supervisor);
@@ -128,7 +128,7 @@ class LoggingTest {
     @Test
     void quietFilterDropsLifecycleInfoButNotDeadLetters() {
         Logger.setEnabledTypes();
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Worker worker = new Worker("worker");
         system.spawn(worker);
         system.tick();

@@ -1,10 +1,10 @@
 package com.rmsftc.cmd1
 
 import com.rmsftc.cmd1.cmd.Commands
-import com.rmsftc.cmd1.cmd.ICommand
-import com.rmsftc.cmd1.scheduler.IScheduler
-import com.rmsftc.cmd1.scheduler.QueueScheduler
+import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.QueueScheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import com.rmsftc.cmd1.scheduler.SchedulerEventListener
 import com.rmsftc.cmd1.trigger.Trigger
 import com.rmsftc.utils.blackboard.Blackboard
@@ -17,12 +17,12 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** Scheduler conflicts, queueing, suspension, listeners, and the
+/** SchedulerImpl conflicts, queueing, suspension, listeners, and the
  * QueueScheduler: edges beyond SchedulerTest. */
 class SchedulerExtraTest {
 
-    private fun scheduler(active: () -> Boolean = { true }): Scheduler =
-        Scheduler(isOpModeActive = BooleanSupplier { active() })
+    private fun scheduler(active: () -> Boolean = { true }): SchedulerImpl =
+        SchedulerImpl(isOpModeActive = BooleanSupplier { active() })
 
     @Test
     fun `commands with no requirements run side by side`() {
@@ -180,15 +180,15 @@ class SchedulerExtraTest {
         val s = scheduler()
         val events = ArrayList<String>()
         s.addEventListener(object : SchedulerEventListener {
-            override fun onInterrupted(command: ICommand) {
+            override fun onInterrupted(command: Command) {
                 events.add("interrupted:${command.name}")
             }
 
-            override fun onSuspended(command: ICommand) {
+            override fun onSuspended(command: Command) {
                 events.add("suspended:${command.name}")
             }
 
-            override fun onResumed(command: ICommand) {
+            override fun onResumed(command: Command) {
                 events.add("resumed:${command.name}")
             }
         })
@@ -240,7 +240,7 @@ class SchedulerExtraTest {
     fun `scheduler exposes its clock and blackboard`() {
         val clock = FakeClock()
         val board = Blackboard()
-        val s = Scheduler(clock = clock, blackboard = board)
+        val s = SchedulerImpl(clock = clock, blackboard = board)
         assertSame(clock, s.clock())
         assertSame(board, s.blackboard())
     }
@@ -276,7 +276,7 @@ class SchedulerExtraTest {
     @Test
     fun `a command can schedule and cancel itself through the scheduler`() {
         val s = scheduler()
-        lateinit var self: ICommand
+        lateinit var self: Command
         var ticks = 0
         self = Commands.run(Runnable {
             ticks++
@@ -330,11 +330,11 @@ class SchedulerExtraTest {
         val s = scheduler()
         var finishes = 0
         s.addEventListener(object : SchedulerEventListener {
-            override fun onFinished(command: ICommand) {
+            override fun onFinished(command: Command) {
                 finishes++
             }
         })
-        lateinit var command: ICommand
+        lateinit var command: Command
         command = Commands.runOnce(Runnable { s.cancel(command) })
         s.schedule(command)
 
@@ -382,7 +382,7 @@ class SchedulerExtraTest {
     @Test
     fun `queue scheduler self cancellation leaves the next command queued`() {
         val q = QueueScheduler()
-        lateinit var first: ICommand
+        lateinit var first: Command
         first = Commands.runOnce(Runnable { q.cancel(first) })
         val second = TestCommand(listOf(false))
         q.schedule(first)
@@ -399,7 +399,7 @@ class SchedulerExtraTest {
     @Test
     fun `queue scheduler self cancellation of the only command does not throw`() {
         val q = QueueScheduler()
-        lateinit var command: ICommand
+        lateinit var command: Command
         command = Commands.runOnce(Runnable { q.cancel(command) })
         q.schedule(command)
 
@@ -499,7 +499,8 @@ class SchedulerExtraTest {
 
     @Test
     fun `default scheduler instance exists and can be ticked`() {
-        val instance = IScheduler.instance
+        val instance = Scheduler.instance
+        assertSame(instance, Scheduler.getInstance())
         val cmd = Commands.none()
         assertEquals(ScheduleResult.SCHEDULED, instance.schedule(cmd))
         assertTrue(instance.isScheduled(cmd))
@@ -513,7 +514,7 @@ class SchedulerExtraTest {
         assertFalse(cmd.isScheduled())
         assertEquals(ScheduleResult.SCHEDULED, cmd.schedule())
         assertTrue(cmd.isScheduled())
-        IScheduler.instance.execute()
+        Scheduler.instance.execute()
         assertEquals(1, cmd.loops)
         cmd.cancel()
         assertFalse(cmd.isScheduled())
@@ -523,7 +524,7 @@ class SchedulerExtraTest {
     @Test
     fun `scheduler with a fake clock still runs commands`() {
         val clock = FakeClock()
-        val s = Scheduler(clock = clock)
+        val s = SchedulerImpl(clock = clock)
         val cmd = TestCommand(listOf(false))
         s.schedule(cmd)
         clock.advanceMs(1000)

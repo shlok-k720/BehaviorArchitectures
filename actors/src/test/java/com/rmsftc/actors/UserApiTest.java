@@ -5,6 +5,7 @@ import com.rmsftc.actors.behavior.FunctionalActor;
 import com.rmsftc.actors.core.Actor;
 import com.rmsftc.actors.core.ActorRef;
 import com.rmsftc.actors.core.ActorSystem;
+import com.rmsftc.actors.core.ActorSystemImpl;
 import com.rmsftc.actors.core.Actors;
 import com.rmsftc.actors.mailbox.PriorityMailbox;
 import com.rmsftc.actors.messaging.AskHandle;
@@ -22,6 +23,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -54,6 +56,11 @@ class UserApiTest {
     @AfterEach
     void tearDown() {
         Actors.reset();
+    }
+
+    @Test
+    void getInstanceIsTheSharedFacadeSystem() {
+        assertSame(Actors.system(), ActorSystem.getInstance());
     }
 
     @Test
@@ -119,7 +126,7 @@ class UserApiTest {
 
     @Test
     void systemStopByRef() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<String> seen = new ArrayList<>();
         ActorRef<String> ref = system.spawn(FunctionalActor.of("rec",
                 b -> b.on(String.class, msg -> seen.add(msg))));
@@ -146,7 +153,7 @@ class UserApiTest {
 
     @Test
     void unsuperviseStopsForgetsAndReports() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<String> seen = new ArrayList<>();
         Supervisor<Msg> robot = Supervisor.create("robot");
         robot.supervise("shooter", b -> b.on(Msg.SpinUp.class, msg -> seen.add("spin")));
@@ -196,7 +203,7 @@ class UserApiTest {
         assertTrue(budget.getMessage().contains("budget"));
         assertTrue(budget.getMessage().contains("-3"));
         assertThrows(IllegalArgumentException.class,
-                () -> new ActorSystem().setMessageBudget(-1));
+                () -> new ActorSystemImpl().setMessageBudget(-1));
         IllegalArgumentException timeout = assertThrows(IllegalArgumentException.class,
                 () -> new AskHandle<String>().withTimeout(-5));
         assertTrue(timeout.getMessage().contains("timeoutMs"));

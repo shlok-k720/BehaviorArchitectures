@@ -1,11 +1,11 @@
 package com.rmsftc.cmd1
 
 import com.rmsftc.cmd1.cmd.Commands
-import com.rmsftc.cmd1.cmd.ICommand
+import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.InstantCommand
 import com.rmsftc.cmd1.cmd.RunCommand
 import com.rmsftc.cmd1.scheduler.QueueScheduler
-import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import com.rmsftc.cmd1.scheduler.SchedulerEventListener
 import com.rmsftc.utils.Clock
 import java.util.function.BooleanSupplier
@@ -17,8 +17,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class SchedulerTest {
-    private fun scheduler(active: Boolean = true): Scheduler =
-        Scheduler(clock = Clock.SYSTEM,
+    private fun scheduler(active: Boolean = true): SchedulerImpl =
+        SchedulerImpl(clock = Clock.SYSTEM,
             isOpModeActive = BooleanSupplier { active })
 
     @Test
@@ -163,7 +163,7 @@ class SchedulerTest {
     @Test
     fun `inactive scheduler cancels commands that do not run when disabled`() {
         var active = true
-        val s = Scheduler(isOpModeActive = BooleanSupplier { active })
+        val s = SchedulerImpl(isOpModeActive = BooleanSupplier { active })
         val cmd = RunForeverCommand()
         s.schedule(cmd)
         s.execute()
@@ -190,15 +190,15 @@ class SchedulerTest {
         val s = scheduler()
         val events = ArrayList<String>()
         s.addEventListener(object : SchedulerEventListener {
-            override fun onScheduled(command: ICommand) {
+            override fun onScheduled(command: Command) {
                 events.add("scheduled")
             }
 
-            override fun onFinished(command: ICommand) {
+            override fun onFinished(command: Command) {
                 events.add("finished")
             }
 
-            override fun onCancelled(command: ICommand) {
+            override fun onCancelled(command: Command) {
                 events.add("cancelled")
             }
         })

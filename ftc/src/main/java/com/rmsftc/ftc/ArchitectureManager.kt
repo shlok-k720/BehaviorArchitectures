@@ -19,13 +19,14 @@ import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.ScheduleResult
 import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.Commands
-import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.cmd1.cmd.groups.ParallelCommandGroup
 import com.rmsftc.cmd1.cmd.groups.ParallelDeadlineGroup
 import com.rmsftc.cmd1.cmd.groups.ParallelRaceGroup
 import com.rmsftc.cmd1.cmd.groups.SequentialCommandGroup
 import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import com.rmsftc.fsm.Case
 import com.rmsftc.fsm.CaseBuilder
 import com.rmsftc.fsm.State
@@ -80,51 +81,93 @@ internal fun requireWaitMs(kind: String, millis: Long) {
 }
 
 /**
- * The one entry point for all three architectures in an OpMode: behavior
- * trees, state machines, and commands.
+ * The shared state behind [ArchitecturalOpMode]: behavior trees, state
+ * machines, and commands, with one shared [Blackboard], one [Scheduler],
+ * and one loop call ([tickAll] ticks every tree, updates every machine,
+ * and executes the scheduler).
  *
- * - One shared [Blackboard]: trees, machines, and scheduled commands all
- *   read and write the same board, so a tree can set a value a case reads.
- * - One [Scheduler]: commands scheduled here get the shared board attached
- *   (see [Scheduler]), so they see the same data as the trees and cases.
- * - One loop call: [tickAll] ticks every tree, updates every machine, and
- *   executes the scheduler.
+ * Deprecated as a direct entry point: extend [ArchitecturalOpMode] and
+ * call its delegate methods (`tree(...)`, `stateMachine(...)`,
+ * `commands(...)`, `schedule(...)`, `enableLogging(...)`, ...) from
+ * `build()` instead of holding a manager. This class stays as the
+ * implementation those delegates forward to (and for tests / non-OpMode
+ * drivers that tick everything themselves).
  *
- * The builders for trees, state machines, and commands live here too:
- * trees and state machines are grouped under [Trees] and [StateMachines],
- * commands under [CommandsBuilder] (they moved out of the behaviorTrees
- * and fsm modules, so OpMode code has one place to look):
- *
- * ```
- * val manager = ArchitectureManager()
- * val tree = manager.tree { action("score") { NodeStatus.SUCCESS } }
- * val machine = manager.stateMachine {
- *     case("intake") { onExecute { if (full) transitionTo("shoot") } }
- * }
- * manager.schedule(Commands.runOnce({ shooter.fire() }, "shooter"))
- * // in start(): manager.startAll()
- * // in the loop: manager.tickAll()
- * ```
+ * Scheduler sharing: a default-constructed manager does NOT create its
+ * own scheduler — it uses the shared [Scheduler.instance] (the same one
+ * `Command.schedule()` / triggers route to, and the cmd1 twin of the
+ * cmd2 stream scheduler's `getInstance()`), and adopts that scheduler's
+ * blackboard as the shared board, so trees, machines, and scheduled
+ * commands still all see one board. Two default managers therefore
+ * share scheduler and board; do not `tickAll()` both in one loop or the
+ * scheduler (and the already-shared cmd2/actors/dataflow runtimes)
+ * advances twice. Passing a custom [clock] or [isOpModeActive] opts out
+ * of sharing: that manager gets its own [SchedulerImpl] with its own
+ * board (tests, isolated drivers), exactly as before.
  *
  * Trees start themselves on their first tick, but state machines do not:
  * call [startAll] once (in the OpMode's `start()`) before [tickAll] starts
  * updating them. Calling [startAll] again restarts every machine from its
  * first case.
  *
- * To convert one architecture into another (a machine as a command, a
- * command as a case, ...), see [ArchitectureConverter].
+ * The builders for trees, state machines, and commands live in this file
+ * too: trees and state machines are grouped under [Trees] and
+ * [StateMachines], commands under [CommandsBuilder]. To convert one
+ * architecture into another (a machine as a command, a command as a
+ * case, ...), see [ArchitectureConverter].
+ *
+ * @param clock nanosecond clock for loop timing and trigger debounce;
+ *   null (the default) means the system clock and the shared scheduler.
+ * @param isOpModeActive whether the OpMode is active (commands that do
+ *   not run when disabled are cancelled while it is false); null (the
+ *   default) means always active and the shared scheduler.
  */
+@Deprecated(
+    "Use ArchitecturalOpMode and its delegate methods (tree/stateMachine/" +
+        "commands/schedule/enableLogging/... in build()) instead of " +
+        "holding an ArchitectureManager directly"
+)
 class ArchitectureManager @JvmOverloads constructor(
-    private val clock: Clock = Clock.SYSTEM,
-    private val isOpModeActive: BooleanSupplier = BooleanSupplier { true }
+    clock: Clock? = null,
+    isOpModeActive: BooleanSupplier? = null
 ) {
-    private var blackboard = Blackboard()
-    private var scheduler = Scheduler(clock, isOpModeActive, blackboard)
+    private val effectiveClock: Clock = clock ?: Clock.SYSTEM
+    private val activeSupplier: BooleanSupplier =
+        isOpModeActive ?: BooleanSupplier { true }
+
+    /** True when this manager runs on the shared [Scheduler.instance]
+     * (default construction) rather than its own [SchedulerImpl]. */
+    private val usesSharedScheduler: Boolean =
+        clock == null && isOpModeActive == null
+
+    private var blackboard: Blackboard
+    private var scheduler: Scheduler
     private val trees = mutableListOf<ReactiveSelectorNode>()
     private val machines = mutableListOf<StateMachine>()
     private val agents = mutableListOf<GoapAgent>()
     private val gamepadTriggerCache = IdentityHashMap<Gamepad, GamepadTriggers>()
     private val gamepadStreamTriggerCache = IdentityHashMap<Gamepad, GamepadStreamTriggers>()
+
+    init {
+        if (usesSharedScheduler) {
+            scheduler = Scheduler.instance
+            // Adopt the shared scheduler's board so scheduled commands
+            // (which the scheduler attaches its board to) share data
+            // with this manager's trees and machines.
+            val sharedBoard = (scheduler as? SchedulerImpl)?.blackboard()
+            if (sharedBoard == null) {
+                Logger.warn(BAType.FTC,
+                    "com.rmsftc.ftc: Shared Scheduler",
+                    "Scheduler.instance is not a SchedulerImpl; scheduled " +
+                        "commands will not share this manager's blackboard"
+                )
+            }
+            blackboard = sharedBoard ?: Blackboard()
+        } else {
+            blackboard = Blackboard()
+            scheduler = SchedulerImpl(effectiveClock, activeSupplier, blackboard)
+        }
+    }
 
     // Loop-time tracking for tickAll overrun logging. Threshold 0
     // disables overrun detection (stats still update).
@@ -137,33 +180,51 @@ class ArchitectureManager @JvmOverloads constructor(
     /** The shared blackboard: trees, machines, and scheduled commands all use it. */
     fun blackboard(): Blackboard = blackboard
 
-    /** The scheduler this manager runs commands on (it owns the shared blackboard). */
+    /**
+     * The scheduler commands run on: the shared [Scheduler.instance] for
+     * a default manager, or this manager's own [SchedulerImpl] when a
+     * custom clock / active supplier was passed.
+     */
     fun scheduler(): Scheduler = scheduler
 
     /**
-     * Aborts everything managed here, clears the trees and machines, and
-     * starts fresh with a new blackboard and scheduler. Trees, machines,
-     * and commands created before this call reference the previous
-     * blackboard and should not be ticked afterward.
+     * Aborts everything managed here and clears the trees, machines, and
+     * agents, so the next build starts from an empty set.
      *
-     * Note: triggers and scheduler event listeners registered on the old
-     * scheduler are dropped along with it — re-register them after this
-     * call if they are still needed.
+     * Shared-scheduler (default) managers reset the shared instance in
+     * place: [Scheduler.reset] cancels every running/queued/suspended
+     * command and drops its triggers, but the instance — and its
+     * blackboard — cannot be replaced, so board values written before
+     * this call are still there afterward. Overwrite or ignore stale
+     * keys in the next build; do not assume a fresh board.
+     *
+     * Custom-clock/active managers keep the old semantics: a brand-new
+     * blackboard and [SchedulerImpl]. Trees, machines, and commands
+     * created before this call reference the previous blackboard and
+     * should not be ticked afterward.
+     *
+     * Either way, triggers and scheduler event listeners registered on
+     * the scheduler are dropped — re-register them after this call if
+     * they are still needed.
      */
     fun resetAndInitialize() {
-        Logger.info(BAType.FTC, 
+        Logger.info(BAType.FTC,
             "com.rmsftc.ftc: Manager Reset",
             "resetAndInitialize: ${trees.size} tree(s), " +
                 "${machines.size} machine(s), ${agents.size} agent(s) dropped"
         )
+        // invalidateAll() already resets the scheduler (shared instance
+        // included), cmd2, actors, and dataflow.
         invalidateAll()
         trees.clear()
         machines.clear()
         agents.clear()
         gamepadTriggerCache.clear()
         gamepadStreamTriggerCache.clear()
-        blackboard = Blackboard()
-        scheduler = Scheduler(clock, isOpModeActive, blackboard)
+        if (!usesSharedScheduler) {
+            blackboard = Blackboard()
+            scheduler = SchedulerImpl(effectiveClock, activeSupplier, blackboard)
+        }
     }
 
     /** The trees built through this manager, in creation order. */
@@ -174,7 +235,7 @@ class ArchitectureManager @JvmOverloads constructor(
 
     /**
      * Builds a tree from the Java builder and manages it. This is the
-     * overload Java lambdas bind to: `manager.tree(b -> b.action(...))`.
+     * overload Java lambdas bind to: `tree(b -> b.action(...))` in an [ArchitecturalOpMode].
      */
     fun tree(builderConsumer: Consumer<Trees.JavaBuilder>): ReactiveSelectorNode {
         return Trees.JavaBuilder.rootTree(
@@ -203,7 +264,7 @@ class ArchitectureManager @JvmOverloads constructor(
 
     /**
      * Builds a state machine from the Java builder and manages it; this is
-     * the overload Java lambdas bind to (`manager.stateMachine(b -> ...)`). The
+     * the overload Java lambdas bind to (`stateMachine(b -> ...)` in an [ArchitecturalOpMode]). The
      * machine uses this manager's shared blackboard, even if the block
      * sets its own (the manager's board is applied after the block runs).
      */
@@ -243,7 +304,7 @@ class ArchitectureManager @JvmOverloads constructor(
     }
 
     /** Schedules a command on this manager's scheduler (it gets the shared blackboard). */
-    fun schedule(command: ICommand): ScheduleResult = scheduler.schedule(command)
+    fun schedule(command: Command): ScheduleResult = scheduler.schedule(command)
 
     /**
      * Builds a command with [CommandsBuilder] (Kotlin DSL) and schedules it
@@ -251,7 +312,7 @@ class ArchitectureManager @JvmOverloads constructor(
      * the built command.
      *
      * ```
-     * val auto = manager.commands {
+     * val auto = commands { // in ArchitecturalOpMode.build()
      *     runOnce({ intake.start() }, "intake")
      *     waitMs(500)
      *     runOnce({ shooter.fire() }, "shooter")
@@ -265,14 +326,14 @@ class ArchitectureManager @JvmOverloads constructor(
      * [CommandsBuilder] directly and [schedule] it later.
      */
     @JvmName("commandsDsl")
-    fun commands(init: CommandsBuilder.() -> Unit): Command {
+    fun commands(init: CommandsBuilder.() -> Unit): CommandImpl {
         val cmd = CommandsBuilder().apply(init).build()
         scheduler.schedule(cmd)
         return cmd
     }
 
     /** Builds a command with [CommandsBuilder] (Java-facing overload) and schedules it. See [commands]. */
-    fun commands(block: Consumer<CommandsBuilder>): Command {
+    fun commands(block: Consumer<CommandsBuilder>): CommandImpl {
         val builder = CommandsBuilder()
         block.accept(builder)
         val cmd = builder.build()
@@ -286,9 +347,9 @@ class ArchitectureManager @JvmOverloads constructor(
      *
      * ```
      * // Java
-     * manager.gamepadTriggers(gamepad1).getA()
+     * gamepadTriggers(gamepad1).getA()
      *         .onTrue(Commands.runOnce(() -> intake.start(), "intake"));
-     * manager.gamepadTriggers(gamepad1).leftTrigger(0.5)
+     * gamepadTriggers(gamepad1).leftTrigger(0.5)
      *         .whileTrue(Commands.run(() -> shooter.spin(), "shooter"));
      * ```
      *
@@ -300,7 +361,7 @@ class ArchitectureManager @JvmOverloads constructor(
      */
     fun gamepadTriggers(gamepad: Gamepad): GamepadTriggers =
         gamepadTriggerCache.getOrPut(gamepad) {
-            GamepadTriggers(gamepad, scheduler, clock)
+            GamepadTriggers(gamepad, scheduler, effectiveClock)
         }
 
     /**
@@ -309,7 +370,7 @@ class ArchitectureManager @JvmOverloads constructor(
      * stream scheduler (polled by [tickAll]):
      *
      * ```
-     * manager.gamepadStreamTriggers(gamepad1).getA()
+     * gamepadStreamTriggers(gamepad1).getA()
      *         .onTrue(Streams.runOnce(() -> intake.start()));
      * ```
      *
@@ -322,7 +383,7 @@ class ArchitectureManager @JvmOverloads constructor(
         }
 
     /** Cancels a command scheduled through this manager. */
-    fun cancel(command: ICommand) {
+    fun cancel(command: Command) {
         scheduler.cancel(command)
     }
 
@@ -363,7 +424,7 @@ class ArchitectureManager @JvmOverloads constructor(
      * [BAType.FTC] and raises [BAFault.LOOP_OVERRUN].
      */
     fun tickAll() {
-        val startNanos = clock.nowNanos()
+        val startNanos = effectiveClock.nowNanos()
         try {
             trees.forEach { it.tick() }
             machines.forEach { it.update() }
@@ -373,7 +434,7 @@ class ArchitectureManager @JvmOverloads constructor(
             Dataflow.tick()
             agents.forEach { it.tick() }
         } finally {
-            recordLoopTime(clock.nowNanos() - startNanos)
+            recordLoopTime(effectiveClock.nowNanos() - startNanos)
         }
     }
 
@@ -403,7 +464,7 @@ class ArchitectureManager @JvmOverloads constructor(
                 BAFault.LOOP_OVERRUN,
                 "loop ${formatMs(elapsedMs)} ms over ${threshold} ms threshold"
             )
-            val nowNanos = clock.nowNanos()
+            val nowNanos = effectiveClock.nowNanos()
             if (lastOverrunLogNanos == Long.MIN_VALUE ||
                 nowNanos - lastOverrunLogNanos >= OVERRUN_LOG_INTERVAL_NANOS
             ) {
@@ -1815,7 +1876,7 @@ fun stateMachine(init: StateMachines.KotlinBuilder.() -> Unit): StateMachine =
     StateMachines.KotlinBuilder().apply(init).build()
 
 /** Builds a command without scheduling it: `commands { runOnce("intake") { intake.start() } }`. */
-fun commands(init: CommandsBuilder.() -> Unit): Command =
+fun commands(init: CommandsBuilder.() -> Unit): CommandImpl =
     CommandsBuilder().apply(init).build()
 
 /**
@@ -1830,7 +1891,7 @@ fun commands(init: CommandsBuilder.() -> Unit): Command =
  *     waitMs(500)
  *     run("shooter") { shooter.spin() }
  * }
- * manager.schedule(cmd)
+ * schedule(cmd) // in ArchitecturalOpMode.build()
  * ```
  *
  * Every step method returns this builder, so calls chain. The step methods
@@ -1844,10 +1905,10 @@ fun commands(init: CommandsBuilder.() -> Unit): Command =
  * The built command runs its steps in order ([SequentialCommandGroup]).
  * For the other shapes — a command that repeats, times out, or runs until a
  * condition — use the fluent methods on the built command itself
- * ([Command.repeatedly], [Command.withTimeout], [Command.until]).
+ * ([CommandImpl.repeatedly], [CommandImpl.withTimeout], [CommandImpl.until]).
  */
 class CommandsBuilder {
-    private val steps = mutableListOf<ICommand>()
+    private val steps = mutableListOf<Command>()
     private var priority: Int = 0
     private var interruptionBehavior: InterruptionBehavior = InterruptionBehavior.CANCEL_SELF
     private var blockedBehavior: BlockedBehavior = BlockedBehavior.CANCEL
@@ -1950,7 +2011,7 @@ class CommandsBuilder {
     }
 
     /** Adds an already-built command as a step. */
-    fun command(cmd: ICommand): CommandsBuilder {
+    fun command(cmd: Command): CommandsBuilder {
         steps.add(cmd)
         return this
     }
@@ -1972,7 +2033,7 @@ class CommandsBuilder {
      * Runs [onTrue] or [onFalse] as a step, chosen once when the step
      * starts, by [selector] (see [Commands.either]).
      */
-    fun either(onTrue: ICommand, onFalse: ICommand, selector: BooleanSupplier): CommandsBuilder {
+    fun either(onTrue: Command, onFalse: Command, selector: BooleanSupplier): CommandsBuilder {
         steps.add(Commands.either(onTrue, onFalse, selector))
         return this
     }
@@ -2015,7 +2076,7 @@ class CommandsBuilder {
      * Builds the step's command lazily: [supplier] runs when the step
      * starts, not when this builder runs (see [Commands.defer]).
      */
-    fun defer(supplier: Supplier<ICommand>, vararg tokens: Any): CommandsBuilder {
+    fun defer(supplier: Supplier<Command>, vararg tokens: Any): CommandsBuilder {
         checkTokens("defer", tokens)
         steps.add(Commands.defer(supplier, *tokens))
         return this
@@ -2023,11 +2084,11 @@ class CommandsBuilder {
 
     /** Kotlin trailing-lambda form: `defer("drive") { buildDriveCommand() }`. */
     @JvmSynthetic
-    fun defer(vararg tokens: Any, supplier: () -> ICommand): CommandsBuilder =
+    fun defer(vararg tokens: Any, supplier: () -> Command): CommandsBuilder =
         defer(Supplier { supplier() }, *tokens)
 
     /** Waits for [command] (scheduled elsewhere) to finish, as a step. */
-    fun await(command: ICommand): CommandsBuilder {
+    fun await(command: Command): CommandsBuilder {
         steps.add(Commands.await(command))
         return this
     }
@@ -2100,14 +2161,14 @@ class CommandsBuilder {
      * when [deadline] finishes (the other steps are interrupted then).
      */
     @JvmName("deadlineDsl")
-    fun deadline(deadline: ICommand, init: CommandsBuilder.() -> Unit): CommandsBuilder {
+    fun deadline(deadline: Command, init: CommandsBuilder.() -> Unit): CommandsBuilder {
         val nested = CommandsBuilder().apply(init)
         steps.add(ParallelDeadlineGroup(deadline, *nested.steps.toTypedArray()))
         return this
     }
 
     /** Runs [deadline] alongside the block's steps, as one step (Java-facing overload). */
-    fun deadline(deadline: ICommand, block: Consumer<CommandsBuilder>): CommandsBuilder {
+    fun deadline(deadline: Command, block: Consumer<CommandsBuilder>): CommandsBuilder {
         val nested = CommandsBuilder()
         block.accept(nested)
         steps.add(ParallelDeadlineGroup(deadline, *nested.steps.toTypedArray()))
@@ -2159,16 +2220,16 @@ class CommandsBuilder {
     /**
      * Builds the command: no steps becomes [Commands.none]; one step is
      * returned as-is (wrapped in a one-command group only if it is a bare
-     * [ICommand], not a [Command]); several steps become a
+     * [Command], not a [CommandImpl]); several steps become a
      * [SequentialCommandGroup]. The [priority] and [interruptBehavior] set
      * on this builder are applied to the result.
      */
-    fun build(): Command {
-        val built: Command = when (steps.size) {
+    fun build(): CommandImpl {
+        val built: CommandImpl = when (steps.size) {
             0 -> Commands.none()
             1 -> {
                 val only = steps.single()
-                if (only is Command) only else SequentialCommandGroup(only)
+                if (only is CommandImpl) only else SequentialCommandGroup(only)
             }
             else -> SequentialCommandGroup(*steps.toTypedArray())
         }
@@ -2184,7 +2245,7 @@ class CommandsBuilder {
     companion object {
         /** Builds without scheduling: `CommandsBuilder.build(b -> b.runOnce(() -> intake.start()))`. */
         @JvmStatic
-        fun build(block: Consumer<CommandsBuilder>): Command =
+        fun build(block: Consumer<CommandsBuilder>): CommandImpl =
             CommandsBuilder().apply { block.accept(this) }.build()
     }
 }

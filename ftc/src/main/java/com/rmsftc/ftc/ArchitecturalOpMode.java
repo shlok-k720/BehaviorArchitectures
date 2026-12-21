@@ -1,12 +1,38 @@
 package com.rmsftc.ftc;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.hardware.Gamepad;
+import com.rmsftc.bttree.NodeStatus;
+import com.rmsftc.bttree.nodes.ReactiveSelectorNode;
+import com.rmsftc.cmd1.ScheduleResult;
+import com.rmsftc.cmd1.cmd.Command;
+import com.rmsftc.cmd1.cmd.CommandImpl;
+import com.rmsftc.cmd1.scheduler.Scheduler;
+import com.rmsftc.cmd2.frp.Stream;
+import com.rmsftc.fsm.StateMachine;
+import com.rmsftc.goap.agent.GoapAgent;
+import com.rmsftc.utils.blackboard.Blackboard;
+import com.rmsftc.utils.ftc.dashboard.UtilDashboard;
+import com.rmsftc.utils.logger.FileLogSystem;
+import com.rmsftc.utils.logger.LogSystem;
 import com.rmsftc.utils.logger.Logger;
+import java.io.File;
+import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import kotlin.Unit;
+import kotlin.jvm.functions.Function1;
+import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 /**
- * A LinearOpMode base class that runs all three architectures through one
- * {@link ArchitectureManager}: behavior trees, state machines, and commands.
+ * A LinearOpMode base class that runs all the architectures — behavior
+ * trees, state machines, cmd1 commands, cmd2 streams, and GOAP agents —
+ * with one shared blackboard and the shared schedulers
+ * ({@code Scheduler.getInstance()} for cmd1, the cmd2 stream scheduler's
+ * {@code getInstance()} for streams). Call the delegate methods on this
+ * class directly from {@link #build()} ({@link #tree}, {@link #stateMachine},
+ * {@link #commands}, {@link #schedule}, {@link #enableLogging}, ...);
+ * there is no manager to hold.
  *
  * <pre>
  * &#64;Autonomous
@@ -18,8 +44,9 @@ import java.util.function.BooleanSupplier;
  *
  *     &#64;Override
  *     protected void build() {
- *         manager.tree(b -&gt; b.action("score", () -&gt; NodeStatus.SUCCESS));
- *         manager.commands(b -&gt; b
+ *         enableLogging(telemetry);
+ *         tree(b -&gt; b.action("score", () -&gt; NodeStatus.SUCCESS));
+ *         commands(b -&gt; b
  *                 .runOnce(() -&gt; intake.start(), "intake")
  *                 .waitMs(500)
  *                 .runOnce(() -&gt; shooter.fire(), "shooter"));
@@ -33,32 +60,34 @@ import java.util.function.BooleanSupplier;
  * the hooks instead of overriding it:
  * <ul>
  *   <li>{@link #onInit} — hardware setup, once, before {@link #build}.</li>
- *   <li>{@link #build()} — build trees, machines, and commands on
- *       {@link #manager}, once, after {@link #onInit} and before
- *       {@link #waitForStart()}. ({@link #build(ArchitectureManager)} is
- *       the same hook with the manager passed in; override either one.)</li>
+ *   <li>{@link #build()} — build trees, machines, and commands with this
+ *       class's delegate methods, once, after {@link #onInit} and before
+ *       {@link #waitForStart()}.</li>
  *   <li>{@link #onInitLoop} — extra work repeated while waiting for start,
  *       after {@link #build}. Telemetry is updated automatically after it.
- *       Nothing on the manager ticks during init.</li>
+ *       Nothing ticks during init.</li>
  *   <li>{@link #onStart} — once, after {@link #waitForStart()} and before
  *       the first loop iteration.</li>
- *   <li>{@link #onLoop} — extra work once per loop, after the manager ticks
- *       everything. Telemetry is updated automatically after it.</li>
+ *   <li>{@link #onLoop} — extra work once per loop, after everything
+ *       ticks. Telemetry is updated automatically after it.</li>
  *   <li>{@link #onStop} — cleanup when the OpMode stops. The base class
  *       aborts every managed tree/machine and cancels every scheduled
  *       command before calling it, so overrides do not need to call
  *       {@code super.onStop()}.</li>
  * </ul>
  *
- * The manager's scheduler is not gated on OpMode state here: nothing runs
- * before start because {@code tickAll()} only runs inside the loop, and
- * everything is invalidated before {@link #onStop} when the OpMode ends.
- * Commands built in {@link #build} with {@code manager.commands(...)} are
- * scheduled immediately and start running on the first loop tick.
+ * The shared cmd1 scheduler is not gated on OpMode state here: nothing
+ * runs before start because {@code tickAll()} only runs inside the loop,
+ * and everything is invalidated before {@link #onStop} when the OpMode
+ * ends. Commands built in {@link #build} with {@code commands(...)} are
+ * scheduled immediately and start running on the first loop tick. Do not
+ * also tick {@code Scheduler.getInstance()} (or the cmd2 scheduler,
+ * actors, or dataflow) yourself in the loop — {@code tickAll()} already
+ * does, and a second tick advances everything twice.
  *
  * <p>Logging: init/start/stop are logged at INFO and failures at ERROR
  * under {@code BAType.FTC} (see {@link BAType}); they reach telemetry
- * when {@code manager.enableLogging(telemetry, BAType.FTC)} is called
+ * when {@code enableLogging(telemetry, BAType.FTC)} is called
  * in {@link #build}, and failures reach it even without the opt-in,
  * because WARN/ERROR always pass. Nothing is logged per loop. The
  * {@link Faults} registry is reset at init (counts are per run), and
@@ -66,18 +95,27 @@ import java.util.function.BooleanSupplier;
  * after any {@code enableLogging} call there has attached its sinks —
  * so telemetry/file logs start with the OpMode name, start time, and
  * opted-in types. Crash capture and file logging stay opt-in (see
- * {@code manager.enableLogging(telemetry, true, ...)} and
- * {@code manager.enableFileLogging(name)} in {@link #build}).
+ * {@code enableLogging(telemetry, true, ...)} and
+ * {@code enableFileLogging(name)} in {@link #build}).
  *
  * <p>Stop and exception safety: if stop is pressed during init,
- * {@link #onStart} and {@code manager.startAll()} never run. Whatever
+ * {@link #onStart} and {@code startAll()} never run. Whatever
  * happens — normal stop, stop during init, or an exception from any hook
  * or tick — everything is invalidated and {@link #onStop} runs exactly
  * once before {@link #runOpMode} returns or rethrows.
  */
+// The delegate methods below forward to the deprecated manager field;
+// that is the implementation, not user-facing use of it.
+@SuppressWarnings("deprecation")
 public abstract class ArchitecturalOpMode extends LinearOpMode {
 
-    /** The manager this OpMode runs: one shared blackboard, one scheduler, one loop call. */
+    /**
+     * The shared state behind this OpMode's delegate methods. Deprecated:
+     * call the delegates on this class ({@link #tree}, {@link #commands},
+     * {@link #schedule}, {@link #enableLogging}, ...) instead of going
+     * through the manager.
+     */
+    @Deprecated
     protected final ArchitectureManager manager = new ArchitectureManager();
 
     /** True once {@link #runStop} has run for this run, so onStop fires once. */
@@ -99,7 +137,7 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
      * Extra work repeated while the OpMode is in init, waiting for start.
      * Called from {@link #runOpMode} after {@link #build}, in a
      * {@code while (opModeInInit())} loop. Telemetry is updated
-     * automatically after each call. Nothing on the manager ticks during
+     * automatically after each call. Nothing ticks during
      * init, so this is for things like showing sensor readings or a
      * configuration menu before the match. The default does nothing.
      */
@@ -108,45 +146,50 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
 
     /**
      * Called once from {@link #runOpMode}, after {@link #waitForStart()}
-     * and before the first loop iteration ({@link ArchitectureManager#startAll}
+     * and before the first loop iteration ({@code startAll()}
      * and {@link #onLoop}). The default does nothing.
      */
     protected void onStart() {
     }
 
     /**
-     * Build the architectures (trees, machines, commands) on
-     * {@link #manager}. Called once from {@link #runOpMode}, after
-     * {@link #onInit} and before {@code waitForStart()}. The default does
-     * nothing; override this or {@link #build(ArchitectureManager)}.
+     * Build the architectures (trees, machines, commands, streams,
+     * agents) with this class's delegate methods — {@link #tree},
+     * {@link #stateMachine}, {@link #commands}, {@link #schedule},
+     * {@link #scheduleStream}, {@link #agent}, {@link #enableLogging},
+     * and the gamepad-trigger accessors. Called once from
+     * {@link #runOpMode}, after {@link #onInit} and before
+     * {@code waitForStart()}. The default does nothing.
      */
     protected void build() {
     }
 
     /**
-     * The same build hook with the manager passed in, for code that
-     * prefers the parameter over the {@link #manager} field. The default
+     * Deprecated form of {@link #build()} with the manager passed in.
+     * Override {@link #build()} and call the delegate methods directly
+     * instead. Kept so existing subclasses keep working: the default
      * calls {@link #build()}; if a subclass overrides both, this one is
      * what {@link #runOpMode} calls, so the no-arg override only runs if
      * this override calls it (or {@code super.build(manager)}).
      */
+    @Deprecated
     protected void build(ArchitectureManager manager) {
         build();
     }
 
     /**
      * cmd1 triggers over {@code gamepad1}'s buttons and analog triggers,
-     * bound to {@link #manager}'s scheduler:
+     * bound to the shared cmd1 scheduler:
      * {@code gamepad1Triggers().getA().onTrue(...)}. See
      * {@link GamepadTriggers}.
      */
     protected final GamepadTriggers gamepad1Triggers() {
-        return manager.gamepadTriggers(gamepad1);
+        return gamepadTriggers(gamepad1);
     }
 
     /** cmd1 triggers over {@code gamepad2}. See {@link #gamepad1Triggers()}. */
     protected final GamepadTriggers gamepad2Triggers() {
-        return manager.gamepadTriggers(gamepad2);
+        return gamepadTriggers(gamepad2);
     }
 
     /**
@@ -155,16 +198,380 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
      * See {@link GamepadStreamTriggers}.
      */
     protected final GamepadStreamTriggers gamepad1StreamTriggers() {
-        return manager.gamepadStreamTriggers(gamepad1);
+        return gamepadStreamTriggers(gamepad1);
     }
 
     /** cmd2 (stream) triggers over {@code gamepad2}. See {@link #gamepad1StreamTriggers()}. */
     protected final GamepadStreamTriggers gamepad2StreamTriggers() {
-        return manager.gamepadStreamTriggers(gamepad2);
+        return gamepadStreamTriggers(gamepad2);
+    }
+
+
+    // ------------------------------------------------------------------
+    // Delegate methods: the full utility API, callable directly from
+    // build() / onLoop() / onStop() (or on the OpMode from helper
+    // classes) — no manager needed. Each forwards
+    // to the shared state behind this OpMode; see ArchitectureManager
+    // for the detailed semantics of each one.
+    // ------------------------------------------------------------------
+
+    /** The shared blackboard: trees, machines, and scheduled commands all use it. */
+    public final Blackboard blackboard() {
+        return manager.blackboard();
+    }
+
+    /** The shared cmd1 scheduler ({@code Scheduler.getInstance()}). */
+    public final Scheduler scheduler() {
+        return manager.scheduler();
     }
 
     /**
-     * Extra work once per loop, after {@link ArchitectureManager#tickAll}.
+     * Aborts everything and clears the built trees/machines/agents so the
+     * next build starts empty. The shared scheduler and its blackboard
+     * are reset in place, not replaced — board values persist.
+     */
+    public final void resetAndInitialize() {
+        manager.resetAndInitialize();
+    }
+
+    /** The trees built through {@link #tree}, in creation order. */
+    public final List<ReactiveSelectorNode> trees() {
+        return manager.trees();
+    }
+
+    /** The state machines built through {@link #stateMachine}, in creation order. */
+    public final List<StateMachine> machines() {
+        return manager.machines();
+    }
+
+    /**
+     * Builds a behavior tree from the Java builder and manages it (ticked
+     * by {@code tickAll()}): {@code tree(b -> b.action("score", ...))}.
+     */
+    public final ReactiveSelectorNode tree(Consumer<Trees.JavaBuilder> builder) {
+        return manager.tree(builder);
+    }
+
+    /** Builds a tree from the Kotlin builder (Java-facing form) and manages it. */
+    public final ReactiveSelectorNode kTree(
+            Consumer<Trees.KotlinSelectorBuilder> builder) {
+        return manager.kTree(builder);
+    }
+
+    /** Builds a tree from the Kotlin DSL builder and manages it. */
+    public final ReactiveSelectorNode kDSLTree(
+            Function1<? super Trees.KotlinSelectorBuilder, Unit> builder) {
+        return manager.kDSLTree(builder);
+    }
+
+    /**
+     * Builds a state machine from the Java builder and manages it
+     * (started by {@code startAll()}, updated by {@code tickAll()}):
+     * {@code stateMachine(b -> b.instant("go", ...).initial("go"))}.
+     * The machine uses the shared blackboard.
+     */
+    public final StateMachine stateMachine(
+            Consumer<StateMachines.JavaBuilder> builder) {
+        return manager.stateMachine(builder);
+    }
+
+    /** Builds a state machine from the Kotlin builder (Java-facing form) and manages it. */
+    public final StateMachine kStateMachine(
+            Consumer<StateMachines.KotlinBuilder> builder) {
+        return manager.kStateMachine(builder);
+    }
+
+    /** Builds a state machine from the Kotlin DSL builder and manages it. */
+    public final StateMachine kDSLStateMachine(
+            Function1<? super StateMachines.KotlinBuilder, Unit> builder) {
+        return manager.kDSLStateMachine(builder);
+    }
+
+    /**
+     * Schedules a cmd1 command on the shared scheduler (it gets the
+     * shared blackboard attached). Check the result — scheduling can be
+     * queued or rejected instead of scheduled.
+     */
+    public final ScheduleResult schedule(Command command) {
+        return manager.schedule(command);
+    }
+
+    /**
+     * Builds a command with {@link CommandsBuilder} (Kotlin DSL form) and
+     * schedules it on the shared scheduler. Returns the built command.
+     */
+    public final CommandImpl commandsDsl(
+            Function1<? super CommandsBuilder, Unit> builder) {
+        return manager.commandsDsl(builder);
+    }
+
+    /**
+     * Builds a command with {@link CommandsBuilder} and schedules it on
+     * the shared scheduler:
+     * {@code commands(b -> b.runOnce(() -> intake.start(), "intake").waitMs(500))}.
+     * Scheduling happens immediately; the command starts on the first
+     * loop tick. Returns the built command.
+     */
+    public final CommandImpl commands(Consumer<CommandsBuilder> builder) {
+        return manager.commands(builder);
+    }
+
+    /**
+     * cmd1 triggers over any {@link Gamepad}, bound to the shared
+     * scheduler. Prefer {@link #gamepad1Triggers()} /
+     * {@link #gamepad2Triggers()} for the two driver pads. The same
+     * instance is returned for the same gamepad object.
+     */
+    public final GamepadTriggers gamepadTriggers(Gamepad gamepad) {
+        return manager.gamepadTriggers(gamepad);
+    }
+
+    /** The cmd2 (stream) twin of {@link #gamepadTriggers(Gamepad)}. */
+    public final GamepadStreamTriggers gamepadStreamTriggers(Gamepad gamepad) {
+        return manager.gamepadStreamTriggers(gamepad);
+    }
+
+    /** Cancels a command scheduled through {@link #schedule} / {@link #commands}. */
+    public final void cancel(Command command) {
+        manager.cancel(command);
+    }
+
+    /** Cancels every scheduled cmd1 command. */
+    public final void cancelAllCommands() {
+        manager.cancelAllCommands();
+    }
+
+    /**
+     * Starts every built state machine from its first case. The base
+     * class calls this once after {@link #onStart}; call it yourself
+     * only to restart every machine.
+     */
+    public final void startAll() {
+        manager.startAll();
+    }
+
+    /**
+     * One loop tick for everything: trees, machines, both schedulers,
+     * actors, dataflow, and registered GOAP agents. The base class calls
+     * this once per loop before {@link #onLoop}; call it yourself only
+     * if you drive extra ticks deliberately.
+     */
+    public final void tickAll() {
+        manager.tickAll();
+    }
+
+    /** Ticks every built tree once; returns each result in creation order. */
+    public final List<NodeStatus> tickTrees() {
+        return manager.tickTrees();
+    }
+
+    /** Updates every built state machine once. */
+    public final void updateMachines() {
+        manager.updateMachines();
+    }
+
+    /** Executes the shared cmd1 scheduler once. */
+    public final void executeScheduler() {
+        manager.executeScheduler();
+    }
+
+    /**
+     * Aborts every tree and machine, cancels every scheduled command,
+     * and resets every shared runtime (cmd2 scheduler, actors, dataflow)
+     * so nothing leaks into the next OpMode. The base class calls this
+     * at stop; registered agents are dropped.
+     */
+    public final void invalidateAll() {
+        manager.invalidateAll();
+    }
+
+    /**
+     * Like {@link #invalidateAll()}, but trees and machines return to
+     * their never-started state and may be reused. Dataflow graphs and
+     * streams must be rebuilt afterward; agents are dropped.
+     */
+    public final void resetAll() {
+        manager.resetAll();
+    }
+
+    /**
+     * How long {@code tickAll()} may take before it counts as a loop
+     * overrun (throttled WARN + fault). 0 disables detection; loop-time
+     * stats keep updating either way.
+     */
+    public final void setLoopOverrunThresholdMs(long thresholdMs) {
+        manager.setLoopOverrunThresholdMs(thresholdMs);
+    }
+
+    /** The current loop-overrun threshold in ms (0 = disabled). */
+    public final long loopOverrunThresholdMs() {
+        return manager.loopOverrunThresholdMs();
+    }
+
+    /** How long the most recent {@code tickAll()} took, in ms. */
+    public final double lastLoopTimeMs() {
+        return manager.lastLoopTimeMs();
+    }
+
+    /** The slowest {@code tickAll()} since construction/{@link #resetLoopStats}, in ms. */
+    public final double maxLoopTimeMs() {
+        return manager.maxLoopTimeMs();
+    }
+
+    /** How many {@code tickAll()} calls ran over the threshold. */
+    public final long loopOverrunCount() {
+        return manager.loopOverrunCount();
+    }
+
+    /** Zeroes last/max loop time and the overrun count. */
+    public final void resetLoopStats() {
+        manager.resetLoopStats();
+    }
+
+    /**
+     * Schedules a cmd2 stream on the shared stream scheduler. Check the
+     * result — a stream can be queued, rejected, or already running
+     * instead of scheduled.
+     */
+    public final com.rmsftc.cmd2.behavior.ScheduleResult scheduleStream(
+            Stream<Boolean> stream) {
+        return manager.scheduleStream(stream);
+    }
+
+    /** Cancels a stream scheduled with {@link #scheduleStream} (no-op if not scheduled). */
+    public final void cancelStream(Stream<Boolean> stream) {
+        manager.cancelStream(stream);
+    }
+
+    /** Registers a GOAP agent to tick every loop. Returns it. */
+    public final GoapAgent agent(GoapAgent agent) {
+        return manager.agent(agent);
+    }
+
+    /** Stops ticking {@code agent}. Returns true if it was registered. */
+    public final boolean removeAgent(GoapAgent agent) {
+        return manager.removeAgent(agent);
+    }
+
+    /** The registered GOAP agents, in registration order. */
+    public final List<GoapAgent> agents() {
+        return manager.agents();
+    }
+
+    /** Enables every module's DEBUG/INFO log events. See {@link #enableLogging}. */
+    public final void wireLogging() {
+        manager.wireLogging();
+    }
+
+    /** Enables only {@code types}' DEBUG/INFO events; WARN/ERROR always pass. */
+    public final void wireLogging(BAType... types) {
+        manager.wireLogging(types);
+    }
+
+    /** Routes every module's named faults into the {@link Faults} registry. */
+    public final void wireFaults() {
+        manager.wireFaults();
+    }
+
+    /**
+     * Attaches the telemetry log sink (replacing any previous one) and
+     * returns it. Does not change type filtering; {@link #enableLogging}
+     * is the one-call quiet-by-default setup.
+     */
+    public final LogSystem telemetryLogger(Telemetry telemetry) {
+        return manager.telemetryLogger(telemetry);
+    }
+
+    /**
+     * One-call logging setup, quiet by default: only WARN/ERROR (plus
+     * untagged events) reach {@code telemetry}. Call once in
+     * {@link #build()}: {@code enableLogging(telemetry)}.
+     */
+    public final LogSystem enableLogging(Telemetry telemetry) {
+        return manager.enableLogging(telemetry);
+    }
+
+    /** {@link #enableLogging(Telemetry)} with {@code types} opted in. */
+    public final LogSystem enableLogging(Telemetry telemetry, BAType... types) {
+        return manager.enableLogging(telemetry, types);
+    }
+
+    /** {@link #enableLogging(Telemetry, BAType...)} with optional crash capture. */
+    public final LogSystem enableLogging(
+            Telemetry telemetry, boolean crashCapture, BAType... types) {
+        return manager.enableLogging(telemetry, crashCapture, types);
+    }
+
+    /** Opts in to crash capture without touching log wiring. Idempotent. */
+    public final void installCrashCapture() {
+        manager.installCrashCapture();
+    }
+
+    /** Opts in to the FTCUtils daemon thread. Pair with {@link #stopDaemons}. */
+    public final void enableDaemons() {
+        manager.enableDaemons();
+    }
+
+    /** {@link #enableDaemons()} with an explicit daemon period in milliseconds. */
+    public final void enableDaemons(long periodMillis) {
+        manager.enableDaemons(periodMillis);
+    }
+
+    /** Stops the FTCUtils daemon thread. No-op if not running. */
+    public final void stopDaemons() {
+        manager.stopDaemons();
+    }
+
+    /** Whether the FTCUtils daemon thread is running. */
+    public final boolean daemonsRunning() {
+        return manager.daemonsRunning();
+    }
+
+    /**
+     * Opts in to the FTCUtils UtilDashboard and starts its server
+     * (default port 20373). Returns the dashboard; pair with
+     * {@link #stopDashboard()}. There is no auth on the dashboard.
+     */
+    public final UtilDashboard enableDashboard() {
+        return manager.enableDashboard();
+    }
+
+    /** Stops the shared UtilDashboard server, if it is running. */
+    public final void stopDashboard() {
+        manager.stopDashboard();
+    }
+
+    /** Logs the one-line session header for {@code opModeName}; returns its text. */
+    public final String logSessionHeader(String opModeName) {
+        return manager.logSessionHeader(opModeName);
+    }
+
+    /** The session-header text {@link #logSessionHeader} logs, without logging it. */
+    public final String sessionHeader(String opModeName) {
+        return manager.sessionHeader(opModeName);
+    }
+
+    /** The per-OpMode log file name for a session starting now. */
+    public final String sessionLogFileName(String opModeName) {
+        return manager.sessionLogFileName(opModeName);
+    }
+
+    /**
+     * Attaches a per-OpMode file log under {@code /sdcard/FIRST/}.
+     * Returns the sink to close at stop, or null if the file could not
+     * be opened. Opt-in only.
+     */
+    public final FileLogSystem enableFileLogging(String opModeName) {
+        return manager.enableFileLogging(opModeName);
+    }
+
+    /** {@link #enableFileLogging(String)} into a chosen directory. */
+    public final FileLogSystem enableFileLogging(String opModeName, File directory) {
+        return manager.enableFileLogging(opModeName, directory);
+    }
+
+    /**
+     * Extra work once per loop, after {@code tickAll()}.
      * The default does nothing. Telemetry is updated automatically after
      * this returns.
      */
@@ -181,7 +588,7 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
         try {
             onInit();
             build(manager);
-            manager.logSessionHeader(getClass().getSimpleName());
+            logSessionHeader(getClass().getSimpleName());
             runInitLoop(this::opModeInInit);
             waitForStart();
             runLoop(this::opModeIsActive);
@@ -255,9 +662,9 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
                 // Stop may have been pressed inside onStart: do not
                 // start machines (or tick) for a dead OpMode.
                 if (active.getAsBoolean()) {
-                    manager.startAll();
+                    startAll();
                     while (active.getAsBoolean()) {
-                        manager.tickAll();
+                        tickAll();
                         onLoop();
                         telemetry.update();
                     }
@@ -301,7 +708,7 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
                 getClass().getSimpleName() + " stopping");
         Throwable failure = null;
         try {
-            manager.invalidateAll();
+            invalidateAll();
         } catch (Throwable t) {
             failure = t;
         }
@@ -343,7 +750,7 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
         Logger.warn(BAType.FTC, "com.rmsftc.ftc: OpMode Interrupted",
                 getClass().getSimpleName() + " interrupt() called");
         try {
-            manager.invalidateAll();
+            invalidateAll();
         } finally {
             // Ask for the stop even if cleanup threw.
             requestOpModeStop();

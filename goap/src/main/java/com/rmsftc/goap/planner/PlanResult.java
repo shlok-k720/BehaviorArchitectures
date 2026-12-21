@@ -13,9 +13,9 @@ import java.util.Objects;
 
 /**
  * The outcome of planning, with the reason when there is no plan.
- * {@link IPlanner#plan} still returns just the action list (empty for
+ * {@link Planner#plan} still returns just the action list (empty for
  * "already satisfied" and for "no plan" alike); ask for a
- * {@code PlanResult} via {@link IPlanner#planWithDiagnostics} when you
+ * {@code PlanResult} via {@link Planner#planWithDiagnostics} when you
  * need to tell those apart or explain a failure:
  *
  * <pre>
@@ -59,7 +59,7 @@ public final class PlanResult {
         this.explanation = explanation;
     }
 
-    // ---- factories (also for custom IPlanner implementations) ----
+    // ---- factories (also for custom Planner implementations) ----
 
     public static PlanResult found(List<GoapAction> actions, double totalCost) {
         Objects.requireNonNull(actions, "actions must not be null");

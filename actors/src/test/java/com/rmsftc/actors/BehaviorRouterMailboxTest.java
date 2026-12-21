@@ -6,7 +6,7 @@ import com.rmsftc.actors.behavior.Behavior;
 import com.rmsftc.actors.behavior.FunctionalActor;
 import com.rmsftc.actors.core.Actor;
 import com.rmsftc.actors.core.ActorRef;
-import com.rmsftc.actors.core.ActorSystem;
+import com.rmsftc.actors.core.ActorSystemImpl;
 import com.rmsftc.actors.core.Actors;
 import com.rmsftc.actors.core.PriorityActor;
 import com.rmsftc.actors.mailbox.FifoMailbox;
@@ -57,7 +57,7 @@ class BehaviorRouterMailboxTest {
 
     @Test
     void behaviorTableDispatchesSubclassAndFallback() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<String> seen = new ArrayList<>();
         FunctionalActor<Msg> actor = FunctionalActor.of("table", b -> b
                 .on(Sub.class, (ctx, msg) -> seen.add("sub"))
@@ -71,7 +71,7 @@ class BehaviorRouterMailboxTest {
 
     @Test
     void behaviorFirstMatchingHandlerWins() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<String> seen = new ArrayList<>();
         ActorRef<Msg> ref = system.spawn(FunctionalActor.of("table", b -> b
                 .on(Msg.class, (ctx, msg) -> seen.add("base"))
@@ -83,7 +83,7 @@ class BehaviorRouterMailboxTest {
 
     @Test
     void behaviorNoHandlerIsAFailureNotACrash() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<String> seen = new ArrayList<>();
         ActorRef<Msg> ref = system.spawn(FunctionalActor.of("table", b -> b
                 .on(Sub.class, (ctx, msg) -> seen.add("sub"))));
@@ -97,7 +97,7 @@ class BehaviorRouterMailboxTest {
 
     @Test
     void behaviorContextPowers() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<String> seen = new ArrayList<>();
         List<String> kidSeen = new ArrayList<>();
         ActorRef<String>[] kid = new ActorRef[1];
@@ -133,7 +133,7 @@ class BehaviorRouterMailboxTest {
 
     @Test
     void behaviorContextStashUnstashAndStacked() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<String> seen = new ArrayList<>();
         boolean[] heldOnce = {false};
         ActorRef<String> ref = system.spawn(FunctionalActor.of("s", b -> b
@@ -167,7 +167,7 @@ class BehaviorRouterMailboxTest {
 
     @Test
     void routerRoundRobinBroadcastAndEmpty() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Recorder a = new Recorder("a");
         Recorder b = new Recorder("b");
         Router<String> router = new Router<>();
@@ -216,7 +216,7 @@ class BehaviorRouterMailboxTest {
 
     @Test
     void priorityActorProcessesHighPriorityFirst() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<Integer> seen = new ArrayList<>();
         PriorityActor<Integer> actor = new PriorityActor<Integer>(
                 "p", Comparator.naturalOrder()) {
@@ -235,7 +235,7 @@ class BehaviorRouterMailboxTest {
 
     @Test
     void customMailboxCanBeSwappedBeforeSpawn() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Recorder recorder = new Recorder("r");
         recorder.setMailbox(new PriorityMailbox<>(Comparator.comparingInt(String::length)));
         system.spawn(recorder);

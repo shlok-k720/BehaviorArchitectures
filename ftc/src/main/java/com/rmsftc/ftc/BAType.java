@@ -16,7 +16,7 @@ import com.rmsftc.utils.logger.LogType;
  * {@code wireLogging}/{@code enableLogging} enable both the BAType
  * value and its module type directly in Logger's filter.
  *
- * <p>Logging is quiet by default. {@code manager.enableLogging(telemetry)}
+ * <p>Logging is quiet by default. {@code enableLogging(telemetry)}
  * sends only WARN and ERROR events (from every type) plus untagged
  * {@code UTILITY} events to telemetry, so the driver station is not
  * flooded with lifecycle chatter. Pass the types you want to watch to
@@ -24,7 +24,7 @@ import com.rmsftc.utils.logger.LogType;
  *
  * <pre>
  * // Java and Kotlin alike:
- * manager.enableLogging(telemetry, BAType.CMD2, BAType.GOAP);
+ * enableLogging(telemetry, BAType.CMD2, BAType.GOAP);
  * </pre>
  */
 public enum BAType implements LogType {

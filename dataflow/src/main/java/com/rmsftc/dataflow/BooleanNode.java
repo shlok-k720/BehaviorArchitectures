@@ -27,7 +27,7 @@ public class BooleanNode extends Node<Boolean> {
         this(Dataflow.runtime(), compute);
     }
 
-    private BooleanNode(IDataflowRuntime runtime, BooleanSupplier compute) {
+    private BooleanNode(DataflowRuntime runtime, BooleanSupplier compute) {
         super(runtime);
         this.compute = Checks.nonNull(compute, "supplier");
     }
@@ -46,7 +46,7 @@ public class BooleanNode extends Node<Boolean> {
     }
 
     /** A source node on {@code runtime}; derived nodes stay on it. */
-    public static BooleanNode source(IDataflowRuntime runtime, BooleanSupplier supplier) {
+    public static BooleanNode source(DataflowRuntime runtime, BooleanSupplier supplier) {
         return new BooleanNode(runtime, supplier);
     }
 
@@ -55,7 +55,7 @@ public class BooleanNode extends Node<Boolean> {
     }
 
     /** A constant node on {@code runtime}. */
-    public static BooleanNode constant(IDataflowRuntime runtime, boolean value) {
+    public static BooleanNode constant(DataflowRuntime runtime, boolean value) {
         return new BooleanNode(runtime, () -> value);
     }
 

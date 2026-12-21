@@ -35,7 +35,7 @@ public class LongNode extends Node<Long> {
         this(Dataflow.runtime(), compute);
     }
 
-    private LongNode(IDataflowRuntime runtime, LongSupplier compute) {
+    private LongNode(DataflowRuntime runtime, LongSupplier compute) {
         super(runtime);
         this.compute = Checks.nonNull(compute, "supplier");
     }
@@ -54,7 +54,7 @@ public class LongNode extends Node<Long> {
     }
 
     /** A source node on {@code runtime}; derived nodes stay on it. */
-    public static LongNode source(IDataflowRuntime runtime, LongSupplier supplier) {
+    public static LongNode source(DataflowRuntime runtime, LongSupplier supplier) {
         return new LongNode(runtime, supplier);
     }
 
@@ -63,7 +63,7 @@ public class LongNode extends Node<Long> {
     }
 
     /** A constant node on {@code runtime}. */
-    public static LongNode constant(IDataflowRuntime runtime, long value) {
+    public static LongNode constant(DataflowRuntime runtime, long value) {
         return new LongNode(runtime, () -> value);
     }
 

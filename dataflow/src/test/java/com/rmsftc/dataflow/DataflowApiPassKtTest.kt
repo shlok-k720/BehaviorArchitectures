@@ -30,7 +30,7 @@ class DataflowApiPassKtTest {
         Dataflow.tick()
         assertEquals(1_500_000L, microNode.value)
 
-        val runtime = DataflowRuntime()
+        val runtime = DataflowRuntimeImpl()
         var raw = 3
         val isolated = intNode(runtime) { raw }
         assertSame(runtime, isolated.runtime())
@@ -45,7 +45,7 @@ class DataflowApiPassKtTest {
         assertTrue(constantNode(true).value)
         assertEquals(3, constantNode(3).value)
         assertEquals(4L, constantNode(4L).value)
-        val runtime = DataflowRuntime()
+        val runtime = DataflowRuntimeImpl()
         assertEquals(3, constantNode(runtime, 3).value)
         assertFalse(constantNode(runtime, false).value)
         assertEquals(4L, constantNode(runtime, 4L).value)
@@ -53,7 +53,7 @@ class DataflowApiPassKtTest {
 
     @Test
     fun `scalar arithmetic operators both sides`() {
-        val runtime = DataflowRuntime()
+        val runtime = DataflowRuntimeImpl()
         val power = constantNode(runtime, 0.4)
         assertEquals(0.5, (power + 0.1).value, 1e-9)
         assertEquals(0.3, (power - 0.1).value, 1e-9)
@@ -82,7 +82,7 @@ class DataflowApiPassKtTest {
 
     @Test
     fun `onChange fires and keeps node type`() {
-        val runtime = DataflowRuntime()
+        val runtime = DataflowRuntimeImpl()
         var raw = 1.0
         val seen = mutableListOf<Double>()
         val node: DoubleNode = node(runtime) { raw }
@@ -106,7 +106,7 @@ class DataflowApiPassKtTest {
 
     @Test
     fun `allOf anyOf and xor`() {
-        val runtime = DataflowRuntime()
+        val runtime = DataflowRuntimeImpl()
         val t = constantNode(runtime, true)
         val f = constantNode(runtime, false)
         assertTrue(allOf(t, t).value)
@@ -119,7 +119,7 @@ class DataflowApiPassKtTest {
 
     @Test
     fun `mapToDouble keeps operators in kotlin`() {
-        val runtime = DataflowRuntime()
+        val runtime = DataflowRuntimeImpl()
         val ticks = constantNode(runtime, 537)
         val revs = ticks.mapToDouble { it / 537.0 }
         assertEquals(1.0, revs.value, 1e-9)

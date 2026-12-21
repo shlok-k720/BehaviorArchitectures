@@ -1,9 +1,9 @@
 package com.rmsftc.cmd1
 
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.groups.SequentialCommandGroup
 import com.rmsftc.cmd1.scheduler.QueueScheduler
-import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.utils.logger.LogSystem
 import com.rmsftc.utils.logger.Logger
@@ -19,7 +19,7 @@ import java.util.function.BooleanSupplier
 class BoardCommand(
     private val results: List<Boolean> = listOf(false),
     vararg tokens: Any
-) : Command() {
+) : CommandImpl() {
     var sawBoard: Blackboard? = null
         private set
     var onStart: ((Blackboard) -> Unit)? = null
@@ -67,7 +67,7 @@ class BlackboardAndLoggingTest {
     @Test
     fun `scheduler shares its board with scheduled commands`() {
         val board = Blackboard()
-        val s = Scheduler(blackboard = board)
+        val s = SchedulerImpl(blackboard = board)
         var seenBySecond: String? = null
         val first = BoardCommand()
         first.onStart = { it.set("shared", "ready") }
@@ -85,7 +85,7 @@ class BlackboardAndLoggingTest {
     @Test
     fun `group children share the scheduler board`() {
         val board = Blackboard()
-        val s = Scheduler(blackboard = board)
+        val s = SchedulerImpl(blackboard = board)
         val child1 = BoardCommand()
         val child2 = BoardCommand()
         val group = SequentialCommandGroup(child1, child2)
@@ -97,7 +97,7 @@ class BlackboardAndLoggingTest {
 
     @Test
     fun `logging records schedule, finish, cancel and interrupt`() {
-        val s = Scheduler(isOpModeActive = BooleanSupplier { true })
+        val s = SchedulerImpl(isOpModeActive = BooleanSupplier { true })
         val instant = BoardCommand()
         instant.name = "instant"
         s.schedule(instant)

@@ -5,8 +5,8 @@ import com.rmsftc.cmd1.logging.LogType
 import com.rmsftc.cmd1.Captions
 
 import com.rmsftc.cmd1.ScheduleResult
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.Command
-import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.logging.Fault
 import com.rmsftc.cmd1.logging.Faults
@@ -17,7 +17,7 @@ import java.util.Queue
  * The simplest scheduler: a FIFO queue that runs one command at a time, in
  * order, until it finishes. No requirement conflicts are possible (only the
  * head command runs) and no default commands or triggers. Useful for
- * strictly sequential autonomous routines; use [Scheduler] for parallel
+ * strictly sequential autonomous routines; use [SchedulerImpl] for parallel
  * work.
  *
  * Because only one command runs at a time, nothing here ever conflicts, so
@@ -26,15 +26,15 @@ import java.util.Queue
  * elsewhere consistently. [cancelAll] ends suspended commands as
  * interrupted (unlike Ivy, which drops them silently).
  */
-class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : IScheduler {
+class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : Scheduler {
 
-    private val commandQueue: Queue<ICommand> = ArrayDeque()
-    private val suspended: ArrayDeque<ICommand> = ArrayDeque()
+    private val commandQueue: Queue<Command> = ArrayDeque()
+    private val suspended: ArrayDeque<Command> = ArrayDeque()
 
     /** The shared [Blackboard]: attached to every command this scheduler runs. */
     fun blackboard(): Blackboard = blackboard
 
-    override fun schedule(command: ICommand): ScheduleResult {
+    override fun schedule(command: Command): ScheduleResult {
         ComposedCommands.requireSchedulable(command)
         if (commandQueue.contains(command) || suspended.contains(command)) {
             Logger.warn(LogType.CMD1, 
@@ -47,7 +47,7 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
             )
             return ScheduleResult.ALREADY_RUNNING
         }
-        (command as? Command)?.attachBlackboard(blackboard)
+        (command as? CommandImpl)?.attachBlackboard(blackboard)
         commandQueue.add(command)
         Faults.clear(Fault.COMMAND_REJECTED)
         Logger.info(LogType.CMD1, Captions.CMD_SCHEDULED, "name=${command.name}")
@@ -72,7 +72,7 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
         }
     }
 
-    override fun cancel(command: ICommand) {
+    override fun cancel(command: Command) {
         // invalidate() is a no-op on a command that never started, so this
         // is safe for queued commands too.
         val wasQueued = commandQueue.remove(command) || suspended.remove(command)
@@ -87,10 +87,10 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : ISched
         suspended.toList().forEach { cancel(it) }
     }
 
-    override fun isScheduled(command: ICommand): Boolean =
+    override fun isScheduled(command: Command): Boolean =
         commandQueue.contains(command) || suspended.contains(command)
 
     /** All commands currently suspended (snapshot). Always empty in
      * practice: this scheduler never suspends commands. */
-    fun suspendedCommands(): List<ICommand> = suspended.toList()
+    fun suspendedCommands(): List<Command> = suspended.toList()
 }

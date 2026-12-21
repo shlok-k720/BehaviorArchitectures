@@ -3,7 +3,8 @@ package com.rmsftc.dataflow;
 import java.util.Map;
 
 /**
- * Static facade over a shared {@link DataflowRuntime}. Call {@link #tick()}
+ * Static facade over the shared {@link DataflowRuntime} instance
+ * ({@link DataflowRuntime#getInstance()}). Call {@link #tick()}
  * once per loop: it advances the tick counter (invalidating every node's
  * memoized value) and evaluates subscribed nodes, firing their consumers
  * when values change.
@@ -14,19 +15,19 @@ import java.util.Map;
  *
  * <p>Every node created without an explicit runtime belongs to this
  * shared runtime. For isolation (tests, a second graph), create a
- * {@link DataflowRuntime} and pass it to a factory overload, e.g.
+ * {@link DataflowRuntimeImpl} and pass it to a factory overload, e.g.
  * {@code Nodes.doubleSource(runtime, supplier)}; nodes derived from it
  * stay on that runtime, and ticking/resetting one runtime never touches
  * the other's graph.
  */
 public final class Dataflow {
-    private static final DataflowRuntime RUNTIME = new DataflowRuntime();
+    private static final DataflowRuntimeImpl RUNTIME = new DataflowRuntimeImpl();
 
     private Dataflow() {
     }
 
-    /** The shared runtime behind this facade. */
-    public static IDataflowRuntime runtime() {
+    /** The shared runtime behind this facade; same as {@link DataflowRuntime#getInstance()}. */
+    public static DataflowRuntime runtime() {
         return RUNTIME;
     }
 
@@ -49,7 +50,7 @@ public final class Dataflow {
      * named-node, and resetter registries so nothing is retained or ticked
      * after the OpMode stops. Build a fresh graph for the next run; do not
      * call this after building a graph you still want to tick.
-     * ArchitectureManager's {@code invalidateAll()} calls this for you.
+     * ArchitecturalOpMode's {@code invalidateAll()} calls this for you.
      */
     public static void reset() {
         RUNTIME.reset();

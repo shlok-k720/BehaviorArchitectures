@@ -15,48 +15,81 @@ dependencies {
 Replace `<version>` with a release tag, such as `v0.2.1`, after it has been
 built by JitPack. The `ftc` artifact brings in the other modules.
 
-## ArchitectureManager
+## ArchitecturalOpMode
 
-One entry point for all the architectures, in an OpMode:
+A `LinearOpMode` base class that runs everything — behavior trees,
+state machines, cmd1 commands, cmd2 streams, GOAP agents. Extend it,
+set up hardware in `onInit()`, and build the architectures in `build()`
+by calling the delegate methods on the OpMode directly (there is no
+manager to hold):
 
-```kotlin
-val manager = ArchitectureManager()
-
-val tree = manager.tree {
-    action("score") { NodeStatus.SUCCESS }
-}
-val machine = manager.stateMachine {
-    case("intake") {
-        onExecute { if (full) transitionTo("shoot") }
+```java
+@Autonomous
+public class MyAuto extends ArchitecturalOpMode {
+    @Override
+    protected void build() {
+        enableLogging(telemetry);
+        tree(b -> b.action("score", () -> NodeStatus.SUCCESS));
+        stateMachine(b -> b
+                .instant("go", () -> intake.start())
+                .waitMs("wait", 500)
+                .initial("go"));
+        commands(b -> b
+                .runOnce(() -> intake.start(), "intake")
+                .waitMs(500)
+                .runOnce(() -> shooter.fire(), "shooter"));
+        gamepad1Triggers().getA()
+                .onTrue(Commands.runOnce(() -> intake.start(), "intake"));
     }
 }
-manager.schedule(Commands.runOnce({ shooter.fire() }, "shooter"))
-
-// in start(): manager.startAll()
-// in the loop: manager.tickAll()
 ```
 
+Every utility is a direct method: `tree` / `stateMachine` / `commands`
+build and manage; `schedule` / `cancel` / `cancelAllCommands` run cmd1
+commands on the shared scheduler (`Scheduler.getInstance()` — the same
+one `Command.schedule()` routes to, ticked for you each loop);
+`scheduleStream` / `cancelStream` do the same for cmd2 streams on the
+cmd2 scheduler's `getInstance()`; `agent` / `removeAgent` / `agents`
+register GOAP agents; `blackboard()` / `scheduler()` / `trees()` /
+`machines()` expose the shared state; `startAll` / `tickAll` /
+`tickTrees` / `updateMachines` / `executeScheduler` / `invalidateAll` /
+`resetAll` / `resetAndInitialize` drive the lifecycle;
+`gamepadTriggers(gamepad)` / `gamepadStreamTriggers(gamepad)` (plus the
+`gamepad1Triggers()` / `gamepad2Triggers()` and stream twins) bind
+buttons; and the logging/dashboard/daemon/loop-stats methods
+(`enableLogging`, `wireLogging`, `wireFaults`, `telemetryLogger`,
+`enableFileLogging`, `installCrashCapture`, `enableDashboard` /
+`stopDashboard`, `enableDaemons` / `stopDaemons`, `lastLoopTimeMs`,
+...) are all there too.
+
 - One shared `Blackboard`: trees, machines, and scheduled commands all
-  read and write the same board.
-- One `Scheduler`: commands scheduled here get the shared board attached.
-- `tickAll()` ticks every tree, updates every machine, and executes the
-  scheduler. Trees start themselves on their first tick; machines need
-  `startAll()` once, in `start()`.
-- `commands { }` builds a command with `CommandsBuilder` and schedules it
-  in one step; use `CommandsBuilder` directly plus `schedule()` to build
-  one and schedule it later.
-- `resetAndInitialize()` clears everything and starts fresh with a new
-  board; `invalidateAll()` / `resetAll()` abort or reset everything.
-- `telemetryLogger(telemetry)` writes every log line (tree, machine, and
-  command events) to OpMode telemetry. Only one telemetry logger is
-  attached at a time — calling it again replaces the previous one instead
-  of doubling output. `enableLogging(telemetry)` is the one-call version:
-  it also routes every module's log hook into the same logger.
-- `gamepadTriggers(gamepad)` / `gamepadStreamTriggers(gamepad)` give
-  button and analog-threshold triggers over a gamepad, for cmd1 commands
-  and cmd2 streams respectively:
-  `manager.gamepadTriggers(gamepad1).getA().onTrue(...)`,
-  `manager.gamepadTriggers(gamepad1).leftTrigger(0.5).whileTrue(...)`.
+  read and write the same board (it is the shared scheduler's board).
+- One shared cmd1 `Scheduler` (`Scheduler.getInstance()`) and the
+  shared cmd2 stream scheduler: commands/streams scheduled here get
+  ticked by the loop. Do not tick either scheduler (or actors/dataflow)
+  yourself as well, or everything advances twice per loop.
+- Trees start themselves on their first tick; machines are started by
+  the base class after `onStart()`. Commands built with `commands(...)`
+  in `build()` are scheduled immediately and start on the first loop
+  tick.
+- `telemetryLogger(telemetry)` writes every log line to OpMode
+  telemetry (only one attached at a time; calling again replaces it).
+  `enableLogging(telemetry)` is the one-call quiet-by-default version;
+  opt module types in with `enableLogging(telemetry, BAType.CMD2)`.
+- `runOpMode()` is final: `onInit()`, `build()`, init loop,
+  `waitForStart()`, `onStart()`, `startAll()`, then `tickAll()` +
+  `onLoop()` + telemetry update per loop, and `invalidateAll()` +
+  `onStop()` at the end (even on stop-during-init or an exception).
+  Call `interrupt()` to abort everything and end the run early.
+- `resetAndInitialize()` clears the built trees/machines/agents and
+  resets the shared schedulers in place; the shared blackboard is not
+  replaced, so its values persist.
+
+`ArchitectureManager` still exists as the implementation behind these
+delegates, but it is deprecated for OpMode code — use the direct
+methods. (A default-constructed manager uses `Scheduler.getInstance()`;
+passing a custom clock or active-supplier gives it its own
+`SchedulerImpl` and board, for tests and isolated drivers.)
 
 ## Builders
 
@@ -77,28 +110,28 @@ val cmd = commands {
         runOnce("drive") { drive.stop() }
     }
 }
-manager.schedule(cmd)
+schedule(cmd) // in ArchitecturalOpMode.build()
 ```
 
 ```java
-// Java — the manager's plain names take Java lambdas directly
-ReactiveSelectorNode tree = manager.tree(b -> b
+// Java — in an ArchitecturalOpMode, the plain names take Java lambdas directly
+ReactiveSelectorNode tree = tree(b -> b
         .action("score", () -> NodeStatus.SUCCESS));
-StateMachine machine = manager.stateMachine(b -> b
+StateMachine machine = stateMachine(b -> b
         .instant("go", () -> intake.start())
         .waitMs("wait", 500));
-Command cmd = manager.commands(b -> b
+CommandImpl cmd = commands(b -> b
         .runOnce(() -> intake.start(), "intake")
         .waitMs(500));
 // Standalone builders work the same way:
 ReactiveSelectorNode tree2 = Trees.JavaBuilder.rootTree(board, root -> ...);
 StateMachine machine2 = StateMachines.JavaBuilder.stateMachine(b -> b.waitMs(State.of("wait"), 500));
 // Build a standalone command without scheduling it:
-Command auto = CommandsBuilder.build(b -> b
+CommandImpl auto = CommandsBuilder.build(b -> b
         .runOnce(() -> intake.start(), "intake")
         .waitMs(500)
         .runOnce(() -> shooter.fire(), "shooter"));
-manager.schedule(auto);
+schedule(auto); // in ArchitecturalOpMode.build()
 ```
 
 The standalone Kotlin `commands { }` and Java
@@ -111,43 +144,11 @@ first: `runEnd("shooter", run = { shooter.spin() }) { shooter.stop() }`,
 `startRun("drive", start = { drive.start() }) { drive.update() }`.
 Existing action-first calls and Java overloads remain supported.
 
-Build through the manager when the tree, machine, or command should share
-the manager's board and be ticked by `tickAll()` — `manager.commands { }`
-builds a command with `CommandsBuilder` and schedules it in one step.
-
-## ArchitecturalOpMode
-
-A `LinearOpMode` base class that runs everything through one
-`ArchitectureManager`. Extend it, set up hardware in `onInit()`, and build
-the architectures in `build()`:
-
-```java
-@Autonomous
-public class MyAuto extends ArchitecturalOpMode {
-    @Override
-    protected void build() {
-        manager.enableLogging(telemetry);
-        manager.commands(b -> b
-                .runOnce(() -> intake.start(), "intake")
-                .waitMs(500)
-                .runOnce(() -> shooter.fire(), "shooter"));
-        gamepad1Triggers().getA()
-                .onTrue(Commands.runOnce(() -> intake.start(), "intake"));
-    }
-}
-```
-
-`build()` is the no-arg hook (the manager is the `manager` field);
-`build(ArchitectureManager)` is the same hook with the manager passed
-in — override either one. `gamepad1Triggers()` / `gamepad2Triggers()`
-(and the `...StreamTriggers()` cmd2 twins) bind gamepad buttons to
-commands/streams.
-
-`runOpMode()` is final: it calls `onInit()`, then `build()`, then
-`waitForStart()`, then `manager.startAll()`, then loops `tickAll()` (plus
-`onLoop()` and a telemetry update) while the OpMode is active, and calls
-`onStop()` at the end, which invalidates everything. Call `interrupt()` to
-abort everything and end the run early.
+Build through the OpMode delegates when the tree, machine, or command
+should share the shared board and be ticked by `tickAll()` —
+`commands(...)` builds a command with `CommandsBuilder` and schedules
+it in one step. Standalone builders only build; nothing runs until you
+schedule/tick the result yourself.
 
 ## ArchitectureConverter
 
@@ -155,12 +156,18 @@ Switch between architectures — a machine as a command, a command as a
 case, a tree as a command, and so on:
 
 ```kotlin
-val command = ArchitectureConverter.toCommand(machine)   // StateMachine -> Command
+val command = ArchitectureConverter.toCommand(machine)   // StateMachine -> CommandImpl
 val case = ArchitectureConverter.toCase(command, State.of("run"))  // Command -> Case
 val node = ArchitectureConverter.toNode(machine, board)   // StateMachine -> BehaviorNode
-val agentCmd = ArchitectureConverter.toCommand(agent)    // GoapAgent -> cmd1 Command
+val agentCmd = ArchitectureConverter.toCommand(agent)    // GoapAgent -> cmd1 CommandImpl
 val stream = ArchitectureConverter.toStream(command)     // cmd1 Command -> cmd2 Stream
-val wrapped = ArchitectureConverter.toCommand(stream)    // cmd2 Stream -> cmd1 Command
+val wrapped = ArchitectureConverter.toCommand(stream)    // cmd2 Stream -> cmd1 CommandImpl
+
+// Interface/implementation names: Command/Scheduler/GoapAgent/
+// DataflowRuntime/ActorSystem/Planner are the interfaces;
+// CommandImpl/SchedulerImpl/GoapAgentImpl/DataflowRuntimeImpl/
+// ActorSystemImpl/AStarPlanner are the implementations you construct
+// (e.g. GoapAgentImpl(sense, goal, actions), DataflowRuntimeImpl()).
 ```
 
 See the converter's docs for the rules: a converted thing runs inline

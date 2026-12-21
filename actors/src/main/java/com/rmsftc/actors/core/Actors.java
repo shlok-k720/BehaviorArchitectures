@@ -8,8 +8,9 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Static facade over a shared {@link ActorSystem}, for the common case of
- * one runtime per OpMode. For isolation, use {@link ActorSystem} directly.
+ * Static facade over the shared {@link ActorSystem} instance
+ * ({@link ActorSystem#getInstance()}), for the common case of one
+ * runtime per OpMode. For isolation, use {@link ActorSystemImpl} directly.
  *
  * <pre>
  * Actors.spawn(shooter);
@@ -18,13 +19,13 @@ import java.util.function.Consumer;
  * </pre>
  */
 public final class Actors {
-    private static final ActorSystem SYSTEM = new ActorSystem();
+    private static final ActorSystemImpl SYSTEM = new ActorSystemImpl();
 
     private Actors() {
     }
 
-    /** The shared system behind this facade. */
-    public static IActorSystem system() {
+    /** The shared system behind this facade; same as {@link ActorSystem#getInstance()}. */
+    public static ActorSystem system() {
         return SYSTEM;
     }
 

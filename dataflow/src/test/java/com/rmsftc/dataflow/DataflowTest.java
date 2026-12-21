@@ -60,6 +60,7 @@ class DataflowTest {
         long before = Dataflow.tickId();
         Dataflow.tick();
         assertEquals(before + 1, Dataflow.tickId());
+        assertSame(Dataflow.runtime(), DataflowRuntime.getInstance());
         assertSame(Dataflow.runtime(), Nodes.doubleSource(() -> 1).runtime());
         assertSame(Dataflow.runtime(), Node.constant("x").runtime());
     }

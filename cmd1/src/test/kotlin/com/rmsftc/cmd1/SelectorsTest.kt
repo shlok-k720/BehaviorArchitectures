@@ -1,11 +1,11 @@
 package com.rmsftc.cmd1
 
 import com.rmsftc.cmd1.cmd.Commands
-import com.rmsftc.cmd1.cmd.ICommand
+import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.forking.ProxyCommand
 import com.rmsftc.cmd1.cmd.forking.ScheduleCommand
 import com.rmsftc.cmd1.cmd.selectors.DeferredCommand
-import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import java.util.EnumMap
 import java.util.function.BooleanSupplier
 import java.util.function.Supplier
@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class SelectorsTest {
-    private fun scheduler() = Scheduler()
+    private fun scheduler() = SchedulerImpl()
 
     @Test
     fun `either runs the true branch when the selector is true`() {
@@ -101,7 +101,7 @@ class SelectorsTest {
     fun `match runs the command for the selected enum value`() {
         val s = scheduler()
         val ran = ArrayList<String>()
-        val commands = EnumMap<AutoMode, ICommand>(AutoMode::class.java)
+        val commands = EnumMap<AutoMode, Command>(AutoMode::class.java)
         commands[AutoMode.SCORE] = Commands.runOnce(Runnable { ran.add("score") })
         commands[AutoMode.PARK] = Commands.runOnce(Runnable { ran.add("park") })
         val cmd = Commands.match(commands, Supplier { AutoMode.SCORE })

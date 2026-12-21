@@ -7,7 +7,7 @@ package com.rmsftc.ftc;
  * are by value, not by parsing strings.
  *
  * <p>Each standalone module raises its own {@code logging.Fault};
- * {@code manager.enableLogging(telemetry)} (or {@code wireLogging()}
+ * {@code enableLogging(telemetry)} (or {@code wireLogging()}
  * / {@code wireFaults()}) maps them onto these values in the
  * {@link Faults} registry. Read the registry as one telemetry line:
  *

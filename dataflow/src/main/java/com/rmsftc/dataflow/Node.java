@@ -17,7 +17,7 @@ import java.util.function.ToLongFunction;
  * Reading a node with {@link #get()} pulls its dependencies in order;
  * each node computes at most once per tick.
  *
- * <p>Every node belongs to exactly one {@link IDataflowRuntime}: the
+ * <p>Every node belongs to exactly one {@link DataflowRuntime}: the
  * shared static {@link Dataflow} runtime by default, or the runtime
  * passed to a factory overload such as
  * {@code Nodes.doubleSource(runtime, supplier)}. Derived nodes
@@ -27,7 +27,7 @@ import java.util.function.ToLongFunction;
  * graph was built on, not the static facade, for an isolated graph.
  */
 public abstract class Node<T> {
-    private final IDataflowRuntime runtime;
+    private final DataflowRuntime runtime;
     private long computedAtTick = -1;
     private T value;
     private final List<Consumer<T>> subscribers = new ArrayList<>();
@@ -41,12 +41,12 @@ public abstract class Node<T> {
     }
 
     /** A node on {@code runtime} (for isolated graphs; see class docs). */
-    protected Node(IDataflowRuntime runtime) {
+    protected Node(DataflowRuntime runtime) {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
     }
 
     /** The runtime this node ticks, subscribes, and resets with. */
-    public final IDataflowRuntime runtime() {
+    public final DataflowRuntime runtime() {
         return runtime;
     }
 
@@ -78,7 +78,7 @@ public abstract class Node<T> {
     }
 
     /** A source node on {@code runtime}; see the class docs on isolation. */
-    public static <T> Node<T> source(IDataflowRuntime runtime, Supplier<T> supplier) {
+    public static <T> Node<T> source(DataflowRuntime runtime, Supplier<T> supplier) {
         Objects.requireNonNull(supplier, "supplier");
         return new Node<T>(runtime) {
             @Override
@@ -94,7 +94,7 @@ public abstract class Node<T> {
     }
 
     /** A constant node on {@code runtime}. */
-    public static <T> Node<T> constant(IDataflowRuntime runtime, T value) {
+    public static <T> Node<T> constant(DataflowRuntime runtime, T value) {
         return source(runtime, () -> value);
     }
 
@@ -276,7 +276,7 @@ public abstract class Node<T> {
         if (other.runtime != runtime) {
             throw new IllegalArgumentException(
                     "cannot combine dataflow nodes from different runtimes; "
-                            + "build the whole graph on one IDataflowRuntime");
+                            + "build the whole graph on one DataflowRuntime");
         }
     }
 

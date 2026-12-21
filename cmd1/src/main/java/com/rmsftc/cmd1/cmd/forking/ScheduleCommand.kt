@@ -1,9 +1,9 @@
 package com.rmsftc.cmd1.cmd.forking
 
 import com.rmsftc.cmd1.EndCondition
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.Command
-import com.rmsftc.cmd1.cmd.ICommand
-import com.rmsftc.cmd1.scheduler.IScheduler
+import com.rmsftc.cmd1.scheduler.Scheduler
 
 /**
  * Fire-and-forget: schedules [command] and finishes immediately (WPILib
@@ -12,9 +12,9 @@ import com.rmsftc.cmd1.scheduler.IScheduler
  * the inner command ends.
  */
 class ScheduleCommand(
-    private val command: ICommand,
-    private val scheduler: IScheduler = IScheduler.instance
-) : Command() {
+    private val command: Command,
+    private val scheduler: Scheduler = Scheduler.instance
+) : CommandImpl() {
     override fun start() {
         scheduler.schedule(command)
     }

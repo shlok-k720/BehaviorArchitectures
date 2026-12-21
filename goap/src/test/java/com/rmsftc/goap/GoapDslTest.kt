@@ -1,6 +1,6 @@
 package com.rmsftc.goap
 
-import com.rmsftc.goap.agent.GoapAgent
+import com.rmsftc.goap.agent.GoapAgentImpl
 import com.rmsftc.goap.core.Fact
 import com.rmsftc.goap.planner.AStarPlanner
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -72,7 +72,7 @@ class GoapDslTest {
         assertEquals(3, plan.size)
         assertEquals("shoot", plan[2].name)
 
-        val agent = GoapAgent(
+        val agent = GoapAgentImpl(
             { worldState { HAS to has; AT_SPEED to speed; SCORED to scored } },
             listOf(goal), listOf(collect, spinUp, shoot)
         )

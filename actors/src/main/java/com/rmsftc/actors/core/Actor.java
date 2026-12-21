@@ -5,7 +5,7 @@ import com.rmsftc.actors.logging.LogType;
 import com.rmsftc.actors.logging.Fault;
 import com.rmsftc.actors.logging.Faults;
 import com.rmsftc.actors.mailbox.FifoMailbox;
-import com.rmsftc.actors.mailbox.IMailbox;
+import com.rmsftc.actors.mailbox.Mailbox;
 import com.rmsftc.actors.messaging.TimerHandle;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
 import java.util.ArrayDeque;
@@ -51,8 +51,8 @@ import java.util.function.Consumer;
  */
 public abstract class Actor<M> {
     private final String name;
-    private IMailbox<M> mailbox = new FifoMailbox<>();
-    private ActorSystem system;
+    private Mailbox<M> mailbox = new FifoMailbox<>();
+    private ActorSystemImpl system;
     private final Deque<M> stash = new ArrayDeque<>();
     private final Deque<Consumer<M>> behaviors = new ArrayDeque<>();
     private final List<TimerEntry> timers = new ArrayList<>();
@@ -244,7 +244,7 @@ public abstract class Actor<M> {
     }
 
     /** Replaces the mailbox (e.g. with a PriorityMailbox). Call before spawn. */
-    public final void setMailbox(IMailbox<M> mailbox) {
+    public final void setMailbox(Mailbox<M> mailbox) {
         this.mailbox = Validate.requireNonNull("mailbox", mailbox,
                 "pass a mailbox, e.g. setMailbox(new PriorityMailbox<>(...)) before spawn");
     }
@@ -256,7 +256,7 @@ public abstract class Actor<M> {
      * runs again on the next tick. Children spawned before the parent
      * are spawned into this system now.
      */
-    void attach(ActorSystem system) {
+    void attach(ActorSystemImpl system) {
         boolean wasStopped = stopped;
         this.system = system;
         stopped = false;
@@ -276,7 +276,7 @@ public abstract class Actor<M> {
      * across two runtimes. Spawn the actor first; {@link #spawnChild}
      * is the one operation allowed before spawn, and it defers.
      */
-    ActorSystem system() {
+    ActorSystemImpl system() {
         if (system == null) {
             throw new IllegalStateException(
                     "actor '" + name + "' was never spawned; spawn it before use");

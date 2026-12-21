@@ -1,4 +1,9 @@
+@file:Suppress("DEPRECATION")
+
 package com.rmsftc.ftc
+
+// ArchitectureManager is deprecated for OpMode code (use
+// ArchitecturalOpMode delegates); these tests exercise it directly.
 
 import com.rmsftc.actors.core.Actors
 import com.rmsftc.bttree.NodeStatus
@@ -8,9 +13,10 @@ import com.rmsftc.cmd2.frp.Streams
 import com.rmsftc.cmd2.behavior.CommandLifecycle
 import com.rmsftc.cmd2.requirements.Token
 import com.rmsftc.cmd2.scheduler.Scheduler
-import com.rmsftc.dataflow.DataflowRuntime
+import com.rmsftc.dataflow.DataflowRuntimeImpl
 import com.rmsftc.dataflow.Nodes
 import com.rmsftc.goap.agent.GoapAgent
+import com.rmsftc.goap.agent.GoapAgentImpl
 import com.rmsftc.goap.core.WorldState
 import com.rmsftc.utils.blackboard.Blackboard
 import org.junit.jupiter.api.AfterEach
@@ -99,7 +105,7 @@ class ArchitectureConverterStreamTest {
 
     @Test
     fun `fromNode ticks its runtime and finishes when done`() {
-        val runtime = DataflowRuntime()
+        val runtime = DataflowRuntimeImpl()
         var raw = 1.0
         val output = Nodes.doubleSource(runtime) { raw }
         val seen = mutableListOf<Double>()
@@ -129,8 +135,8 @@ class ArchitectureConverterStreamTest {
 
     @Test
     fun `fromNode rejects nodes from different runtimes`() {
-        val output = Nodes.doubleSource(DataflowRuntime()) { 1.0 }
-        val done = Nodes.booleanSource(DataflowRuntime()) { true }
+        val output = Nodes.doubleSource(DataflowRuntimeImpl()) { 1.0 }
+        val done = Nodes.booleanSource(DataflowRuntimeImpl()) { true }
         assertThrows(IllegalArgumentException::class.java) {
             ArchitectureConverter.fromNode(output, done)
         }
@@ -138,7 +144,7 @@ class ArchitectureConverterStreamTest {
 
     @Test
     fun `runNode writes output to sink every tick`() {
-        val runtime = DataflowRuntime()
+        val runtime = DataflowRuntimeImpl()
         var raw = 1.0
         val output = Nodes.doubleSource(runtime) { raw }
         val seen = mutableListOf<Double>()
@@ -173,7 +179,7 @@ class ArchitectureConverterStreamTest {
     }
 
     private fun countingAgent(counter: IntArray): GoapAgent =
-        GoapAgent(
+        GoapAgentImpl(
             Supplier {
                 counter[0]++
                 WorldState.empty()

@@ -1,365 +1,79 @@
 package com.rmsftc.cmd1.scheduler
 
-import com.rmsftc.utils.logger.Logger
-import com.rmsftc.cmd1.logging.LogType
-import com.rmsftc.cmd1.Captions
-
-import com.rmsftc.cmd1.BlockedBehavior
-import com.rmsftc.cmd1.ConflictBehavior
-import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.ScheduleResult
 import com.rmsftc.cmd1.cmd.Command
-import com.rmsftc.cmd1.cmd.ICommand
 import com.rmsftc.cmd1.trigger.Trigger
-import com.rmsftc.utils.blackboard.Blackboard
-import com.rmsftc.cmd1.logging.Fault
-import com.rmsftc.cmd1.logging.Faults
-import java.util.ArrayDeque
-import java.util.function.BooleanSupplier
-import com.rmsftc.utils.Clock
 
 /**
- * The scheduler. Runs commands in parallel, one tick per [execute] call:
+ * Runs commands. The OpMode loop calls [execute] once per loop; commands are
+ * added with [schedule] and removed with [cancel] (or run to completion).
  *
- * 1. Trigger polling (bindings schedule/cancel commands).
- * 2. Each running command's `execute()`; finished commands are removed.
- * 3. Queued commands are promoted when their requirements free up
- *    (priority is re-checked on every retry).
- * 4. Suspended commands resume when their requirements are free.
- *
- * Requirements are untyped tokens (Ivy-style): any object, usually a string
- * naming a mechanism or the mechanism itself. No two running commands may
- * hold the same token.
- *
- * Conflict rule (WPILib v2 + Ivy hybrid): scheduling is decided by integer
- * [ICommand.priority] first — a higher-priority holder blocks the incoming
- * command, a lower-priority holder is interrupted. At equal priority the
- * *running* command's [InterruptionBehavior]
- * decides: `CANCEL_SELF` (default) ends it, `CANCEL_INCOMING` rejects the
- * newcomer, and `SUSPEND_SELF` suspends it (it resumes automatically,
- * without restarting, once its requirements are free). The incoming
- * command's [ConflictBehavior] can instead reject it (`CANCEL`) or queue
- * it until its requirements are free (`QUEUE`); the default `OVERRIDE`
- * takes over as described above. A holder with `CANCEL_INCOMING` rejects
- * the newcomer regardless of its conflict behavior. A rejected command
- * with [BlockedBehavior.QUEUE] is parked and retried every tick instead
- * of dropped.
- *
- * [cancelAll] and [reset] end suspended commands as interrupted (unlike
- * Ivy, which drops them silently), so their cleanup always runs.
- *
- * @param clock nanosecond clock, injected for tests (defaults to
- *   `System.nanoTime()`). Used by triggers' debounce.
- * @param isOpModeActive whether the OpMode is active; commands that do not
- *   run when disabled are cancelled while it is false. The OpMode sets this.
+ * The shared default scheduler is [getInstance] (Java) / [instance]
+ * (Kotlin); create a `new SchedulerImpl()` for tests so they do not share
+ * state with the OpMode.
  */
-class Scheduler @JvmOverloads constructor(
-    private val clock: Clock = Clock.SYSTEM,
-    private val isOpModeActive: BooleanSupplier = BooleanSupplier { true },
-    private val blackboard: Blackboard = Blackboard()
-) : IScheduler {
+interface Scheduler {
+    /** Schedules [command], resolving requirement conflicts. Never silent:
+     * the result says what happened. */
+    fun schedule(command: Command): ScheduleResult
 
-    private val running = LinkedHashSet<ICommand>()
-    private val queued = ArrayDeque<ICommand>()
-    private val suspended = ArrayDeque<ICommand>()
-    /** Queued by [ConflictBehavior.QUEUE]: these wait for their
-     * requirements to be fully free instead of interrupting equal-priority
-     * holders on promotion. */
-    private val conflictQueued = HashSet<ICommand>()
-    private val requirements = HashMap<Any, ICommand>()
-    private val triggers = ArrayList<Trigger>()
-    private val listeners = ArrayList<SchedulerEventListener>()
+    /** Runs one tick: trigger polling, scheduled commands, queue promotion. */
+    fun execute()
 
-    override fun schedule(command: ICommand): ScheduleResult {
-        ComposedCommands.requireSchedulable(command)
-        if (running.contains(command) || queued.contains(command) ||
-            suspended.contains(command)
-        ) {
-            return rejected(command, ScheduleResult.ALREADY_RUNNING)
-        }
-        if (!isOpModeActive.asBoolean && !command.runsWhenDisabled) {
-            return rejected(command, ScheduleResult.REJECTED_WHILE_DISABLED)
-        }
-        val holders = conflictingHolders(command)
-        if (holders.isEmpty()) {
-            start(command)
-            return ScheduleResult.SCHEDULED
-        }
-        val incomingPriority = command.priority
-        if (holders.any { it.priority > incomingPriority }) {
-            return parkOrReject(command, ScheduleResult.BLOCKED_BY_HIGHER_PRIORITY, holders)
-        }
-        if (holders.any {
-                it.priority == incomingPriority &&
-                    it.interruptionBehavior == InterruptionBehavior.CANCEL_INCOMING
-            }
-        ) {
-            return parkOrReject(command, ScheduleResult.REJECTED_BY_RUNNING_COMMAND, holders)
-        }
-        if (holders.any { it.priority == incomingPriority }) {
-            when (command.conflictBehavior) {
-                ConflictBehavior.CANCEL ->
-                    return rejected(
-                        command,
-                        ScheduleResult.REJECTED_BY_RUNNING_COMMAND,
-                        holders
-                    )
-                ConflictBehavior.QUEUE -> {
-                    queued.add(command)
-                    conflictQueued.add(command)
-                    Logger.info(LogType.CMD1, 
-                        Captions.CMD_QUEUED,
-                        "name=${command.name},reason=conflict," +
-                            "holders=${holders.joinToString(",") { it.name }}"
-                    )
-                    return ScheduleResult.QUEUED
-                }
-                ConflictBehavior.OVERRIDE -> {}
-            }
-        }
-        // Every holder is lower priority, or equal priority and willing to
-        // be interrupted: end them all and schedule the newcomer.
-        holders.toList().forEach { interrupt(it) }
-        start(command)
-        return ScheduleResult.SCHEDULED
-    }
+    /** Cancels [command] if it is running (its `end(INTERRUPTED)` runs).
+     * A merely queued command is dropped without `end()` ever running. */
+    fun cancel(command: Command)
 
-    override fun execute() {
-        if (!isOpModeActive.asBoolean) {
-            // Cancel commands that may not run while disabled; the rest keep
-            // running below.
-            running.filter { !it.runsWhenDisabled }.toList().forEach { cancel(it) }
-            suspended.filter { !it.runsWhenDisabled }.toList().forEach { cancel(it) }
-        }
-        triggers.toList().forEach { it.poll() }
-        // Run a snapshot: commands may schedule/cancel others mid-tick.
-        running.toList().forEach { command ->
-            if (command !in running) return@forEach
-            val stillRunning = try {
-                command.execute()
-            } catch (t: Throwable) {
-                Logger.error(LogType.CMD1, 
-                    Captions.CMD_ERROR,
-                    "name=${command.name},error=$t"
-                )
-                throw t
-            }
-            if (!stillRunning && command in running) {
-                finish(command)
-            }
-        }
-        promoteQueued()
-        resumeSuspended()
-    }
+    /** Cancels every running command and drops the queue. */
+    fun cancelAll()
 
-    override fun cancel(command: ICommand) {
-        if (running.remove(command)) {
-            releaseRequirements(command)
-            command.invalidate()
-            Logger.info(LogType.CMD1, Captions.CMD_CANCELLED, "name=${command.name}")
-            listeners.forEach { it.onCancelled(command) }
-        } else if (suspended.remove(command)) {
-            // Suspended commands end as interrupted so cleanup runs.
-            command.invalidate()
-            Logger.info(LogType.CMD1, Captions.CMD_CANCELLED, "name=${command.name}")
-            listeners.forEach { it.onCancelled(command) }
-        } else if (queued.remove(command)) {
-            conflictQueued.remove(command)
-            // Never started: drop it without ever calling end().
-            Logger.info(LogType.CMD1, Captions.CMD_CANCELLED, "name=${command.name},queued=true")
-        }
-    }
+    /** Whether [command] is currently running or queued. */
+    fun isScheduled(command: Command): Boolean
 
-    override fun cancelAll() {
-        running.toList().forEach { cancel(it) }
-        suspended.toList().forEach { cancel(it) }
-        queued.toList().forEach { cancel(it) }
-    }
+    /** The running command that currently holds [token], or null. */
+    fun requiring(token: Any): Command? = null
 
-    override fun isScheduled(command: ICommand): Boolean =
-        running.contains(command) || queued.contains(command) ||
-            suspended.contains(command)
+    /** Registers [trigger] for polling on every tick. */
+    fun addTrigger(trigger: Trigger) {}
 
-    override fun requiring(token: Any): ICommand? = requirements[token]
+    /** Registers a lifecycle-event listener. */
+    fun addEventListener(listener: SchedulerEventListener) {}
 
-    override fun addTrigger(trigger: Trigger) {
-        if (!triggers.contains(trigger)) {
-            triggers.add(trigger)
-        }
-    }
-
-    override fun addEventListener(listener: SchedulerEventListener) {
-        listeners.add(listener)
-    }
-
-    override fun reset() {
+    /** Cancels everything (same as [cancelAll]). */
+    fun reset() {
         cancelAll()
-        triggers.clear()
     }
 
-    /** The shared [Blackboard]: attached to every command this scheduler runs. */
-    fun blackboard(): Blackboard = blackboard
+    companion object {
+        /**
+         * The default scheduler, shared by OpMode code. Reach it with
+         * `Scheduler.getInstance()` (Java) or `Scheduler.instance`
+         * (Kotlin) — both return this same scheduler.
+         *
+         * WARNING: nothing in this library ticks the default scheduler.
+         * [Trigger], `ProxyCommand`, `ScheduleCommand`, and
+         * [Command.schedule] / [Command.cancel] / [Command.isScheduled]
+         * all route to this instance, so a command scheduled that way
+         * will never execute unless the OpMode itself ticks this same
+         * instance — `Scheduler.getInstance().execute()` (Kotlin:
+         * `Scheduler.instance.execute()`) once per loop. Ticking a
+         * different scheduler does not run commands scheduled here.
+         * Prefer an `ArchitectureManager`'s scheduler (ticked by the
+         * manager) or an explicit `SchedulerImpl` you execute yourself.
+         */
+        // @JvmField, not a plain val: a property getter would be
+        // getInstance() on the JVM and clash with getInstance() below.
+        @JvmField
+        val instance: Scheduler = SchedulerImpl()
 
-    /** The clock this scheduler was built with (triggers use it). */
-    fun clock(): Clock = clock
-
-    /** All commands currently running (snapshot). */
-    fun runningCommands(): Set<ICommand> = running.toSet()
-
-    /** All commands currently parked in the queue (snapshot). */
-    fun queuedCommands(): List<ICommand> = queued.toList()
-
-    /** All commands currently suspended, waiting for their requirements to
-     * free up (snapshot). */
-    fun suspendedCommands(): List<ICommand> = suspended.toList()
-
-    private fun conflictingHolders(command: ICommand): Set<ICommand> {
-        val holders = LinkedHashSet<ICommand>()
-        for (requirement in command.requirements) {
-            requirements[requirement]?.let { holders.add(it) }
-        }
-        return holders
-    }
-
-    private fun parkOrReject(
-        command: ICommand,
-        reason: ScheduleResult,
-        holders: Set<ICommand>
-    ): ScheduleResult {
-        return if (command.blockedBehavior == BlockedBehavior.QUEUE) {
-            queued.add(command)
-            Logger.info(LogType.CMD1, 
-                Captions.CMD_QUEUED,
-                "name=${command.name},reason=$reason," +
-                    "holders=${holders.joinToString(",") { it.name }}"
-            )
-            ScheduleResult.QUEUED
-        } else {
-            rejected(command, reason, holders)
-        }
-    }
-
-    /** Logs a refused schedule at WARN and returns [reason] unchanged. */
-    private fun rejected(
-        command: ICommand,
-        reason: ScheduleResult,
-        holders: Set<ICommand> = emptySet()
-    ): ScheduleResult {
-        val holderText = if (holders.isEmpty()) {
-            ""
-        } else {
-            ",holders=${holders.joinToString(",") { it.name }}"
-        }
-        Logger.warn(LogType.CMD1, 
-            Captions.CMD_REJECTED,
-            "name=${command.name},reason=$reason$holderText"
-        )
-        Faults.raise(
-            Fault.COMMAND_REJECTED,
-            "name=${command.name},reason=$reason$holderText"
-        )
-        return reason
-    }
-
-    private fun start(command: ICommand) {
-        (command as? Command)?.attachBlackboard(blackboard)
-        running.add(command)
-        for (requirement in command.requirements) {
-            requirements[requirement] = command
-        }
-        Faults.clear(Fault.COMMAND_REJECTED)
-        Logger.info(LogType.CMD1, Captions.CMD_SCHEDULED, "name=${command.name}")
-        listeners.forEach { it.onScheduled(command) }
-    }
-
-    /** Ends [command] as interrupted and frees its requirements, or
-     * suspends it if it asked for [InterruptionBehavior.SUSPEND_SELF]. */
-    private fun interrupt(command: ICommand) {
-        running.remove(command)
-        releaseRequirements(command)
-        if (command.interruptionBehavior == InterruptionBehavior.SUSPEND_SELF) {
-            command.suspend()
-            suspended.add(command)
-            Logger.info(LogType.CMD1, Captions.CMD_SUSPENDED, "name=${command.name}")
-            listeners.forEach { it.onSuspended(command) }
-        } else {
-            command.invalidate()
-            Logger.info(LogType.CMD1, Captions.CMD_INTERRUPTED, "name=${command.name}")
-            listeners.forEach { it.onInterrupted(command) }
-        }
-    }
-
-    /** Resumes suspended commands whose requirements are now free. They
-     * execute again from the next tick, without restarting. */
-    private fun resumeSuspended() {
-        if (suspended.isEmpty()) return
-        val iterator = suspended.iterator()
-        while (iterator.hasNext()) {
-            val command = iterator.next()
-            if (!isOpModeActive.asBoolean && !command.runsWhenDisabled) {
-                continue
-            }
-            if (conflictingHolders(command).isEmpty()) {
-                iterator.remove()
-                running.add(command)
-                for (requirement in command.requirements) {
-                    requirements[requirement] = command
-                }
-                Logger.info(LogType.CMD1, Captions.CMD_RESUMED, "name=${command.name}")
-                listeners.forEach { it.onResumed(command) }
-            }
-        }
-    }
-
-    /** Removes a naturally finished [command] and frees its requirements. */
-    private fun finish(command: ICommand) {
-        running.remove(command)
-        releaseRequirements(command)
-        Logger.info(LogType.CMD1, Captions.CMD_FINISHED, "name=${command.name}")
-        listeners.forEach { it.onFinished(command) }
-    }
-
-    private fun releaseRequirements(command: ICommand) {
-        for (requirement in command.requirements) {
-            if (requirements[requirement] === command) {
-                requirements.remove(requirement)
-            }
-        }
-    }
-
-    /** Moves queued commands whose requirements are free (and whose priority
-     * still wins) into the running set. */
-    private fun promoteQueued() {
-        if (queued.isEmpty()) return
-        val iterator = queued.iterator()
-        while (iterator.hasNext()) {
-            val command = iterator.next()
-            if (!isOpModeActive.asBoolean && !command.runsWhenDisabled) {
-                iterator.remove()
-                conflictQueued.remove(command)
-                Logger.warn(LogType.CMD1, 
-                    Captions.CMD_CANCELLED,
-                    "name=${command.name},queued=true,reason=disabled"
-                )
-                continue
-            }
-            val holders = conflictingHolders(command)
-            val blocked =
-                holders.any { it.priority > command.priority } ||
-                    holders.any {
-                        it.priority == command.priority &&
-                            it.interruptionBehavior == InterruptionBehavior.CANCEL_INCOMING
-                    } ||
-                    // Conflict-queued commands wait for equal-priority
-                    // holders to finish instead of interrupting them.
-                    (command in conflictQueued &&
-                        holders.any { it.priority >= command.priority })
-            if (!blocked) {
-                holders.toList().forEach { interrupt(it) }
-                iterator.remove()
-                conflictQueued.remove(command)
-                start(command)
-            }
-        }
+        /**
+         * The default scheduler — the same object as [instance]. This is
+         * the Java-friendly spelling: `Scheduler.getInstance()`. The
+         * OpMode must tick it once per loop
+         * (`Scheduler.getInstance().execute()`); see the warning on
+         * [instance].
+         */
+        @JvmStatic
+        fun getInstance(): Scheduler = instance
     }
 }

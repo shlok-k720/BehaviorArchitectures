@@ -3,7 +3,7 @@ package com.rmsftc.actors;
 import com.rmsftc.utils.logger.Logger;
 import com.rmsftc.actors.core.Actor;
 import com.rmsftc.actors.core.ActorRef;
-import com.rmsftc.actors.core.ActorSystem;
+import com.rmsftc.actors.core.ActorSystemImpl;
 import com.rmsftc.actors.core.Actors;
 import com.rmsftc.actors.messaging.AskHandle;
 import com.rmsftc.actors.messaging.TimerHandle;
@@ -93,7 +93,7 @@ class ActorLifecycleTest {
 
     @Test
     void lifecycleStartTickStop() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter counter = new Counter("c");
         ActorRef<String> ref = system.spawn(counter);
         assertEquals("c", ref.getName());
@@ -119,7 +119,7 @@ class ActorLifecycleTest {
 
     @Test
     void stoppedActorRespawns() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter counter = new Counter("c");
         system.spawn(counter);
         counter.ref().tell("a");
@@ -139,8 +139,8 @@ class ActorLifecycleTest {
 
     @Test
     void respawnIntoAnotherSystem() {
-        ActorSystem first = new ActorSystem();
-        ActorSystem second = new ActorSystem();
+        ActorSystemImpl first = new ActorSystemImpl();
+        ActorSystemImpl second = new ActorSystemImpl();
         Counter counter = new Counter("c");
         first.spawn(counter);
         first.stop(counter);
@@ -154,7 +154,7 @@ class ActorLifecycleTest {
 
     @Test
     void messageBudgetLimitsPerTick() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter counter = new Counter("c");
         system.spawn(counter);
         system.setMessageBudget(2);
@@ -172,7 +172,7 @@ class ActorLifecycleTest {
 
     @Test
     void becomeStackedAndUnbecome() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter counter = new Counter("c");
         system.spawn(counter);
         counter.becomeStacked(m -> counter.seen.add("stacked:" + m));
@@ -193,7 +193,7 @@ class ActorLifecycleTest {
 
     @Test
     void stashAndUnstashAllOrder() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter counter = new Counter("c");
         system.spawn(counter);
         counter.ref().tell("hold");
@@ -207,7 +207,7 @@ class ActorLifecycleTest {
 
     @Test
     void timersOncePeriodicAndCancel() throws Exception {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter counter = new Counter("c");
         system.spawn(counter);
         counter.scheduleOnce(0, "now");
@@ -234,7 +234,7 @@ class ActorLifecycleTest {
 
     @Test
     void timerScheduledInsideHandlerFiresNextTick() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter counter = new Counter("c");
         system.spawn(counter);
         counter.ref().tell("arm");
@@ -246,7 +246,7 @@ class ActorLifecycleTest {
 
     @Test
     void askRepliesAndAskStoppedGoesToDeadLetters() throws Exception {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Actor<Query> answerer = new Actor<Query>("answerer") {
             @Override
             protected void receive(Query query) {
@@ -280,7 +280,7 @@ class ActorLifecycleTest {
 
     @Test
     void resumeStrategyDropsFailingMessageAndContinues() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter counter = new Counter("c");
         system.spawn(counter);
         counter.ref().tell("a");
@@ -296,7 +296,7 @@ class ActorLifecycleTest {
 
     @Test
     void restartStrategyClearsMailboxAndRestarts() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter counter = new Counter("c");
         counter.strategy = SupervisionStrategy.RESTART;
         system.spawn(counter);
@@ -314,7 +314,7 @@ class ActorLifecycleTest {
 
     @Test
     void stopStrategyStopsAndDeadLettersPendingAndLaterMail() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter counter = new Counter("c");
         counter.strategy = SupervisionStrategy.STOP;
         system.spawn(counter);
@@ -339,7 +339,7 @@ class ActorLifecycleTest {
 
     @Test
     void throwingOnTickIsCountedAndMailStillRuns() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter counter = new Counter("c");
         counter.throwOnTick = true;
         system.spawn(counter);
@@ -352,7 +352,7 @@ class ActorLifecycleTest {
 
     @Test
     void spawnChildBeforeParentSpawnedDefersToParentSystem() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter parent = new Counter("parent");
         Counter child = new Counter("child");
         ActorRef<String> childRef = parent.spawnChild(child); // parent unspawned
@@ -369,7 +369,7 @@ class ActorLifecycleTest {
 
     @Test
     void spawnChildAfterSpawnAndStopWithParent() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Counter parent = new Counter("parent");
         system.spawn(parent);
         Counter child = new Counter("child");

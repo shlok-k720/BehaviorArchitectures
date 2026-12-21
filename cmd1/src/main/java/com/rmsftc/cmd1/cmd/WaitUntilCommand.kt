@@ -4,7 +4,7 @@ import com.rmsftc.cmd1.EndCondition
 import java.util.function.BooleanSupplier
 
 /** Finishes as soon as [condition] becomes true. */
-class WaitUntilCommand(private val condition: BooleanSupplier) : Command() {
+class WaitUntilCommand(private val condition: BooleanSupplier) : CommandImpl() {
     override fun start() {}
 
     override fun loop() {}

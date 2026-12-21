@@ -1,6 +1,6 @@
 package com.rmsftc.cmd1.scheduler
 
-import com.rmsftc.cmd1.cmd.ICommand
+import com.rmsftc.cmd1.cmd.Command
 
 /**
  * Observes scheduler lifecycle events (WPILib v3's `SchedulerEvent` idea,
@@ -9,24 +9,24 @@ import com.rmsftc.cmd1.cmd.ICommand
  */
 interface SchedulerEventListener {
     /** A command was accepted and started running. */
-    fun onScheduled(command: ICommand) {}
+    fun onScheduled(command: Command) {}
 
     /** A command finished on its own. */
-    fun onFinished(command: ICommand) {}
+    fun onFinished(command: Command) {}
 
     /** A running command was ended because another command took its
      * requirements (a conflict loss). Explicit cancels report through
      * [onCancelled] instead. */
-    fun onInterrupted(command: ICommand) {}
+    fun onInterrupted(command: Command) {}
 
     /** A command was explicitly cancelled through [Scheduler.cancel]. */
-    fun onCancelled(command: ICommand) {}
+    fun onCancelled(command: Command) {}
 
     /** A running command was suspended after losing a requirement conflict
      * (its interruption behavior is
      * [com.rmsftc.cmd1.InterruptionBehavior.SUSPEND_SELF]). */
-    fun onSuspended(command: ICommand) {}
+    fun onSuspended(command: Command) {}
 
     /** A suspended command resumed because its requirements freed up. */
-    fun onResumed(command: ICommand) {}
+    fun onResumed(command: Command) {}
 }

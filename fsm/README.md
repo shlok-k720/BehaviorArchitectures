@@ -124,7 +124,7 @@ cases. Logging is a no-op until a `LogSystem` is attached — see FTCUtils.
 
 The builders live in the `ftc` module, under `com.rmsftc.ftc.StateMachines`
 (and the top-level `com.rmsftc.ftc.stateMachine` function for the Kotlin
-DSL). Or build through `ArchitectureManager.stateMachine(...)`, which manages
+DSL). Or build through `ArchitecturalOpMode.stateMachine(...)`, which manages
 the machine and shares one blackboard with your trees and commands.
 
 Java:

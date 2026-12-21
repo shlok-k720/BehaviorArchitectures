@@ -46,7 +46,7 @@ Every `BehaviorNode` returns one of three statuses:
 
 Call `tree.tick()` once per OpMode loop. A node runs its start callback once for an activation, its tick callback on every loop while active, and its end callback when it finishes or is invalidated.
 
-The builders live in the `ftc` module, under `com.rmsftc.ftc.Trees` — this artifact holds the nodes only. Or build through `ArchitectureManager.tree(...)`, which manages the tree and shares one blackboard with your machines and commands.
+The builders live in the `ftc` module, under `com.rmsftc.ftc.Trees` — this artifact holds the nodes only. Or build through `ArchitecturalOpMode.tree(...)`, which manages the tree and shares one blackboard with your machines and commands.
 
 ### Kotlin DSL
 

@@ -1,4 +1,9 @@
+@file:Suppress("DEPRECATION")
+
 package com.rmsftc.ftc
+
+// ArchitectureManager is deprecated for OpMode code (use
+// ArchitecturalOpMode delegates); these tests exercise it directly.
 
 import com.rmsftc.actors.core.Actors
 import com.rmsftc.bttree.NodeStatus
@@ -15,6 +20,7 @@ import com.rmsftc.dataflow.Nodes
 import com.rmsftc.fsm.Case
 import com.rmsftc.fsm.State
 import com.rmsftc.goap.agent.GoapAgent
+import com.rmsftc.goap.agent.GoapAgentImpl
 import com.rmsftc.goap.core.WorldState
 import com.rmsftc.utils.logger.Logger
 import org.junit.jupiter.api.AfterEach
@@ -40,7 +46,7 @@ class ArchitectureManagerStreamTest {
     }
 
     private fun countingAgent(counter: IntArray): GoapAgent =
-        GoapAgent(
+        GoapAgentImpl(
             Supplier {
                 counter[0]++
                 WorldState.empty()

@@ -3,13 +3,13 @@ package com.rmsftc.cmd1
 import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.ScheduleResult
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd1.cmd.NotifierCommand
 import com.rmsftc.cmd1.cmd.decorators.CallbackCommand
 import com.rmsftc.cmd1.cmd.decorators.RepeatCommand
 import com.rmsftc.cmd1.cmd.decorators.RetryCommand
-import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import com.rmsftc.cmd1.trigger.Trigger
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -25,7 +25,7 @@ import java.util.function.IntSupplier
 class NewCommandsTest {
     /** A command that finishes on its first tick every attempt, and reports
      * success once it has been attempted [succeedOnAttempt] times. */
-    private class AttemptCommand(private val succeedOnAttempt: Int) : Command() {
+    private class AttemptCommand(private val succeedOnAttempt: Int) : CommandImpl() {
         var attempts = 0
             private set
         var ends = 0
@@ -44,7 +44,7 @@ class NewCommandsTest {
         }
     }
 
-    private fun runUntilDone(s: Scheduler, command: Command, maxTicks: Int = 50) {
+    private fun runUntilDone(s: SchedulerImpl, command: CommandImpl, maxTicks: Int = 50) {
         var ticks = 0
         while (s.isScheduled(command) && ticks < maxTicks) {
             s.execute()
@@ -56,7 +56,7 @@ class NewCommandsTest {
 
     @Test
     fun `retry succeeds on the second attempt`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val attempt = AttemptCommand(succeedOnAttempt = 2)
         val retry = attempt.retryUntil(BooleanSupplier { attempt.succeeded }, 3)
         s.schedule(retry)
@@ -68,7 +68,7 @@ class NewCommandsTest {
 
     @Test
     fun `retry exhaustion runs 1 + maxRetries attempts and finishes`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val attempt = AttemptCommand(succeedOnAttempt = Int.MAX_VALUE)
         val retry = RetryCommand(attempt, BooleanSupplier { false }, 2)
         s.schedule(retry)
@@ -79,7 +79,7 @@ class NewCommandsTest {
 
     @Test
     fun `retry with a different retry command runs it for retries`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val first = AttemptCommand(succeedOnAttempt = Int.MAX_VALUE)
         val second = AttemptCommand(succeedOnAttempt = 1)
         val retry = first.retryWith(second, BooleanSupplier { second.succeeded }, 1)
@@ -100,7 +100,7 @@ class NewCommandsTest {
 
     @Test
     fun `interrupting retry mid-attempt ends the child once`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val child = RunForeverCommand()
         val retry = child.retryUntil(BooleanSupplier { false }, 2)
         s.schedule(retry)
@@ -114,7 +114,7 @@ class NewCommandsTest {
 
     @Test
     fun `perpetual never finishes and does not restart the child`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val child = TestCommand(listOf(false))
         val perpetual = child.perpetually()
         s.schedule(perpetual)
@@ -132,7 +132,7 @@ class NewCommandsTest {
 
     @Test
     fun `callback fires once when its condition becomes true`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val wrapped = RunForeverCommand()
         var condition = false
         var fired = 0
@@ -154,7 +154,7 @@ class NewCommandsTest {
 
     @Test
     fun `callback when-command schedules it once`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         var condition = false
         var ran = 0
         val callback = CallbackCommand(
@@ -176,7 +176,7 @@ class NewCommandsTest {
 
     @Test
     fun `repeat times runs exactly that many cycles`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val child = TestCommand(listOf(false))
         val repeat = child.repeatedly(3)
         s.schedule(repeat)
@@ -187,7 +187,7 @@ class NewCommandsTest {
 
     @Test
     fun `repeat until stops after a cycle once the condition is true`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val child = TestCommand(listOf(false))
         val repeat = child.repeatedly(BooleanSupplier { child.starts >= 2 })
         s.schedule(repeat)
@@ -198,7 +198,7 @@ class NewCommandsTest {
 
     @Test
     fun `repeat dynamic count is read at start`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val child = TestCommand(listOf(false))
         val repeat = RepeatCommand(child, IntSupplier { 2 })
         s.schedule(repeat)
@@ -209,7 +209,7 @@ class NewCommandsTest {
 
     @Test
     fun `repeat dynamic count of zero finishes without running`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val child = TestCommand(listOf(false))
         val repeat = RepeatCommand(child, IntSupplier { 0 })
         s.schedule(repeat)
@@ -230,7 +230,7 @@ class NewCommandsTest {
 
     @Test
     fun `notifier runs repeatedly and stops after cancel`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val count = AtomicInteger(0)
         val latch = CountDownLatch(3)
         val notifier = NotifierCommand(
@@ -253,7 +253,7 @@ class NewCommandsTest {
 
     @Test
     fun `onInterrupt runs its callback on cancel`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         var fired = 0
         val command = Commands.onInterrupt(Runnable { fired++ })
         s.schedule(command)
@@ -267,7 +267,7 @@ class NewCommandsTest {
 
     @Test
     fun `afterTime waits before running`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         var ran = false
         val command = Commands.runOnce(Runnable { ran = true }).afterTime(30)
         s.schedule(command)
@@ -281,7 +281,7 @@ class NewCommandsTest {
 
     @Test
     fun `thenWait runs first, then waits`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         var ran = false
         val command = Commands.runOnce(Runnable { ran = true }).thenWait(30)
         s.schedule(command)
@@ -298,7 +298,7 @@ class NewCommandsTest {
     @Test
     fun `multiPress fires on two presses inside the window`() {
         val clock = FakeClock()
-        val s = Scheduler(clock = clock)
+        val s = SchedulerImpl(clock = clock)
         var value = false
         var count = 0
         Trigger(BooleanSupplier { value }, s, clock)
@@ -317,7 +317,7 @@ class NewCommandsTest {
     @Test
     fun `multiPress does not fire when presses are outside the window`() {
         val clock = FakeClock()
-        val s = Scheduler(clock = clock)
+        val s = SchedulerImpl(clock = clock)
         var value = false
         var count = 0
         Trigger(BooleanSupplier { value }, s, clock)
@@ -342,7 +342,7 @@ class NewCommandsTest {
 
     @Test
     fun `ifTrue keeps its rising-edge behavior`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         var value = false
         var count = 0
         Trigger(BooleanSupplier { value }, s)
@@ -359,7 +359,7 @@ class NewCommandsTest {
 
     @Test
     fun `whileTrueContinuous is level-triggered and restarts a finished command`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         var value = false
         var count = 0
         Trigger(BooleanSupplier { value }, s)
@@ -381,7 +381,7 @@ class NewCommandsTest {
 
     @Test
     fun `await finishes when the inner command finishes`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         var ran = false
         val inner = Commands.runOnce(Runnable { ran = true })
         val await = Commands.await(inner, s)
@@ -394,7 +394,7 @@ class NewCommandsTest {
 
     @Test
     fun `interrupting await does not cancel the inner command`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val inner = RunForeverCommand()
         val await = Commands.await(inner, s)
         s.schedule(await)
@@ -413,7 +413,7 @@ class NewCommandsTest {
     private class RecordingCommand(
         private val finishAfterLoops: Int = Int.MAX_VALUE,
         vararg tokens: Any
-    ) : Command() {
+    ) : CommandImpl() {
         var starts = 0
             private set
         var loops = 0
@@ -440,7 +440,7 @@ class NewCommandsTest {
 
     @Test
     fun `suspended command resumes without restarting`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val holder = RecordingCommand(tokens = arrayOf("arm"))
         holder.interruptionBehavior = InterruptionBehavior.SUSPEND_SELF
         val incoming = RunForeverCommand("arm")
@@ -471,7 +471,7 @@ class NewCommandsTest {
 
     @Test
     fun `cancel while suspended ends interrupted`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val holder = RecordingCommand(tokens = arrayOf("arm"))
         holder.interruptionBehavior = InterruptionBehavior.SUSPEND_SELF
         val incoming = RunForeverCommand("arm")
@@ -492,7 +492,7 @@ class NewCommandsTest {
 
     @Test
     fun `cancelAll ends suspended commands interrupted`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val holder = RecordingCommand(tokens = arrayOf("arm"))
         holder.interruptionBehavior = InterruptionBehavior.SUSPEND_SELF
         s.schedule(holder)
@@ -508,7 +508,7 @@ class NewCommandsTest {
 
     @Test
     fun `group suspends and resumes mid-sequence`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val first = RecordingCommand(finishAfterLoops = 3, tokens = arrayOf("arm"))
         var secondRan = false
         val group = Commands.sequence(
@@ -536,7 +536,7 @@ class NewCommandsTest {
 
     @Test
     fun `conflict CANCEL rejects the incoming command`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val holder = RunForeverCommand("arm")
         val incoming = RunForeverCommand("arm")
             .withConflictBehavior(ConflictBehavior.CANCEL)
@@ -553,7 +553,7 @@ class NewCommandsTest {
 
     @Test
     fun `conflict QUEUE waits and starts when requirements free`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val holder = RunForeverCommand("arm")
         val incomingInner = RunForeverCommand("arm")
         val incoming = incomingInner
@@ -575,7 +575,7 @@ class NewCommandsTest {
 
     @Test
     fun `conflict OVERRIDE is the default and takes over`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val holder = RunForeverCommand("arm")
         val incoming = RunForeverCommand("arm")
         assertEquals(ConflictBehavior.OVERRIDE, incoming.conflictBehavior)
@@ -593,7 +593,7 @@ class NewCommandsTest {
 
     @Test
     fun `CANCEL_INCOMING holder rejects regardless of conflict behavior`() {
-        val s = Scheduler()
+        val s = SchedulerImpl()
         val holder = RunForeverCommand("arm")
         holder.interruptionBehavior = InterruptionBehavior.CANCEL_INCOMING
         val incoming = RunForeverCommand("arm")

@@ -12,7 +12,7 @@ class StartEndCommand(
     private val onStart: Runnable,
     private val onEnd: Runnable,
     vararg tokens: Any
-) : Command() {
+) : CommandImpl() {
     init {
         addRequirements(*tokens)
     }

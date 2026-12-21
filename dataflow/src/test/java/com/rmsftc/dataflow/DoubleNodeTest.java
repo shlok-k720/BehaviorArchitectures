@@ -14,13 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Every {@link DoubleNode} operator, on isolated runtimes. */
 class DoubleNodeTest {
 
-    private static DoubleNode source(DataflowRuntime runtime, double[] raw) {
+    private static DoubleNode source(DataflowRuntimeImpl runtime, double[] raw) {
         return Nodes.doubleSource(runtime, () -> raw[0]);
     }
 
     @Test
     void sourceConstantAndNamedKeepType() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         double[] raw = {2.5};
         DoubleNode node = source(runtime, raw);
         assertEquals(2.5, node.getAsDouble(), 0.001);
@@ -33,7 +33,7 @@ class DoubleNodeTest {
 
     @Test
     void mapCombinePlusMinusTimesClamp() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         DoubleNode a = DoubleNode.constant(runtime, 10);
         DoubleNode b = DoubleNode.constant(runtime, 4);
         assertEquals(11, a.mapDouble(v -> v + 1).getAsDouble(), 0.001);
@@ -49,7 +49,7 @@ class DoubleNodeTest {
 
     @Test
     void comparisonsAndWithin() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         double[] raw = {10};
         DoubleNode node = source(runtime, raw);
         assertTrue(node.greaterThan(9).getAsBoolean());
@@ -66,7 +66,7 @@ class DoubleNodeTest {
 
     @Test
     void lowPassSmoothsAndResets() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         double[] raw = {0};
         DoubleNode smooth = source(runtime, raw).lowPass(0.5);
         runtime.tick();
@@ -83,7 +83,7 @@ class DoubleNodeTest {
 
     @Test
     void lowPassAlphaOneFollowsInput() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         double[] raw = {3};
         DoubleNode node = source(runtime, raw).lowPass(1.0);
         runtime.tick();
@@ -95,7 +95,7 @@ class DoubleNodeTest {
 
     @Test
     void rateLimitCapsMovement() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         double[] raw = {0};
         // 1 unit/sec: between two immediate ticks almost no movement allowed.
         DoubleNode limited = source(runtime, raw).rateLimit(1.0);
@@ -110,7 +110,7 @@ class DoubleNodeTest {
 
     @Test
     void rateLimitWithHugeRateFollowsInput() throws InterruptedException {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         double[] raw = {0};
         DoubleNode limited = source(runtime, raw).rateLimit(1e9);
         runtime.tick();
@@ -123,7 +123,7 @@ class DoubleNodeTest {
 
     @Test
     void pidProportionalTerm() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         DoubleNode setpoint = DoubleNode.constant(runtime, 100);
         DoubleNode measurement = DoubleNode.constant(runtime, 90);
         DoubleNode output = setpoint.pid(measurement, 0.5, 0, 0);
@@ -134,7 +134,7 @@ class DoubleNodeTest {
 
     @Test
     void pidAtSetpointIsZero() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         DoubleNode output = DoubleNode.constant(runtime, 50)
                 .pid(DoubleNode.constant(runtime, 50), 1, 0, 0);
         runtime.tick();
@@ -143,7 +143,7 @@ class DoubleNodeTest {
 
     @Test
     void movingAverageOverWindow() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         double[] raw = {10};
         DoubleNode average = source(runtime, raw).movingAverage(2);
         runtime.tick();
@@ -158,7 +158,7 @@ class DoubleNodeTest {
 
     @Test
     void movingAverageResets() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         double[] raw = {10};
         DoubleNode average = source(runtime, raw).movingAverage(3);
         runtime.tick();
@@ -173,7 +173,7 @@ class DoubleNodeTest {
 
     @Test
     void holdFreezesWhileHeld() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         double[] raw = {1};
         boolean[] hold = {false};
         DoubleNode node = source(runtime, raw)
@@ -191,7 +191,7 @@ class DoubleNodeTest {
 
     @Test
     void subscribeDoubleFiresOnChange() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         double[] raw = {1};
         List<Double> seen = new ArrayList<>();
         DoubleNode node = source(runtime, raw);

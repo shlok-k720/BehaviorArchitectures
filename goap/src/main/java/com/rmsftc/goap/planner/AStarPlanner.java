@@ -22,7 +22,7 @@ import java.util.PriorityQueue;
  * unreachable goal names the missing fact no action produces, and an
  * over-cap goal reports the cheapest cost found.
  */
-public final class AStarPlanner implements IPlanner {
+public final class AStarPlanner implements Planner {
     @Override
     public List<GoapAction> plan(WorldState start, WorldState goal,
                                  List<GoapAction> actions) {

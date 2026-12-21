@@ -1,7 +1,7 @@
 package com.rmsftc.actors;
 
 import com.rmsftc.actors.core.Actor;
-import com.rmsftc.actors.core.ActorSystem;
+import com.rmsftc.actors.core.ActorSystemImpl;
 import com.rmsftc.actors.core.Actors;
 import com.rmsftc.actors.supervision.SupervisionStrategy;
 import com.rmsftc.actors.supervision.Supervisor;
@@ -45,7 +45,7 @@ class SupervisorTest {
         Actors.reset();
     }
 
-    private static Supervisor<String> supervisorWith(ActorSystem system,
+    private static Supervisor<String> supervisorWith(ActorSystemImpl system,
                                                      List<Child> created,
                                                      String childName) {
         Supervisor<String> supervisor = Supervisor.create("robot");
@@ -60,7 +60,7 @@ class SupervisorTest {
 
     @Test
     void routesTellAndBroadcast() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<Child> shooters = new ArrayList<>();
         List<Child> intakes = new ArrayList<>();
         Supervisor<String> supervisor = Supervisor.create("robot");
@@ -89,7 +89,7 @@ class SupervisorTest {
 
     @Test
     void superviseBeforeSpawnStartsChildrenInSupervisorSystem() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<Child> created = new ArrayList<>();
         Supervisor<String> supervisor = Supervisor.create("robot");
         supervisor.supervise("shooter", () -> {
@@ -108,7 +108,7 @@ class SupervisorTest {
 
     @Test
     void unknownChildTellGoesToDeadLetters() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Supervisor<String> supervisor = supervisorWith(system, new ArrayList<>(), "shooter");
         supervisor.tell("nope", "hi");
         system.tick();
@@ -120,7 +120,7 @@ class SupervisorTest {
 
     @Test
     void unknownChildRestartGoesToDeadLetters() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         Supervisor<String> supervisor = supervisorWith(system, new ArrayList<>(), "shooter");
         supervisor.restart("nope");
         system.tick();
@@ -132,7 +132,7 @@ class SupervisorTest {
 
     @Test
     void autoRestartOnTickWithoutSupervisorMessages() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<Child> created = new ArrayList<>();
         Supervisor<String> supervisor = Supervisor.create("robot");
         supervisor.supervise("shooter", () -> {
@@ -159,7 +159,7 @@ class SupervisorTest {
 
     @Test
     void autoRestartOffLeavesChildStoppedUntilManualRestart() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<Child> created = new ArrayList<>();
         Supervisor<String> supervisor = Supervisor.create("robot");
         supervisor.setAutoRestart(false);
@@ -184,7 +184,7 @@ class SupervisorTest {
 
     @Test
     void manualRestartRecreatesFreshChild() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<Child> created = new ArrayList<>();
         Supervisor<String> supervisor = supervisorWith(system, created, "shooter");
         supervisor.tell("shooter", "spin");
@@ -202,7 +202,7 @@ class SupervisorTest {
 
     @Test
     void restartUsesOwnSystemNotGlobal() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<Child> created = new ArrayList<>();
         Supervisor<String> supervisor = supervisorWith(system, created, "shooter");
         supervisor.restart("shooter");
@@ -215,7 +215,7 @@ class SupervisorTest {
 
     @Test
     void duplicateSuperviseStopsAndReplacesOldChild() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<Child> first = new ArrayList<>();
         List<Child> second = new ArrayList<>();
         Supervisor<String> supervisor = supervisorWith(system, first, "shooter");
@@ -235,7 +235,7 @@ class SupervisorTest {
 
     @Test
     void duplicateSuperviseBeforeSpawnStopsPendingChild() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<Child> first = new ArrayList<>();
         List<Child> second = new ArrayList<>();
         Supervisor<String> supervisor = Supervisor.create("robot");
@@ -257,7 +257,7 @@ class SupervisorTest {
 
     @Test
     void superviseBehaviorTableOverload() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<String> seen = new ArrayList<>();
         Supervisor<String> supervisor = Supervisor.create("robot");
         supervisor.supervise("shooter",
@@ -271,7 +271,7 @@ class SupervisorTest {
 
     @Test
     void stoppingSupervisorStopsChildrenAndDoesNotResurrect() {
-        ActorSystem system = new ActorSystem();
+        ActorSystemImpl system = new ActorSystemImpl();
         List<Child> created = new ArrayList<>();
         Supervisor<String> supervisor = supervisorWith(system, created, "shooter");
         system.stop(supervisor);

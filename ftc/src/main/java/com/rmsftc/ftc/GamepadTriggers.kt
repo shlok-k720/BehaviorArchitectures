@@ -1,7 +1,7 @@
 package com.rmsftc.ftc
 
 import com.qualcomm.robotcore.hardware.Gamepad
-import com.rmsftc.cmd1.scheduler.IScheduler
+import com.rmsftc.cmd1.scheduler.Scheduler
 import com.rmsftc.cmd1.trigger.Trigger
 import com.rmsftc.utils.Clock
 import java.util.function.BooleanSupplier
@@ -10,10 +10,10 @@ import com.rmsftc.cmd2.trigger.Trigger as StreamTrigger
 
 /**
  * cmd1 [Trigger]s over one FTC [Gamepad]'s buttons and analog triggers.
- * Get one from [ArchitectureManager.gamepadTriggers] (or
- * `gamepad1Triggers()` / `gamepad2Triggers()` in an
- * [ArchitecturalOpMode]); bindings schedule on the manager's scheduler,
- * which [ArchitectureManager.tickAll] polls once per loop.
+ * Get one from `gamepad1Triggers()` / `gamepad2Triggers()` in an
+ * [ArchitecturalOpMode] (or `gamepadTriggers(gamepad)` for any pad);
+ * bindings schedule on the shared cmd1 scheduler, which the OpMode's
+ * `tickAll()` polls once per loop.
  *
  * ```
  * // Java
@@ -33,7 +33,7 @@ import com.rmsftc.cmd2.trigger.Trigger as StreamTrigger
  */
 class GamepadTriggers internal constructor(
     private val gamepad: Gamepad,
-    private val scheduler: IScheduler,
+    private val scheduler: Scheduler,
     private val clock: Clock
 ) {
     private fun button(condition: BooleanSupplier): Trigger =
@@ -151,11 +151,10 @@ class GamepadTriggers internal constructor(
 /**
  * The cmd2 (stream) twin of [GamepadTriggers]: same buttons and analog
  * thresholds, but each accessor returns a cmd2 trigger that schedules
- * streams on the shared stream scheduler (polled by
- * [ArchitectureManager.tickAll]). Get one from
- * [ArchitectureManager.gamepadStreamTriggers] (or
- * `gamepad1StreamTriggers()` / `gamepad2StreamTriggers()` in an
- * [ArchitecturalOpMode]).
+ * streams on the shared stream scheduler (polled by the OpMode's
+ * `tickAll()`). Get one from `gamepad1StreamTriggers()` /
+ * `gamepad2StreamTriggers()` in an [ArchitecturalOpMode] (or
+ * `gamepadStreamTriggers(gamepad)` for any pad).
  *
  * ```
  * // Java

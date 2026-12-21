@@ -34,7 +34,7 @@ public class DoubleNode extends Node<Double> {
         this(Dataflow.runtime(), compute);
     }
 
-    private DoubleNode(IDataflowRuntime runtime, DoubleSupplier compute) {
+    private DoubleNode(DataflowRuntime runtime, DoubleSupplier compute) {
         super(runtime);
         this.compute = Checks.nonNull(compute, "supplier");
     }
@@ -53,7 +53,7 @@ public class DoubleNode extends Node<Double> {
     }
 
     /** A source node on {@code runtime}; derived nodes stay on it. */
-    public static DoubleNode source(IDataflowRuntime runtime, DoubleSupplier supplier) {
+    public static DoubleNode source(DataflowRuntime runtime, DoubleSupplier supplier) {
         return new DoubleNode(runtime, supplier);
     }
 
@@ -62,7 +62,7 @@ public class DoubleNode extends Node<Double> {
     }
 
     /** A constant node on {@code runtime}. */
-    public static DoubleNode constant(IDataflowRuntime runtime, double value) {
+    public static DoubleNode constant(DataflowRuntime runtime, double value) {
         return new DoubleNode(runtime, () -> value);
     }
 

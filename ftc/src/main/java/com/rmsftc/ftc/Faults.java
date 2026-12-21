@@ -10,7 +10,7 @@ import java.util.Set;
  * {@link BAFault}s with counts and active/cleared state, readable as
  * one telemetry line. Scheduler rejections (cmd1/cmd2), actor dead
  * letters, and GOAP no-plan raise here once logging is wired
- * ({@code manager.enableLogging(telemetry)}, {@code wireLogging()},
+ * ({@code enableLogging(telemetry)}, {@code wireLogging()},
  * or {@code wireFaults()} alone); loop overruns and captured crashes
  * raise here too.
  *

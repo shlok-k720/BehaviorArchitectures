@@ -1,12 +1,12 @@
 package com.rmsftc.cmd1
 
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.NotifierCommand
 import com.rmsftc.utils.logger.LogLevel
 import com.rmsftc.utils.logger.Logger
 import com.rmsftc.utils.logger.LogType as FtcLogType
 import com.rmsftc.cmd1.logging.LogType
-import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -48,14 +48,14 @@ class LoggingTest {
         Logger.reset()
     }
 
-    private fun named(command: Command, name: String): Command {
+    private fun named(command: CommandImpl, name: String): CommandImpl {
         command.name = name
         return command
     }
 
     @Test
     fun `rejections log at warn with the reason and holders`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val holder = named(RunForeverCommand("arm"), "holder")
         holder.priority = 10
         assertEquals(ScheduleResult.SCHEDULED, scheduler.schedule(holder))
@@ -70,7 +70,7 @@ class LoggingTest {
             scheduler.schedule(holder)
         )
 
-        val disabled = Scheduler(isOpModeActive = BooleanSupplier { false })
+        val disabled = SchedulerImpl(isOpModeActive = BooleanSupplier { false })
         assertEquals(
             ScheduleResult.REJECTED_WHILE_DISABLED,
             disabled.schedule(named(RunForeverCommand(), "off"))
@@ -89,7 +89,7 @@ class LoggingTest {
 
     @Test
     fun `queued commands log when parked and when cancelled`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val holder = named(RunForeverCommand("arm"), "holder")
         holder.priority = 10
         scheduler.schedule(holder)
@@ -111,8 +111,8 @@ class LoggingTest {
 
     @Test
     fun `a throwing command logs an error and still propagates`() {
-        val scheduler = Scheduler()
-        val boom = object : Command() {
+        val scheduler = SchedulerImpl()
+        val boom = object : CommandImpl() {
             override fun start() {}
             override fun loop() {
                 throw IllegalStateException("boom")
@@ -136,7 +136,7 @@ class LoggingTest {
     @Test
     fun `quiet filter drops info but warn and error always pass`() {
         Logger.setEnabledTypes() // quiet: nothing opted in
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val holder = named(RunForeverCommand("arm"), "holder")
         holder.priority = 10
         scheduler.schedule(holder) // INFO scheduled: dropped
@@ -158,7 +158,7 @@ class LoggingTest {
     @Test
     fun `a throwing sink never breaks scheduling`() {
         Logger.attachSink { _, _, _, _ -> throw RuntimeException("sink boom") }
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val command = named(RunForeverCommand(), "fine")
         assertEquals(ScheduleResult.SCHEDULED, scheduler.schedule(command))
         scheduler.execute()
@@ -175,7 +175,7 @@ class LoggingTest {
             5
         )
         notifier.name = "notifier"
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         scheduler.schedule(notifier)
         try {
             scheduler.execute() // starts the thread

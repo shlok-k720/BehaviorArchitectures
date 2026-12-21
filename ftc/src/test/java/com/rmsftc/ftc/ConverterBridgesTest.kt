@@ -1,11 +1,17 @@
+@file:Suppress("DEPRECATION")
+
 package com.rmsftc.ftc
 
+// ArchitectureManager is deprecated for OpMode code (use
+// ArchitecturalOpMode delegates); these tests exercise it directly.
+
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd2.frp.Streams
 import com.rmsftc.cmd2.requirements.Token
 import com.rmsftc.goap.agent.GoapAgent
+import com.rmsftc.goap.agent.GoapAgentImpl
 import com.rmsftc.goap.core.Fact
 import com.rmsftc.goap.core.GoapAction
 import com.rmsftc.goap.core.WorldState
@@ -31,7 +37,7 @@ class ConverterBridgesTest {
             .perform(Runnable { onPerform() })
             .doneWhen { sensed() }
             .build()
-        return GoapAgent(
+        return GoapAgentImpl(
             Supplier { WorldState.empty().with(hasBall, sensed()) },
             WorldState.empty().with(hasBall, true),
             listOf(grab)
@@ -102,7 +108,7 @@ class ConverterBridgesTest {
     @Test
     fun `cmd1 command as stream interrupt invalidates the command`() {
         var ends = 0
-        val command = object : Command() {
+        val command = object : CommandImpl() {
             override fun start() {}
             override fun loop() {}
             override fun isRunning(): Boolean = true
@@ -138,7 +144,7 @@ class ConverterBridgesTest {
     @Test
     fun `commandAction end early interrupts the command`() {
         var ends = 0
-        val never = object : Command() {
+        val never = object : CommandImpl() {
             override fun start() {}
             override fun loop() {}
             override fun isRunning(): Boolean = true

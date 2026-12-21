@@ -6,7 +6,7 @@ import com.rmsftc.cmd1.cmd.groups.ParallelCommandGroup
 import com.rmsftc.cmd1.cmd.groups.ParallelDeadlineGroup
 import com.rmsftc.cmd1.cmd.groups.ParallelRaceGroup
 import com.rmsftc.cmd1.cmd.groups.SequentialCommandGroup
-import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -14,9 +14,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class GroupsTest {
-    private fun scheduler() = Scheduler()
+    private fun scheduler() = SchedulerImpl()
 
-    private fun runTicks(s: Scheduler, n: Int) {
+    private fun runTicks(s: SchedulerImpl, n: Int) {
         repeat(n) { s.execute() }
     }
 

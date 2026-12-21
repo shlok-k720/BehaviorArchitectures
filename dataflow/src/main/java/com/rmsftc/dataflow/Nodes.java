@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 /**
  * Entry points for building dataflow graphs. The overloads without a
  * runtime build on the shared static {@link Dataflow} runtime; pass a
- * {@link DataflowRuntime} for an isolated graph (derived nodes stay on
+ * {@link DataflowRuntimeImpl} for an isolated graph (derived nodes stay on
  * that runtime — see {@link Node}).
  *
  * <pre>
@@ -28,7 +28,7 @@ public final class Nodes {
         return Node.source(supplier);
     }
 
-    public static <T> Node<T> source(IDataflowRuntime runtime, Supplier<T> supplier) {
+    public static <T> Node<T> source(DataflowRuntime runtime, Supplier<T> supplier) {
         return Node.source(runtime, supplier);
     }
 
@@ -36,7 +36,7 @@ public final class Nodes {
         return DoubleNode.source(supplier);
     }
 
-    public static DoubleNode doubleSource(IDataflowRuntime runtime, DoubleSupplier supplier) {
+    public static DoubleNode doubleSource(DataflowRuntime runtime, DoubleSupplier supplier) {
         return DoubleNode.source(runtime, supplier);
     }
 
@@ -44,7 +44,7 @@ public final class Nodes {
         return BooleanNode.source(supplier);
     }
 
-    public static BooleanNode booleanSource(IDataflowRuntime runtime, BooleanSupplier supplier) {
+    public static BooleanNode booleanSource(DataflowRuntime runtime, BooleanSupplier supplier) {
         return BooleanNode.source(runtime, supplier);
     }
 
@@ -52,7 +52,7 @@ public final class Nodes {
         return IntNode.source(supplier);
     }
 
-    public static IntNode intSource(IDataflowRuntime runtime, IntSupplier supplier) {
+    public static IntNode intSource(DataflowRuntime runtime, IntSupplier supplier) {
         return IntNode.source(runtime, supplier);
     }
 
@@ -60,7 +60,7 @@ public final class Nodes {
         return LongNode.source(supplier);
     }
 
-    public static LongNode longSource(IDataflowRuntime runtime, LongSupplier supplier) {
+    public static LongNode longSource(DataflowRuntime runtime, LongSupplier supplier) {
         return LongNode.source(runtime, supplier);
     }
 
@@ -72,7 +72,7 @@ public final class Nodes {
     }
 
     /** A constant node on {@code runtime}. */
-    public static <T> Node<T> constant(IDataflowRuntime runtime, T value) {
+    public static <T> Node<T> constant(DataflowRuntime runtime, T value) {
         return Node.constant(runtime, value);
     }
 
@@ -82,7 +82,7 @@ public final class Nodes {
     }
 
     /** A constant {@link DoubleNode} on {@code runtime}. */
-    public static DoubleNode doubleConstant(IDataflowRuntime runtime, double value) {
+    public static DoubleNode doubleConstant(DataflowRuntime runtime, double value) {
         return DoubleNode.constant(runtime, value);
     }
 
@@ -92,7 +92,7 @@ public final class Nodes {
     }
 
     /** A constant {@link BooleanNode} on {@code runtime}. */
-    public static BooleanNode booleanConstant(IDataflowRuntime runtime, boolean value) {
+    public static BooleanNode booleanConstant(DataflowRuntime runtime, boolean value) {
         return BooleanNode.constant(runtime, value);
     }
 
@@ -102,7 +102,7 @@ public final class Nodes {
     }
 
     /** A constant {@link IntNode} on {@code runtime}. */
-    public static IntNode intConstant(IDataflowRuntime runtime, int value) {
+    public static IntNode intConstant(DataflowRuntime runtime, int value) {
         return IntNode.constant(runtime, value);
     }
 
@@ -112,7 +112,7 @@ public final class Nodes {
     }
 
     /** A constant {@link LongNode} on {@code runtime}. */
-    public static LongNode longConstant(IDataflowRuntime runtime, long value) {
+    public static LongNode longConstant(DataflowRuntime runtime, long value) {
         return LongNode.constant(runtime, value);
     }
 

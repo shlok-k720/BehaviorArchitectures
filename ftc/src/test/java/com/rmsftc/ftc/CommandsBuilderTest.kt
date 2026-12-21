@@ -1,4 +1,9 @@
+@file:Suppress("DEPRECATION")
+
 package com.rmsftc.ftc
+
+// ArchitectureManager is deprecated for OpMode code (use
+// ArchitecturalOpMode delegates); these tests exercise it directly.
 
 import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.cmd.Commands
@@ -6,10 +11,17 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import java.util.function.BooleanSupplier
 
 class CommandsBuilderTest {
+
+    @AfterEach
+    fun tearDown() {
+        // Default managers share Scheduler.instance: leave it clean.
+        ArchitectureManager().invalidateAll()
+    }
 
     @Test
     fun `standalone command DSL builds nested steps without running or scheduling them`() {

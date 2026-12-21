@@ -16,7 +16,7 @@ class NodeTest {
 
     @Test
     void sourceAndConstant() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         Node<String> source = Node.source(runtime, () -> "hi");
         assertEquals("hi", source.get());
         assertEquals("fixed", Node.constant(runtime, "fixed").get());
@@ -25,7 +25,7 @@ class NodeTest {
 
     @Test
     void memoizedPerTick() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         int[] raw = {1};
         int[] computes = {0};
         Node<Integer> node = Node.source(runtime, () -> {
@@ -48,7 +48,7 @@ class NodeTest {
 
     @Test
     void mapAndCombine() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         Node<Integer> a = Node.constant(runtime, 3);
         Node<Integer> b = Node.constant(runtime, 4);
         assertEquals("3", a.map(String::valueOf).get());
@@ -59,7 +59,7 @@ class NodeTest {
 
     @Test
     void filterHoldsLastPassingValue() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         int[] raw = {0};
         Node<Integer> positive = Node.source(runtime, () -> raw[0])
                 .filter(v -> v > 0, -1);
@@ -74,7 +74,7 @@ class NodeTest {
 
     @Test
     void filterStateResetsWithRuntime() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         int[] raw = {7};
         Node<Integer> positive = Node.source(runtime, () -> raw[0])
                 .filter(v -> v > 0, -1);
@@ -87,7 +87,7 @@ class NodeTest {
 
     @Test
     void distinctUntilChanged() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         int[] raw = {1};
         Node<Integer> distinct = Node.source(runtime, () -> raw[0])
                 .distinctUntilChanged();
@@ -101,7 +101,7 @@ class NodeTest {
 
     @Test
     void scanAccumulatesOncePerTick() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         Node<Integer> ones = Node.constant(runtime, 1);
         Node<Integer> sum = ones.scan(10, Integer::sum);
         assertEquals(11, sum.get());
@@ -114,7 +114,7 @@ class NodeTest {
 
     @Test
     void scanStateResetsWithRuntime() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         Node<Integer> sum = Node.constant(runtime, 1).scan(0, Integer::sum);
         runtime.tick();
         assertEquals(1, sum.get());
@@ -127,7 +127,7 @@ class NodeTest {
 
     @Test
     void switchToFollowsCondition() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         boolean[] useOther = {false};
         Node<String> node = Node.constant(runtime, "main")
                 .switchTo(Nodes.booleanSource(runtime, () -> useOther[0]),
@@ -143,7 +143,7 @@ class NodeTest {
 
     @Test
     void subscribeFiresOnChangeOnly() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         int[] raw = {1};
         List<Integer> seen = new ArrayList<>();
         Node.source(runtime, () -> raw[0]).subscribe(seen::add);
@@ -158,7 +158,7 @@ class NodeTest {
 
     @Test
     void multipleSubscribersAllFire() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         List<String> seen = new ArrayList<>();
         Node<String> node = Node.constant(runtime, "x");
         node.subscribe(v -> seen.add("a:" + v));
@@ -169,7 +169,7 @@ class NodeTest {
 
     @Test
     void namedRegistersForDumpAndReturnsThis() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         Node<Integer> node = Node.constant(runtime, 9);
         assertNull(node.name());
         assertSame(node, node.named("nine"));
@@ -179,7 +179,7 @@ class NodeTest {
 
     @Test
     void nullArgumentsRejected() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         assertThrows(NullPointerException.class, () -> Node.source(null, () -> 1));
         assertThrows(NullPointerException.class, () -> Node.source(runtime, null));
         assertThrows(NullPointerException.class,

@@ -20,9 +20,10 @@ built by JitPack.
 
 ## Layout
 
-- `com.rmsftc.cmd1.cmd` — the base: `Command`, `ICommand`, the
-  `Commands` factories, and the leaf commands (`Functional`, `Instant`,
-  `Run`, `StartEnd`, `Print`, `Wait`, `WaitUntil`).
+- `com.rmsftc.cmd1.cmd` — the base: the `Command` interface, the
+  `CommandImpl` base class most commands subclass, the `Commands`
+  factories, and the leaf commands (`Functional`, `Instant`, `Run`,
+  `StartEnd`, `Print`, `Wait`, `WaitUntil`).
 - `com.rmsftc.cmd1.cmd.groups` — `Sequential`, `Parallel`, `ParallelRace`,
   `ParallelDeadline`.
 - `com.rmsftc.cmd1.cmd.selectors` — `Conditional`, `Select`, `Branch`,
@@ -30,7 +31,8 @@ built by JitPack.
 - `com.rmsftc.cmd1.cmd.decorators` — single-child wrappers: `WrapperCommand`,
   `FinallyDo`, `InterruptBehavior`, `RunsWhenDisabled`, `Named`, `Repeat`.
 - `com.rmsftc.cmd1.cmd.forking` — `ProxyCommand`, `ScheduleCommand`.
-- `com.rmsftc.cmd1.scheduler` — the `Scheduler` and `IScheduler`.
+- `com.rmsftc.cmd1.scheduler` — the `Scheduler` interface, its
+  `SchedulerImpl`, and `QueueScheduler`.
 - `com.rmsftc.cmd1.trigger` — `Trigger` and `DebounceType`.
 
 ## The model
@@ -39,10 +41,10 @@ A **command** is a unit of work. The scheduler ticks it once per loop; the
 command reports whether it is still running.
 
 ```kotlin
-// Subclass Command for a mechanism action. Requirements are untyped tokens
+// Subclass CommandImpl for a mechanism action. Requirements are untyped tokens
 // (Ivy-style): any object, usually a string naming the mechanism, or the
 // mechanism itself. No two running commands may hold the same token.
-class DriveToTarget(private val drivetrain: Drivetrain) : Command() {
+class DriveToTarget(private val drivetrain: Drivetrain) : CommandImpl() {
     init { addRequirements("drivetrain") }
     override fun start() { drivetrain.beginDrive() }
     override fun loop() { drivetrain.update() }
@@ -59,7 +61,7 @@ val score = Commands.sequence(
     Commands.waitUntil { shooter.atSpeed() },
     Commands.runOnce({ shooter.fire() }, "shooter")
 )
-IScheduler.instance.schedule(score)
+Scheduler.instance.schedule(score) // Java: Scheduler.getInstance().schedule(score)
 ```
 
 Lifecycle: `start()` runs once on the first tick, `loop()` runs every tick,
@@ -70,9 +72,16 @@ nothing (its `end()` never runs).
 
 ## The scheduler
 
-The OpMode loop calls `IScheduler.instance.execute()` once per loop; `stop()`
-calls `cancelAll()`. Each tick polls triggers, ticks every scheduled command,
-then promotes queued commands.
+Use the shared default scheduler through `Scheduler.getInstance()` (Java)
+or `Scheduler.instance` (Kotlin) — both are the same object. Nothing in
+this library ticks it for you: the OpMode loop must call
+`Scheduler.getInstance().execute()` (Kotlin: `Scheduler.instance.execute()`)
+once per loop, ticking that same instance, and `stop()` calls
+`cancelAll()` on it. Commands scheduled on the default instance (including
+through `command.schedule()`, triggers, and proxies) never run if the
+OpMode ticks a different scheduler instead. Each tick polls triggers,
+ticks every scheduled command, then promotes queued commands. For tests,
+make your own `SchedulerImpl()` so they do not share the default's state.
 
 Commands cancelled or suspended earlier in a tick are skipped, even if
 they were in that tick's snapshot. `QueueScheduler` also supports a
@@ -91,13 +100,13 @@ is parked and retried every tick.
 
 Commands share data through a `Blackboard` (from FTCUtils), the same one
 behavior-tree nodes and fsm cases use. Each scheduler owns one — pass it
-in (`new Scheduler(clock, active, board)`, or `new QueueScheduler(board)`)
+in (`new SchedulerImpl(clock, active, board)`, or `new QueueScheduler(board)`)
 or let the scheduler make its own — and attaches it to every command it
 schedules, including the children of groups, selectors, and decorators.
 Commands reach it with `blackboard()`:
 
 ```kotlin
-class ScoreCommand : Command() {
+class ScoreCommand : CommandImpl() {
     override fun loop() {
         if (blackboard().getIfPresent("mode", String::class.java) == "score") {
             // ...
@@ -114,7 +123,7 @@ FTCUtils): `CMD_SCHEDULED` when a command starts running, `CMD_FINISHED`
 when it ends naturally, `CMD_CANCELLED` when it is cancelled, and
 `CMD_INTERRUPTED` when a higher-priority command ends it. Logging is a
 no-op until a `LogSystem` is attached — see FTCUtils or
-`ArchitectureManager.enableLogging(telemetry)` in `ftc`.
+`ArchitecturalOpMode.enableLogging(telemetry)` in `ftc`.
 
 ## Groups and decorators
 
@@ -126,7 +135,7 @@ no-op until a `LogSystem` is attached — see FTCUtils or
 - **Selectors:** `either` / `select` (key) / `branch` (first true of N) /
   `match` (enum switch) choose a child once, at start; `defer` builds its
   command lazily (requirements must be declared up front).
-- **Decorators** (on any command): `andThen`, `beforeStarting`, `alongWith`,
+- **Decorators** (on `CommandImpl`): `andThen`, `beforeStarting`, `alongWith`,
   `raceWith`, `deadlineWith` / `withDeadline`, `withTimeout`, `until`,
   `onlyWhile`, `onlyIf` / `unless`, `repeatedly`, `asProxy`, `finallyDo`,
   `handleInterrupt`, `withInterruptBehavior`, `ignoringDisable`, `withName`.

@@ -1,7 +1,7 @@
 package com.rmsftc.cmd1.trigger
 
-import com.rmsftc.cmd1.cmd.ICommand
-import com.rmsftc.cmd1.scheduler.IScheduler
+import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.scheduler.Scheduler
 import java.util.function.BooleanSupplier
 import com.rmsftc.utils.Clock
 
@@ -21,7 +21,7 @@ import com.rmsftc.utils.Clock
  */
 class Trigger(
     private val condition: BooleanSupplier,
-    private val scheduler: IScheduler = IScheduler.instance,
+    private val scheduler: Scheduler = Scheduler.instance,
     private val clock: Clock = Clock.SYSTEM
 ): BooleanSupplier {
     private class Binding(
@@ -37,13 +37,13 @@ class Trigger(
     override fun getAsBoolean(): Boolean = condition.asBoolean
 
     /** Schedules [command] when the condition goes false → true. */
-    fun onTrue(command: ICommand): Trigger {
+    fun onTrue(command: Command): Trigger {
         addBinding(Binding(Runnable { scheduler.schedule(command) }, null))
         return this
     }
 
     /** Schedules [command] when the condition goes true → false. */
-    fun onFalse(command: ICommand): Trigger {
+    fun onFalse(command: Command): Trigger {
         addBinding(Binding(null, Runnable { scheduler.schedule(command) }))
         return this
     }
@@ -51,7 +51,7 @@ class Trigger(
     /** Schedules [command] when the condition goes true, cancelling it when
      * it goes false. If the command ends on its own while the condition is
      * still true, it does not restart; use [whileTrueContinuous] for that. */
-    fun whileTrue(command: ICommand): Trigger {
+    fun whileTrue(command: Command): Trigger {
         addBinding(
             Binding(
                 Runnable { scheduler.schedule(command) },
@@ -63,7 +63,7 @@ class Trigger(
 
     /** Schedules [command] while the condition is false, cancelling it when
      * it goes true. */
-    fun whileFalse(command: ICommand): Trigger {
+    fun whileFalse(command: Command): Trigger {
         addBinding(
             Binding(
                 Runnable { scheduler.cancel(command) },
@@ -75,7 +75,7 @@ class Trigger(
 
     /** Toggles [command] (schedule if stopped, cancel if running) on a
      * rising edge. */
-    fun toggleOnTrue(command: ICommand): Trigger {
+    fun toggleOnTrue(command: Command): Trigger {
         addBinding(
             Binding(
                 Runnable {
@@ -89,7 +89,7 @@ class Trigger(
     }
 
     /** Toggles [command] on a falling edge. */
-    fun toggleOnFalse(command: ICommand): Trigger {
+    fun toggleOnFalse(command: Command): Trigger {
         addBinding(
             Binding(
                 null,
@@ -103,7 +103,7 @@ class Trigger(
     }
 
     /** Schedules [command] on any edge, rising or falling. */
-    fun onChange(command: ICommand): Trigger {
+    fun onChange(command: Command): Trigger {
         addBinding(
             Binding(
                 Runnable { scheduler.schedule(command) },
@@ -114,7 +114,7 @@ class Trigger(
     }
 
     /** Schedules [command] when the condition is true (same as [onTrue]). */
-    fun ifTrue(command: ICommand): Trigger = onTrue(command)
+    fun ifTrue(command: Command): Trigger = onTrue(command)
 
     /**
      * Schedules [command] on every poll while the condition is true
@@ -124,7 +124,7 @@ class Trigger(
      * condition is still true it starts again on the next poll. It is not
      * cancelled when the condition goes false.
      */
-    fun whileTrueContinuous(command: ICommand): Trigger {
+    fun whileTrueContinuous(command: Command): Trigger {
         addBinding(Binding(null, null, Runnable { scheduler.schedule(command) }))
         return this
     }

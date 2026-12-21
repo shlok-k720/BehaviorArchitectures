@@ -10,7 +10,7 @@ class IntLongNodeTest {
 
     @Test
     void intSourceConstantMapCombine() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         int[] raw = {3};
         IntNode node = Nodes.intSource(runtime, () -> raw[0]);
         assertEquals(3, node.getAsInt());
@@ -25,7 +25,7 @@ class IntLongNodeTest {
 
     @Test
     void intMemoizedPerTickAndToDouble() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         int[] raw = {1};
         IntNode node = Nodes.intSource(runtime, () -> raw[0]);
         DoubleNode asDouble = node.toDouble();
@@ -40,7 +40,7 @@ class IntLongNodeTest {
 
     @Test
     void longSourceConstantMapCombine() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         long[] raw = {3_000_000_000L};
         LongNode node = Nodes.longSource(runtime, () -> raw[0]);
         assertEquals(3_000_000_000L, node.getAsLong());
@@ -55,7 +55,7 @@ class IntLongNodeTest {
 
     @Test
     void longToDouble() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         DoubleNode asDouble = LongNode.constant(runtime, 5).toDouble();
         assertEquals(5.0, asDouble.getAsDouble(), 0.001);
         assertSame(runtime, asDouble.runtime());
@@ -63,7 +63,7 @@ class IntLongNodeTest {
 
     @Test
     void intAndLongSubscribeThroughBaseNode() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         int[] raw = {1};
         int[] seen = {0};
         Nodes.intSource(runtime, () -> raw[0]).subscribe(v -> seen[0] = v);

@@ -35,7 +35,7 @@ public class IntNode extends Node<Integer> {
         this(Dataflow.runtime(), compute);
     }
 
-    private IntNode(IDataflowRuntime runtime, IntSupplier compute) {
+    private IntNode(DataflowRuntime runtime, IntSupplier compute) {
         super(runtime);
         this.compute = Checks.nonNull(compute, "supplier");
     }
@@ -54,7 +54,7 @@ public class IntNode extends Node<Integer> {
     }
 
     /** A source node on {@code runtime}; derived nodes stay on it. */
-    public static IntNode source(IDataflowRuntime runtime, IntSupplier supplier) {
+    public static IntNode source(DataflowRuntime runtime, IntSupplier supplier) {
         return new IntNode(runtime, supplier);
     }
 
@@ -63,7 +63,7 @@ public class IntNode extends Node<Integer> {
     }
 
     /** A constant node on {@code runtime}. */
-    public static IntNode constant(IDataflowRuntime runtime, int value) {
+    public static IntNode constant(DataflowRuntime runtime, int value) {
         return new IntNode(runtime, () -> value);
     }
 

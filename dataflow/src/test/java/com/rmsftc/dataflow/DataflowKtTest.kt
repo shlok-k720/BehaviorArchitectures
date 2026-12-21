@@ -37,7 +37,7 @@ class DataflowKtTest {
 
     @Test
     fun `kotlin operators`() {
-        val runtime = DataflowRuntime()
+        val runtime = DataflowRuntimeImpl()
         val a = constantNode(runtime, 10.0)
         val b = constantNode(runtime, 4.0)
         assertEquals(14.0, (a + b).value, 0.001)
@@ -55,7 +55,7 @@ class DataflowKtTest {
 
     @Test
     fun `runtime overloads build isolated graphs`() {
-        val runtime = DataflowRuntime()
+        val runtime = DataflowRuntimeImpl()
         var raw = 1.0
         val isolated = node(runtime) { raw }
         assertSame(runtime, isolated.runtime())

@@ -2,14 +2,14 @@ package com.rmsftc.cmd1
 
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd1.cmd.FunctionalCommand
-import com.rmsftc.cmd1.cmd.ICommand
+import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.InstantCommand
 import com.rmsftc.cmd1.cmd.PrintCommand
 import com.rmsftc.cmd1.cmd.RunCommand
 import com.rmsftc.cmd1.cmd.StartEndCommand
 import com.rmsftc.cmd1.cmd.WaitCommand
 import com.rmsftc.cmd1.cmd.WaitUntilCommand
-import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import java.util.EnumMap
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
@@ -112,7 +112,7 @@ class CommandsFactoryTest {
 
     @Test
     fun `onInterrupt callback runs when the scheduler cancels it`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         var count = 0
         val cmd = Commands.onInterrupt(Runnable { count++ })
         scheduler.schedule(cmd)
@@ -202,7 +202,7 @@ class CommandsFactoryTest {
     @Test
     fun `branch factory runs the first true branch`() {
         val events = ArrayList<String>()
-        val branches = LinkedHashMap<BooleanSupplier, ICommand>()
+        val branches = LinkedHashMap<BooleanSupplier, Command>()
         branches[BooleanSupplier { false }] =
             Commands.runOnce(Runnable { events.add("first") })
         branches[BooleanSupplier { true }] =
@@ -217,7 +217,7 @@ class CommandsFactoryTest {
     @Test
     fun `match factory with an EnumMap runs the mapped command`() {
         val events = ArrayList<String>()
-        val map = EnumMap<Mode, ICommand>(Mode::class.java)
+        val map = EnumMap<Mode, Command>(Mode::class.java)
         map[Mode.LEFT] = Commands.runOnce(Runnable { events.add("left") })
         map[Mode.RIGHT] = Commands.runOnce(Runnable { events.add("right") })
         val cmd = Commands.match(map, Supplier { Mode.RIGHT })
@@ -241,7 +241,7 @@ class CommandsFactoryTest {
     fun `defer factory builds lazily and runs the built command`() {
         var built = 0
         var ran = 0
-        val cmd = Commands.defer(Supplier<ICommand> {
+        val cmd = Commands.defer(Supplier<Command> {
             built++
             Commands.runOnce(Runnable { ran++ })
         })
@@ -253,7 +253,7 @@ class CommandsFactoryTest {
 
     @Test
     fun `await factory finishes when the inner command finishes`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val inner = TestCommand(listOf(true, false))
         val await = Commands.await(inner, scheduler)
         scheduler.schedule(await)
@@ -392,9 +392,9 @@ class CommandsFactoryTest {
     }
 
     @Test
-    fun `lightweight ICommand defaults need no overrides beyond execute`() {
+    fun `lightweight Command defaults need no overrides beyond execute`() {
         var ticks = 0
-        val cmd = object : ICommand {
+        val cmd = object : Command {
             override fun execute(): Boolean {
                 ticks++
                 return ticks < 2

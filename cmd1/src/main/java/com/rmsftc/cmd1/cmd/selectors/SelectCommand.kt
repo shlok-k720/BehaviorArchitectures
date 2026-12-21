@@ -2,9 +2,9 @@ package com.rmsftc.cmd1.cmd.selectors
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.utils.blackboard.Blackboard
-import com.rmsftc.cmd1.cmd.ICommand
+import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.ComposedCommands
 import java.util.function.Supplier
 
@@ -13,10 +13,10 @@ import java.util.function.Supplier
  * command starts**. Throws if the selector returns a key with no command.
  */
 class SelectCommand<K>(
-    private val commands: Map<K, ICommand>,
+    private val commands: Map<K, Command>,
     private val selector: Supplier<K>
-) : Command() {
-    private var chosen: ICommand? = null
+) : CommandImpl() {
+    private var chosen: Command? = null
     private var lastRunning: Boolean = true
 
     init {
@@ -53,7 +53,7 @@ class SelectCommand<K>(
     /** Passes the scheduler's board down to the children, so they share it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        commands.values.forEach { (it as? Command)?.attachBlackboard(board) }
+        commands.values.forEach { (it as? CommandImpl)?.attachBlackboard(board) }
     }
 
     override fun start() {

@@ -1,6 +1,6 @@
 package com.rmsftc.goap;
 
-import com.rmsftc.goap.agent.GoapAgent;
+import com.rmsftc.goap.agent.GoapAgentImpl;
 import com.rmsftc.goap.agent.GoapGoal;
 import com.rmsftc.goap.core.Fact;
 import com.rmsftc.goap.core.GoapAction;
@@ -63,7 +63,7 @@ class LoggingTest {
                         .effect(SCORED, 1)
                         .perform(() -> scored[0] = 1)
                         .doneWhen(() -> scored[0] == 1).build());
-        GoapAgent agent = new GoapAgent(
+        GoapAgentImpl agent = new GoapAgentImpl(
                 () -> WorldState.empty().with(HAS, has[0])
                         .with(SCORED, scored[0]),
                 Collections.singletonList(GoapGoal.named(
@@ -94,7 +94,7 @@ class LoggingTest {
                         .effect(SCORED, 1)
                         .perform(() -> scored[0] = 1)
                         .doneWhen(() -> scored[0] == 1).build());
-        GoapAgent agent = new GoapAgent(
+        GoapAgentImpl agent = new GoapAgentImpl(
                 () -> WorldState.empty().with(KEY, key[0])
                         .with(SCORED, scored[0]),
                 WorldState.empty().with(SCORED, 1), actions);
@@ -112,7 +112,7 @@ class LoggingTest {
         Logger.setEnabledTypes();
         GoapAction shoot = GoapAction.named("shoot").requires(HAS, true)
                 .effect(SCORED, 1).build();
-        GoapAgent agent = new GoapAgent(
+        GoapAgentImpl agent = new GoapAgentImpl(
                 () -> WorldState.empty(),
                 WorldState.empty().with(SCORED, 1),
                 Collections.singletonList(shoot));
@@ -126,7 +126,7 @@ class LoggingTest {
 
     @Test
     void aThrowingSenseLogsAnErrorAndPropagates() {
-        GoapAgent agent = new GoapAgent(
+        GoapAgentImpl agent = new GoapAgentImpl(
                 () -> {
                     throw new IllegalStateException("sensor boom");
                 },

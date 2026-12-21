@@ -2,9 +2,9 @@ package com.rmsftc.cmd1.cmd.groups
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.utils.blackboard.Blackboard
-import com.rmsftc.cmd1.cmd.ICommand
+import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.ComposedCommands
 
 /**
@@ -14,14 +14,14 @@ import com.rmsftc.cmd1.scheduler.ComposedCommands
  * Two children may not require the same token (the constructor throws);
  * they would fight over one mechanism for the group's whole duration.
  */
-class ParallelCommandGroup(vararg commands: ICommand) : Command() {
-    private val children: List<ICommand> = commands.toList()
+class ParallelCommandGroup(vararg commands: Command) : CommandImpl() {
+    private val children: List<Command> = commands.toList()
     private val finished = BooleanArray(commands.size)
 
     init {
         require(commands.isNotEmpty()) { "ParallelCommandGroup needs at least one command" }
         ComposedCommands.markAllComposed(commands, "ParallelCommandGroup")
-        val seen = HashMap<Any, ICommand>()
+        val seen = HashMap<Any, Command>()
         for (child in commands) {
             for (requirement in child.requirements) {
                 val previous = seen.putIfAbsent(requirement, child)
@@ -64,7 +64,7 @@ class ParallelCommandGroup(vararg commands: ICommand) : Command() {
     /** Passes the scheduler's board down to the children, so they share it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        children.forEach { (it as? Command)?.attachBlackboard(board) }
+        children.forEach { (it as? CommandImpl)?.attachBlackboard(board) }
     }
 
     override fun start() {

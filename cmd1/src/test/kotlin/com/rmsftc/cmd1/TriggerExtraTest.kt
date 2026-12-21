@@ -1,7 +1,7 @@
 package com.rmsftc.cmd1
 
 import com.rmsftc.cmd1.cmd.Commands
-import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import com.rmsftc.cmd1.trigger.DebounceType
 import com.rmsftc.cmd1.trigger.Trigger
 import java.util.function.BooleanSupplier
@@ -18,7 +18,7 @@ class TriggerExtraTest {
     @Test
     fun `trigger reports its condition value`() {
         var pressed = false
-        val trigger = Trigger(BooleanSupplier { pressed }, Scheduler())
+        val trigger = Trigger(BooleanSupplier { pressed }, SchedulerImpl())
         assertFalse(trigger.asBoolean)
         pressed = true
         assertTrue(trigger.asBoolean)
@@ -26,7 +26,7 @@ class TriggerExtraTest {
 
     @Test
     fun `bindings return the same trigger for chaining`() {
-        val trigger = Trigger(BooleanSupplier { false }, Scheduler())
+        val trigger = Trigger(BooleanSupplier { false }, SchedulerImpl())
         assertSame(trigger, trigger.onTrue(Commands.none()))
         assertSame(trigger, trigger.onFalse(Commands.none()))
         assertSame(trigger, trigger.whileTrue(Commands.idle()))
@@ -40,7 +40,7 @@ class TriggerExtraTest {
 
     @Test
     fun `onTrue does not fire for a condition that starts true`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         var pressed = true
         var count = 0
         Trigger(BooleanSupplier { pressed }, scheduler)
@@ -56,7 +56,7 @@ class TriggerExtraTest {
 
     @Test
     fun `whileFalse runs while false and cancels when true`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         var pressed = true
         val cmd = RunForeverCommand()
         Trigger(BooleanSupplier { pressed }, scheduler).whileFalse(cmd)
@@ -73,7 +73,7 @@ class TriggerExtraTest {
 
     @Test
     fun `toggleOnFalse toggles on each falling edge`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         var pressed = true
         val cmd = RunForeverCommand()
         Trigger(BooleanSupplier { pressed }, scheduler).toggleOnFalse(cmd)
@@ -92,7 +92,7 @@ class TriggerExtraTest {
 
     @Test
     fun `onChange fires on both edges`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         var pressed = false
         var count = 0
         Trigger(BooleanSupplier { pressed }, scheduler)
@@ -111,7 +111,7 @@ class TriggerExtraTest {
     fun `or is true when either side is true`() {
         var a = false
         var b = false
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         val either = Trigger(BooleanSupplier { a }, scheduler)
             .or(Trigger(BooleanSupplier { b }, scheduler))
         assertFalse(either.asBoolean)
@@ -126,7 +126,7 @@ class TriggerExtraTest {
 
     @Test
     fun `negate flips the condition and can be bound`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         var pressed = true
         var count = 0
         val negated = Trigger(BooleanSupplier { pressed }, scheduler).negate()
@@ -141,7 +141,7 @@ class TriggerExtraTest {
 
     @Test
     fun `and binding fires only when both become true`() {
-        val scheduler = Scheduler()
+        val scheduler = SchedulerImpl()
         var a = false
         var b = false
         var count = 0
@@ -160,7 +160,7 @@ class TriggerExtraTest {
     fun `debounce falling waits to go false but goes true at once`() {
         val clock = FakeClock()
         var pressed = true
-        val trigger = Trigger(BooleanSupplier { pressed }, Scheduler(), clock)
+        val trigger = Trigger(BooleanSupplier { pressed }, SchedulerImpl(), clock)
             .debounce(100, DebounceType.FALLING)
         assertTrue(trigger.asBoolean)
         pressed = false
@@ -177,7 +177,7 @@ class TriggerExtraTest {
     fun `debounce both delays both edges`() {
         val clock = FakeClock()
         var pressed = false
-        val trigger = Trigger(BooleanSupplier { pressed }, Scheduler(), clock)
+        val trigger = Trigger(BooleanSupplier { pressed }, SchedulerImpl(), clock)
             .debounce(100, DebounceType.BOTH)
         assertFalse(trigger.asBoolean)
         pressed = true
@@ -193,14 +193,14 @@ class TriggerExtraTest {
     @Test
     fun `debounce rising with a true start stays true`() {
         val clock = FakeClock()
-        val trigger = Trigger(BooleanSupplier { true }, Scheduler(), clock)
+        val trigger = Trigger(BooleanSupplier { true }, SchedulerImpl(), clock)
             .debounce(100, DebounceType.RISING)
         assertTrue(trigger.asBoolean)
     }
 
     @Test
     fun `multiPress rejects bad arguments`() {
-        val trigger = Trigger(BooleanSupplier { false }, Scheduler())
+        val trigger = Trigger(BooleanSupplier { false }, SchedulerImpl())
         assertThrows(IllegalArgumentException::class.java) {
             trigger.multiPress(0, 100)
         }
@@ -213,7 +213,7 @@ class TriggerExtraTest {
     fun `multiPress of one fires on the first press`() {
         val clock = FakeClock()
         var pressed = false
-        val trigger = Trigger(BooleanSupplier { pressed }, Scheduler(), clock)
+        val trigger = Trigger(BooleanSupplier { pressed }, SchedulerImpl(), clock)
             .multiPress(1, 500)
         assertFalse(trigger.asBoolean)
         pressed = true
@@ -226,7 +226,7 @@ class TriggerExtraTest {
     fun `multiPress counts a fresh sequence after firing`() {
         val clock = FakeClock()
         var pressed = false
-        val trigger = Trigger(BooleanSupplier { pressed }, Scheduler(), clock)
+        val trigger = Trigger(BooleanSupplier { pressed }, SchedulerImpl(), clock)
             .multiPress(2, 500)
         fun press(): Boolean {
             pressed = true

@@ -4,7 +4,7 @@ import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd1.cmd.RunCommand
 import com.rmsftc.cmd1.cmd.WaitCommand
 import com.rmsftc.cmd1.cmd.groups.ParallelRaceGroup
-import com.rmsftc.cmd1.scheduler.Scheduler
+import com.rmsftc.cmd1.scheduler.SchedulerImpl
 import java.util.function.BooleanSupplier
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class BaseCommandsTest {
-    private fun scheduler() = Scheduler()
+    private fun scheduler() = SchedulerImpl()
 
     @Test
     fun `runOnce runs its action once and finishes`() {

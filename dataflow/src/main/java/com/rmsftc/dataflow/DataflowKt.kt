@@ -42,35 +42,35 @@ fun constantNode(value: Int): IntNode = IntNode.constant(value)
 fun constantNode(value: Long): LongNode = LongNode.constant(value)
 
 /** A DoubleNode on [runtime] reading [supplier] each tick (isolated graph). */
-fun node(runtime: IDataflowRuntime, supplier: () -> Double): DoubleNode =
+fun node(runtime: DataflowRuntime, supplier: () -> Double): DoubleNode =
     Nodes.doubleSource(runtime, supplier)
 
 /** A BooleanNode on [runtime] reading [supplier] each tick (isolated graph). */
-fun booleanNode(runtime: IDataflowRuntime, supplier: () -> Boolean): BooleanNode =
+fun booleanNode(runtime: DataflowRuntime, supplier: () -> Boolean): BooleanNode =
     Nodes.booleanSource(runtime, supplier)
 
 /** An IntNode on [runtime] reading [supplier] each tick (isolated graph). */
-fun intNode(runtime: IDataflowRuntime, supplier: () -> Int): IntNode =
+fun intNode(runtime: DataflowRuntime, supplier: () -> Int): IntNode =
     Nodes.intSource(runtime, supplier)
 
 /** A LongNode on [runtime] reading [supplier] each tick (isolated graph). */
-fun longNode(runtime: IDataflowRuntime, supplier: () -> Long): LongNode =
+fun longNode(runtime: DataflowRuntime, supplier: () -> Long): LongNode =
     Nodes.longSource(runtime, supplier)
 
 /** A constant DoubleNode on [runtime]. */
-fun constantNode(runtime: IDataflowRuntime, value: Double): DoubleNode =
+fun constantNode(runtime: DataflowRuntime, value: Double): DoubleNode =
     DoubleNode.constant(runtime, value)
 
 /** A constant BooleanNode on [runtime]. */
-fun constantNode(runtime: IDataflowRuntime, value: Boolean): BooleanNode =
+fun constantNode(runtime: DataflowRuntime, value: Boolean): BooleanNode =
     BooleanNode.constant(runtime, value)
 
 /** A constant IntNode on [runtime]. */
-fun constantNode(runtime: IDataflowRuntime, value: Int): IntNode =
+fun constantNode(runtime: DataflowRuntime, value: Int): IntNode =
     IntNode.constant(runtime, value)
 
 /** A constant LongNode on [runtime]. */
-fun constantNode(runtime: IDataflowRuntime, value: Long): LongNode =
+fun constantNode(runtime: DataflowRuntime, value: Long): LongNode =
     LongNode.constant(runtime, value)
 
 /** True only while every given node is true; see [BooleanNode.all]. */

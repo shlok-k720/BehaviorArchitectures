@@ -6,7 +6,7 @@ import java.util.Comparator;
 import java.util.PriorityQueue;
 
 /** Mailbox ordered by message priority; equal priority keeps arrival order. */
-public final class PriorityMailbox<M> implements IMailbox<M> {
+public final class PriorityMailbox<M> implements Mailbox<M> {
     private final PriorityQueue<Entry<M>> queue;
     private long sequence;
 

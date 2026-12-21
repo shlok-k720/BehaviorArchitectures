@@ -14,13 +14,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Every {@link BooleanNode} operator, on isolated runtimes. */
 class BooleanNodeTest {
 
-    private static BooleanNode source(DataflowRuntime runtime, boolean[] raw) {
+    private static BooleanNode source(DataflowRuntimeImpl runtime, boolean[] raw) {
         return Nodes.booleanSource(runtime, () -> raw[0]);
     }
 
     @Test
     void sourceConstantAndNamedKeepType() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         boolean[] raw = {true};
         BooleanNode node = source(runtime, raw);
         assertTrue(node.getAsBoolean());
@@ -32,7 +32,7 @@ class BooleanNodeTest {
 
     @Test
     void andOrNegateTruthTable() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         BooleanNode t = BooleanNode.constant(runtime, true);
         BooleanNode f = BooleanNode.constant(runtime, false);
         assertTrue(t.and(t).getAsBoolean());
@@ -50,7 +50,7 @@ class BooleanNodeTest {
 
     @Test
     void debounceZeroMillisIsImmediate() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         boolean[] raw = {false};
         BooleanNode debounced = source(runtime, raw).debounce(0);
         runtime.tick();
@@ -62,7 +62,7 @@ class BooleanNodeTest {
 
     @Test
     void debounceLongMillisStaysFalseAndDropsWithInput() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         boolean[] raw = {true};
         BooleanNode debounced = source(runtime, raw).debounce(60_000);
         runtime.tick();
@@ -77,7 +77,7 @@ class BooleanNodeTest {
 
     @Test
     void risingEdgeFiresOnce() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         boolean[] raw = {false};
         BooleanNode edge = source(runtime, raw).risingEdge();
         runtime.tick();
@@ -97,7 +97,7 @@ class BooleanNodeTest {
 
     @Test
     void fallingEdgeFiresOnce() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         boolean[] raw = {true};
         BooleanNode edge = source(runtime, raw).fallingEdge();
         runtime.tick();
@@ -111,7 +111,7 @@ class BooleanNodeTest {
 
     @Test
     void changedFiresOnEitherEdge() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         boolean[] raw = {false};
         BooleanNode changed = source(runtime, raw).changed();
         runtime.tick();
@@ -128,7 +128,7 @@ class BooleanNodeTest {
 
     @Test
     void edgeStateResetsWithRuntime() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         boolean[] raw = {true};
         BooleanNode edge = source(runtime, raw).risingEdge();
         runtime.tick();
@@ -141,7 +141,7 @@ class BooleanNodeTest {
 
     @Test
     void subscribeBooleanFiresOnChange() {
-        DataflowRuntime runtime = new DataflowRuntime();
+        DataflowRuntimeImpl runtime = new DataflowRuntimeImpl();
         boolean[] raw = {false};
         List<Boolean> seen = new ArrayList<>();
         BooleanNode node = source(runtime, raw);

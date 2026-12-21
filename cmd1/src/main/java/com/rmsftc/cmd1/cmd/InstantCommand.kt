@@ -10,7 +10,7 @@ import com.rmsftc.cmd1.EndCondition
 open class InstantCommand(
     private val action: Runnable = Runnable {},
     vararg tokens: Any
-) : Command() {
+) : CommandImpl() {
     init {
         addRequirements(*tokens)
     }

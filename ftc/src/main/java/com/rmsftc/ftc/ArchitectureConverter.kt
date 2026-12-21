@@ -7,7 +7,7 @@ import com.rmsftc.bttree.NodeStatus
 import com.rmsftc.bttree.nodes.ActionNode
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.cmd.Command
-import com.rmsftc.cmd1.cmd.ICommand
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.fsm.Case
 import com.rmsftc.fsm.State
 import com.rmsftc.fsm.StateMachine
@@ -35,11 +35,10 @@ import java.util.function.Supplier
  * [loop] ticks it once, and the command finishes when the machine runs out
  * of cases. Interrupting the command stops the machine.
  *
- * Do not also tick this machine somewhere else (an [ArchitectureManager],
- * the OpMode loop) while the command is running — the machine would
- * advance twice per loop.
+ * Do not also tick this machine somewhere else (the OpMode loop) while
+ * the command is running — the machine would advance twice per loop.
  */
-class StateMachineCommand(val machine: StateMachine, name: String = "StateMachineCommand") : Command() {
+class StateMachineCommand(val machine: StateMachine, name: String = "StateMachineCommand") : CommandImpl() {
     init {
         this.name = requireBuilderName("StateMachineCommand", name)
     }
@@ -70,7 +69,7 @@ class StateMachineCommand(val machine: StateMachine, name: String = "StateMachin
  *
  * Do not also tick this tree somewhere else while the command is running.
  */
-class TreeCommand(val root: BehaviorNode, name: String = "TreeCommand") : Command() {
+class TreeCommand(val root: BehaviorNode, name: String = "TreeCommand") : CommandImpl() {
     private var lastRunning: NodeStatus = NodeStatus.RUNNING
 
     init {
@@ -108,7 +107,7 @@ class TreeCommand(val root: BehaviorNode, name: String = "TreeCommand") : Comman
  * scheduler is what attaches the shared board). Schedule the command
  * instead if it must share data or conflict with other commands.
  */
-class CommandCase(state: State, val command: ICommand) : Case(state) {
+class CommandCase(state: State, val command: Command) : Case(state) {
     override fun onExecute() {
         val running = command.execute()
         if (!running) {
@@ -117,8 +116,8 @@ class CommandCase(state: State, val command: ICommand) : Case(state) {
     }
 
     override fun onTransition(other: Case?) {
-        // Safe after a natural finish too: Command.invalidate() is a
-        // no-op once end() has run, and ICommand requires it to be safe
+        // Safe after a natural finish too: CommandImpl.invalidate() is a
+        // no-op once end() has run, and Command requires it to be safe
         // on a command that never started.
         command.invalidate()
     }
@@ -154,7 +153,7 @@ class TreeCase(state: State, val root: BehaviorNode) : Case(state) {
  * its requirements are not checked, and it keeps its own blackboard.
  */
 class CommandNode(
-    val command: ICommand,
+    val command: Command,
     blackboard: Blackboard,
     name: String = command.name
 ) : ActionNode(
@@ -198,11 +197,11 @@ class StateMachineNode(
  * Interrupting the command only stops ticking the agent: [GoapAgent] has
  * no stop/reset, so its current action is not ended early — the next tick
  * (from wherever the agent is driven next) resumes the plan. Do not also
- * tick this agent somewhere else (registered with an
- * [ArchitectureManager], a [ArchitectureConverter.runAgent] stream) while
+ * tick this agent somewhere else (registered with the OpMode, a
+ * [ArchitectureConverter.runAgent] stream) while
  * the command is running.
  */
-class GoapAgentCommand(val agent: GoapAgent, name: String = "GoapAgentCommand") : Command() {
+class GoapAgentCommand(val agent: GoapAgent, name: String = "GoapAgentCommand") : CommandImpl() {
     init {
         this.name = requireBuilderName("GoapAgentCommand", name)
     }
@@ -253,7 +252,7 @@ class GoapAgentCommand(val agent: GoapAgent, name: String = "GoapAgentCommand") 
 class StreamAsCommand(
     val command: StreamCommand,
     name: String = command.name
-) : Command() {
+) : CommandImpl() {
     private var finished = false
     private var suspended = false
 
@@ -311,10 +310,10 @@ class StreamAsCommand(
  *   command-as-node is ticked by the machine/tree directly, not by a
  *   scheduler, so its requirements are not checked and it keeps its own
  *   blackboard. Only a command scheduled through a scheduler shares the
- *   manager's board.
+ *   shared board.
  * - A converted thing must be driven in exactly one place: do not tick a
- *   machine (or tree) both through its wrapper and through an
- *   [ArchitectureManager] or the OpMode loop.
+ *   machine (or tree) both through its wrapper and through the
+ *   OpMode loop.
  * - A single [Case] converts through a one-case machine, so it can only
  *   finish by advancing ([Case.transitionToNext]); jumping to a state
  *   that is not in that one-case machine throws.
@@ -323,8 +322,8 @@ class StreamAsCommand(
  * - The stream factories below ([tickActors], [fromNode], [runNode],
  *   [runAgent], [tickAgent]) tick their runtime/agent themselves. That
  *   is for OpModes driven purely by the stream scheduler: if you also
- *   call [ArchitectureManager.tickAll] (which ticks actors, dataflow,
- *   and registered agents) or registered the agent with the manager,
+ *   call `tickAll()` (which ticks actors, dataflow,
+ *   and registered agents) or registered the agent with the OpMode,
  *   do not schedule these streams — the runtime/agent would advance
  *   twice per loop. Pick one driver per runtime. (The ticking is kept,
  *   rather than removed, because stream-only OpModes have no other
@@ -364,7 +363,7 @@ object ArchitectureConverter {
 
     /** Wraps a command as a case with this state. */
     @JvmStatic
-    fun toCase(command: ICommand, state: State): CommandCase =
+    fun toCase(command: Command, state: State): CommandCase =
         CommandCase(state, command)
 
     /** Wraps a behavior tree (its root node) as a case with this state. */
@@ -374,12 +373,12 @@ object ArchitectureConverter {
 
     /** Wraps a command as a behavior-tree node. */
     @JvmStatic
-    fun toNode(command: ICommand, blackboard: Blackboard): CommandNode =
+    fun toNode(command: Command, blackboard: Blackboard): CommandNode =
         CommandNode(command, blackboard)
 
     /** Wraps a command as a behavior-tree node, with a custom node name. */
     @JvmStatic
-    fun toNode(command: ICommand, blackboard: Blackboard, name: String): CommandNode =
+    fun toNode(command: Command, blackboard: Blackboard, name: String): CommandNode =
         CommandNode(command, blackboard, requireBuilderName("CommandNode", name))
 
     /** Wraps a state machine as a behavior-tree node. */
@@ -438,7 +437,7 @@ object ArchitectureConverter {
      * a cmd1 scheduler while the stream runs it.
      */
     @JvmStatic
-    fun toStream(command: ICommand, vararg requirements: Token): Stream<Boolean> {
+    fun toStream(command: Command, vararg requirements: Token): Stream<Boolean> {
         var running = true
         val stream = Stream.lifecycle(
             command.name.ifBlank { "command" },
@@ -460,7 +459,7 @@ object ArchitectureConverter {
 
     /**
      * A stream that ticks every actor mailbox each loop. Schedule once —
-     * and only if nothing else ticks actors: [ArchitectureManager.tickAll]
+     * and only if nothing else ticks actors: `tickAll()`
      * already does, so scheduling this alongside tickAll double-ticks
      * every mailbox. For stream-scheduler-only OpModes.
      */
@@ -477,7 +476,7 @@ object ArchitectureConverter {
      * advances [output]'s runtime (the shared Dataflow runtime unless the
      * graph was built on its own) and reads [output]. [done] must be on
      * the same runtime. Do not also tick that runtime elsewhere
-     * ([ArchitectureManager.tickAll] ticks the shared one) or the graph
+     * (`tickAll()` ticks the shared one) or the graph
      * advances twice per loop.
      */
     @JvmStatic
@@ -495,7 +494,7 @@ object ArchitectureConverter {
     /**
      * Runs a dataflow graph forever, writing output to [sink] each tick.
      * Ticks [output]'s runtime itself — same one-driver rule as [fromNode]:
-     * do not combine with [ArchitectureManager.tickAll] for the shared
+     * do not combine with `tickAll()` for the shared
      * runtime.
      */
     @JvmStatic
@@ -509,7 +508,7 @@ object ArchitectureConverter {
     /**
      * A stream that ticks a GOAP agent until its goal is reached. Do not
      * also register the agent with [ArchitectureManager.agent] +
-     * [ArchitectureManager.tickAll], or it ticks twice per loop.
+     * `tickAll()`, or it ticks twice per loop.
      */
     @JvmStatic
     fun runAgent(agent: GoapAgent): Stream<Boolean> =
@@ -579,9 +578,9 @@ object ArchitectureConverter {
      */
     @JvmStatic
     fun commandAction(name: String,
-                      command: Supplier<ICommand>): GoapAction.Builder {
+                      command: Supplier<Command>): GoapAction.Builder {
         requireBuilderName("commandAction", name)
-        var running: ICommand? = null
+        var running: Command? = null
         var done = false
         return GoapAction.named(name)
             .perform {

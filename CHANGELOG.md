@@ -4,6 +4,40 @@ All notable changes to this project are documented here, in Keep a Changelog for
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed (breaking)
+
+- Interfaces drop the `I` prefix and the old concrete class takes
+  `Impl`: cmd1 `ICommand` -> `Command` (old abstract `Command` ->
+  `CommandImpl`), `IScheduler` -> `Scheduler` (old `Scheduler` ->
+  `SchedulerImpl`); actors `IActorSystem` -> `ActorSystem` (old ->
+  `ActorSystemImpl`), `IMailbox` -> `Mailbox`; dataflow
+  `IDataflowRuntime` -> `DataflowRuntime` (old ->
+  `DataflowRuntimeImpl`); goap `IGoapAgent` -> `GoapAgent` (old ->
+  `GoapAgentImpl`), `IPlanner` -> `Planner`. Declared types with the
+  old concrete names now bind to the interface; constructions and
+  impl-only members need the `Impl` name. cmd2 already followed this
+  naming (`Scheduler` interface, `StreamScheduler`).
+- Use the shared instances: cmd1 `Scheduler.getInstance()` /
+  `Scheduler.instance` (was `IScheduler.instance`), cmd2
+  `Scheduler.getInstance()`, plus new `ActorSystem.getInstance()` and
+  `DataflowRuntime.getInstance()`. Create an `*Impl` directly only
+  for isolation (tests).
+
+### Deprecated
+
+- `ArchitectureManager` (and `ArchitecturalOpMode.manager` /
+  `build(ArchitectureManager)`): `ArchitecturalOpMode` now carries
+  delegate methods for the whole manager utility API (`tree`,
+  `stateMachine`, `commands`, `schedule`, `enableLogging`,
+  `tickAll`, ...), so build directly on the OpMode. The manager no
+  longer creates its own cmd1 scheduler by default — it uses
+  `Scheduler.getInstance()` and its blackboard (custom clock /
+  active-supplier constructors still get an isolated
+  `SchedulerImpl`); board values therefore persist across
+  `resetAndInitialize()` for shared managers.
+
 ## [1.2.1] - 2026-12-19
 
 ### Fixed

@@ -2,18 +2,18 @@ package com.rmsftc.cmd1.cmd.groups
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.cmd.Command
+import com.rmsftc.cmd1.cmd.CommandImpl
 import com.rmsftc.utils.blackboard.Blackboard
-import com.rmsftc.cmd1.cmd.ICommand
+import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.ComposedCommands
 
 /**
  * Runs all its children at the same time. Ends when the **first** child
  * ends; the losers are interrupted (`end(INTERRUPTED)`). This is what
- * [Command.withTimeout], [Command.until] and [Command.onlyWhile] build on.
+ * [CommandImpl.withTimeout], [CommandImpl.until] and [CommandImpl.onlyWhile] build on.
  */
-class ParallelRaceGroup(vararg commands: ICommand) : Command() {
-    private val children: List<ICommand> = commands.toList()
+class ParallelRaceGroup(vararg commands: Command) : CommandImpl() {
+    private val children: List<Command> = commands.toList()
     private val finished = BooleanArray(commands.size)
 
     init {
@@ -50,7 +50,7 @@ class ParallelRaceGroup(vararg commands: ICommand) : Command() {
     /** Passes the scheduler's board down to the children, so they share it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        children.forEach { (it as? Command)?.attachBlackboard(board) }
+        children.forEach { (it as? CommandImpl)?.attachBlackboard(board) }
     }
 
     override fun start() {

@@ -2,7 +2,7 @@ package com.rmsftc.cmd1
 
 
 /**
- * Why a command's [cmd.Command.end] is being called. Passed to `end()` so a
+ * Why a command's [cmd.CommandImpl.end] is being called. Passed to `end()` so a
  * command can tell a natural finish apart from being cancelled.
  */
 enum class EndCondition {
