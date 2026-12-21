@@ -20,7 +20,7 @@ class NotifierCommand(
     private val toRun: Runnable,
     private val periodMs: Long,
     vararg tokens: Any
-) : CommandImpl() {
+) : CommandBase() {
     @Volatile
     private var stopped = true
 

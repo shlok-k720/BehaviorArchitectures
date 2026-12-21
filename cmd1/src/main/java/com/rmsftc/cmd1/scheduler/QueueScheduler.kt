@@ -5,7 +5,7 @@ import com.rmsftc.cmd1.logging.LogType
 import com.rmsftc.cmd1.Captions
 
 import com.rmsftc.cmd1.ScheduleResult
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.logging.Fault
@@ -47,7 +47,7 @@ class QueueScheduler(private val blackboard: Blackboard = Blackboard()) : Schedu
             )
             return ScheduleResult.ALREADY_RUNNING
         }
-        (command as? CommandImpl)?.attachBlackboard(blackboard)
+        (command as? CommandBase)?.attachBlackboard(blackboard)
         commandQueue.add(command)
         Faults.clear(Fault.COMMAND_REJECTED)
         Logger.info(LogType.CMD1, Captions.CMD_SCHEDULED, "name=${command.name}")

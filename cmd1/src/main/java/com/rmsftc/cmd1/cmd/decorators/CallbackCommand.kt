@@ -1,7 +1,7 @@
 package com.rmsftc.cmd1.cmd.decorators
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.ComposedCommands
 import com.rmsftc.cmd1.scheduler.Scheduler
@@ -12,7 +12,7 @@ import java.util.function.BooleanSupplier
  * Runs [wrapped] and, while it runs, polls one-shot callbacks registered
  * with [when]: each callback fires at most once, on the first tick its
  * condition is true (SolversLib's `CallbackCommand`). Built by
- * [CommandImpl.when].
+ * [CommandBase.when].
  *
  * Unlike SolversLib, the wrapped command is driven inline by this command
  * instead of being scheduled separately: this command holds the wrapped
@@ -24,7 +24,7 @@ import java.util.function.BooleanSupplier
 class CallbackCommand(
     private val wrapped: Command,
     private val scheduler: Scheduler = Scheduler.instance
-) : CommandImpl() {
+) : CommandBase() {
     private class Callback(
         val condition: BooleanSupplier,
         val action: Runnable
@@ -62,7 +62,7 @@ class CallbackCommand(
     /** Passes the scheduler's board down to the wrapped command, so it shares it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        (wrapped as? CommandImpl)?.attachBlackboard(board)
+        (wrapped as? CommandBase)?.attachBlackboard(board)
     }
 
     override fun start() {

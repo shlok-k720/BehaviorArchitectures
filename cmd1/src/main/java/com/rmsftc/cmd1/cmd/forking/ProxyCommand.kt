@@ -2,7 +2,7 @@ package com.rmsftc.cmd1.cmd.forking
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.ScheduleResult
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.Scheduler
 
@@ -20,7 +20,7 @@ import com.rmsftc.cmd1.scheduler.Scheduler
 class ProxyCommand(
     private val inner: Command,
     private val scheduler: Scheduler = Scheduler.instance
-) : CommandImpl() {
+) : CommandBase() {
     private var scheduledOk = false
 
     init {

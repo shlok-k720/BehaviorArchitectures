@@ -6,7 +6,7 @@ import com.rmsftc.bttree.NodeStatus;
 import com.rmsftc.bttree.nodes.ReactiveSelectorNode;
 import com.rmsftc.cmd1.ScheduleResult;
 import com.rmsftc.cmd1.cmd.Command;
-import com.rmsftc.cmd1.cmd.CommandImpl;
+import com.rmsftc.cmd1.cmd.CommandBase;
 import com.rmsftc.cmd1.scheduler.Scheduler;
 import com.rmsftc.cmd2.frp.Stream;
 import com.rmsftc.fsm.StateMachine;
@@ -300,7 +300,7 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
      * Builds a command with {@link CommandsBuilder} (Kotlin DSL form) and
      * schedules it on the shared scheduler. Returns the built command.
      */
-    public final CommandImpl commandsDsl(
+    public final CommandBase commandsDsl(
             Function1<? super CommandsBuilder, Unit> builder) {
         return manager.commandsDsl(builder);
     }
@@ -312,7 +312,7 @@ public abstract class ArchitecturalOpMode extends LinearOpMode {
      * Scheduling happens immediately; the command starts on the first
      * loop tick. Returns the built command.
      */
-    public final CommandImpl commands(Consumer<CommandsBuilder> builder) {
+    public final CommandBase commands(Consumer<CommandsBuilder> builder) {
         return manager.commands(builder);
     }
 

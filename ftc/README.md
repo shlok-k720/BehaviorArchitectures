@@ -120,14 +120,14 @@ ReactiveSelectorNode tree = tree(b -> b
 StateMachine machine = stateMachine(b -> b
         .instant("go", () -> intake.start())
         .waitMs("wait", 500));
-CommandImpl cmd = commands(b -> b
+CommandBase cmd = commands(b -> b
         .runOnce(() -> intake.start(), "intake")
         .waitMs(500));
 // Standalone builders work the same way:
 ReactiveSelectorNode tree2 = Trees.JavaBuilder.rootTree(board, root -> ...);
 StateMachine machine2 = StateMachines.JavaBuilder.stateMachine(b -> b.waitMs(State.of("wait"), 500));
 // Build a standalone command without scheduling it:
-CommandImpl auto = CommandsBuilder.build(b -> b
+CommandBase auto = CommandsBuilder.build(b -> b
         .runOnce(() -> intake.start(), "intake")
         .waitMs(500)
         .runOnce(() -> shooter.fire(), "shooter"));
@@ -156,18 +156,19 @@ Switch between architectures — a machine as a command, a command as a
 case, a tree as a command, and so on:
 
 ```kotlin
-val command = ArchitectureConverter.toCommand(machine)   // StateMachine -> CommandImpl
+val command = ArchitectureConverter.toCommand(machine)   // StateMachine -> CommandBase
 val case = ArchitectureConverter.toCase(command, State.of("run"))  // Command -> Case
 val node = ArchitectureConverter.toNode(machine, board)   // StateMachine -> BehaviorNode
-val agentCmd = ArchitectureConverter.toCommand(agent)    // GoapAgent -> cmd1 CommandImpl
+val agentCmd = ArchitectureConverter.toCommand(agent)    // GoapAgent -> cmd1 CommandBase
 val stream = ArchitectureConverter.toStream(command)     // cmd1 Command -> cmd2 Stream
-val wrapped = ArchitectureConverter.toCommand(stream)    // cmd2 Stream -> cmd1 CommandImpl
+val wrapped = ArchitectureConverter.toCommand(stream)    // cmd2 Stream -> cmd1 CommandBase
 
 // Interface/implementation names: Command/Scheduler/GoapAgent/
 // DataflowRuntime/ActorSystem/Planner are the interfaces;
-// CommandImpl/SchedulerImpl/GoapAgentImpl/DataflowRuntimeImpl/
-// ActorSystemImpl/AStarPlanner are the implementations you construct
-// (e.g. GoapAgentImpl(sense, goal, actions), DataflowRuntimeImpl()).
+// CommandBase is the abstract base you subclass; SchedulerImpl/
+// GoapAgentImpl/DataflowRuntimeImpl/ActorSystemImpl/AStarPlanner are
+// the concrete implementations you construct (e.g.
+// GoapAgentImpl(sense, goal, actions), DataflowRuntimeImpl()).
 ```
 
 See the converter's docs for the rules: a converted thing runs inline

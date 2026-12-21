@@ -1,6 +1,6 @@
 package com.rmsftc.cmd1
 
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.groups.SequentialCommandGroup
 import com.rmsftc.cmd1.scheduler.QueueScheduler
 import com.rmsftc.cmd1.scheduler.SchedulerImpl
@@ -19,7 +19,7 @@ import java.util.function.BooleanSupplier
 class BoardCommand(
     private val results: List<Boolean> = listOf(false),
     vararg tokens: Any
-) : CommandImpl() {
+) : CommandBase() {
     var sawBoard: Blackboard? = null
         private set
     var onStart: ((Blackboard) -> Unit)? = null

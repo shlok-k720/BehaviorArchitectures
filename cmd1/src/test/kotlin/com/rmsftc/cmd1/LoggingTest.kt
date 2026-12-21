@@ -1,6 +1,6 @@
 package com.rmsftc.cmd1
 
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.NotifierCommand
 import com.rmsftc.utils.logger.LogLevel
 import com.rmsftc.utils.logger.Logger
@@ -48,7 +48,7 @@ class LoggingTest {
         Logger.reset()
     }
 
-    private fun named(command: CommandImpl, name: String): CommandImpl {
+    private fun named(command: CommandBase, name: String): CommandBase {
         command.name = name
         return command
     }
@@ -112,7 +112,7 @@ class LoggingTest {
     @Test
     fun `a throwing command logs an error and still propagates`() {
         val scheduler = SchedulerImpl()
-        val boom = object : CommandImpl() {
+        val boom = object : CommandBase() {
             override fun start() {}
             override fun loop() {
                 throw IllegalStateException("boom")

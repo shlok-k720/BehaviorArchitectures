@@ -1,7 +1,7 @@
 package com.rmsftc.cmd1.cmd.forking
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.Scheduler
 
@@ -14,7 +14,7 @@ import com.rmsftc.cmd1.scheduler.Scheduler
 class ScheduleCommand(
     private val command: Command,
     private val scheduler: Scheduler = Scheduler.instance
-) : CommandImpl() {
+) : CommandBase() {
     override fun start() {
         scheduler.schedule(command)
     }

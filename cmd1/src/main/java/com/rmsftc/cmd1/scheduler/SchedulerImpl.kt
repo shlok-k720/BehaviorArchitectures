@@ -8,7 +8,7 @@ import com.rmsftc.cmd1.BlockedBehavior
 import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.ScheduleResult
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.trigger.Trigger
 import com.rmsftc.utils.blackboard.Blackboard
@@ -262,7 +262,7 @@ class SchedulerImpl @JvmOverloads constructor(
     }
 
     private fun start(command: Command) {
-        (command as? CommandImpl)?.attachBlackboard(blackboard)
+        (command as? CommandBase)?.attachBlackboard(blackboard)
         running.add(command)
         for (requirement in command.requirements) {
             requirements[requirement] = command

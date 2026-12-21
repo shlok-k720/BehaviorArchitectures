@@ -21,7 +21,7 @@ built by JitPack.
 ## Layout
 
 - `com.rmsftc.cmd1.cmd` — the base: the `Command` interface, the
-  `CommandImpl` base class most commands subclass, the `Commands`
+  `CommandBase` base class most commands subclass, the `Commands`
   factories, and the leaf commands (`Functional`, `Instant`, `Run`,
   `StartEnd`, `Print`, `Wait`, `WaitUntil`).
 - `com.rmsftc.cmd1.cmd.groups` — `Sequential`, `Parallel`, `ParallelRace`,
@@ -41,10 +41,10 @@ A **command** is a unit of work. The scheduler ticks it once per loop; the
 command reports whether it is still running.
 
 ```kotlin
-// Subclass CommandImpl for a mechanism action. Requirements are untyped tokens
+// Subclass CommandBase for a mechanism action. Requirements are untyped tokens
 // (Ivy-style): any object, usually a string naming the mechanism, or the
 // mechanism itself. No two running commands may hold the same token.
-class DriveToTarget(private val drivetrain: Drivetrain) : CommandImpl() {
+class DriveToTarget(private val drivetrain: Drivetrain) : CommandBase() {
     init { addRequirements("drivetrain") }
     override fun start() { drivetrain.beginDrive() }
     override fun loop() { drivetrain.update() }
@@ -106,7 +106,7 @@ schedules, including the children of groups, selectors, and decorators.
 Commands reach it with `blackboard()`:
 
 ```kotlin
-class ScoreCommand : CommandImpl() {
+class ScoreCommand : CommandBase() {
     override fun loop() {
         if (blackboard().getIfPresent("mode", String::class.java) == "score") {
             // ...
@@ -135,7 +135,7 @@ no-op until a `LogSystem` is attached — see FTCUtils or
 - **Selectors:** `either` / `select` (key) / `branch` (first true of N) /
   `match` (enum switch) choose a child once, at start; `defer` builds its
   command lazily (requirements must be declared up front).
-- **Decorators** (on `CommandImpl`): `andThen`, `beforeStarting`, `alongWith`,
+- **Decorators** (on `CommandBase`): `andThen`, `beforeStarting`, `alongWith`,
   `raceWith`, `deadlineWith` / `withDeadline`, `withTimeout`, `until`,
   `onlyWhile`, `onlyIf` / `unless`, `repeatedly`, `asProxy`, `finallyDo`,
   `handleInterrupt`, `withInterruptBehavior`, `ignoringDisable`, `withName`.

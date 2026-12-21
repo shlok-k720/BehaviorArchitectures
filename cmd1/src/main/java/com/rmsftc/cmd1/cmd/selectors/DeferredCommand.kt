@@ -1,7 +1,7 @@
 package com.rmsftc.cmd1.cmd.selectors
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.ComposedCommands
@@ -17,7 +17,7 @@ import java.util.function.Supplier
 class DeferredCommand(
     private val supplier: Supplier<Command>,
     vararg tokens: Any
-) : CommandImpl() {
+) : CommandBase() {
     private var inner: Command? = null
     private var lastRunning: Boolean = true
 
@@ -28,7 +28,7 @@ class DeferredCommand(
     /** Passes the scheduler's board down to the built inner command, when there is one yet. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        (inner as? CommandImpl)?.attachBlackboard(board)
+        (inner as? CommandBase)?.attachBlackboard(board)
     }
 
     override fun start() {
@@ -41,7 +41,7 @@ class DeferredCommand(
             )
         }
         ComposedCommands.markComposed(built, "DeferredCommand")
-        (built as? CommandImpl)?.attachBlackboard(blackboard())
+        (built as? CommandBase)?.attachBlackboard(blackboard())
         inner = built
         lastRunning = true
     }

@@ -11,7 +11,7 @@ import com.rmsftc.cmd1.scheduler.Scheduler
  * command does its work for this loop and reports whether it is still
  * running. [invalidate] aborts it (the scheduler calls this on cancel).
  *
- * Most commands extend [CommandImpl], which owns the start/loop/status/end
+ * Most commands extend [CommandBase], which owns the start/loop/status/end
  * lifecycle. This interface exists so groups and the scheduler can also
  * drive lightweight command implementations directly.
  */
@@ -37,7 +37,7 @@ interface Command {
      * it and resumes it later; execution must continue where it left off,
      * without restarting. The default does nothing, which is correct for
      * lightweight implementations whose [execute] can simply pause.
-     * [CommandImpl] overrides this to run `end(SUSPENDED)` and skip `start()`
+     * [CommandBase] overrides this to run `end(SUSPENDED)` and skip `start()`
      * on resume.
      */
     fun suspend() {}

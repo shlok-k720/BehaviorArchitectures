@@ -19,7 +19,7 @@ import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.ScheduleResult
 import com.rmsftc.cmd1.cmd.Command
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd1.cmd.groups.ParallelCommandGroup
 import com.rmsftc.cmd1.cmd.groups.ParallelDeadlineGroup
@@ -326,14 +326,14 @@ class ArchitectureManager @JvmOverloads constructor(
      * [CommandsBuilder] directly and [schedule] it later.
      */
     @JvmName("commandsDsl")
-    fun commands(init: CommandsBuilder.() -> Unit): CommandImpl {
+    fun commands(init: CommandsBuilder.() -> Unit): CommandBase {
         val cmd = CommandsBuilder().apply(init).build()
         scheduler.schedule(cmd)
         return cmd
     }
 
     /** Builds a command with [CommandsBuilder] (Java-facing overload) and schedules it. See [commands]. */
-    fun commands(block: Consumer<CommandsBuilder>): CommandImpl {
+    fun commands(block: Consumer<CommandsBuilder>): CommandBase {
         val builder = CommandsBuilder()
         block.accept(builder)
         val cmd = builder.build()
@@ -1876,7 +1876,7 @@ fun stateMachine(init: StateMachines.KotlinBuilder.() -> Unit): StateMachine =
     StateMachines.KotlinBuilder().apply(init).build()
 
 /** Builds a command without scheduling it: `commands { runOnce("intake") { intake.start() } }`. */
-fun commands(init: CommandsBuilder.() -> Unit): CommandImpl =
+fun commands(init: CommandsBuilder.() -> Unit): CommandBase =
     CommandsBuilder().apply(init).build()
 
 /**
@@ -1905,7 +1905,7 @@ fun commands(init: CommandsBuilder.() -> Unit): CommandImpl =
  * The built command runs its steps in order ([SequentialCommandGroup]).
  * For the other shapes — a command that repeats, times out, or runs until a
  * condition — use the fluent methods on the built command itself
- * ([CommandImpl.repeatedly], [CommandImpl.withTimeout], [CommandImpl.until]).
+ * ([CommandBase.repeatedly], [CommandBase.withTimeout], [CommandBase.until]).
  */
 class CommandsBuilder {
     private val steps = mutableListOf<Command>()
@@ -2220,16 +2220,16 @@ class CommandsBuilder {
     /**
      * Builds the command: no steps becomes [Commands.none]; one step is
      * returned as-is (wrapped in a one-command group only if it is a bare
-     * [Command], not a [CommandImpl]); several steps become a
+     * [Command], not a [CommandBase]); several steps become a
      * [SequentialCommandGroup]. The [priority] and [interruptBehavior] set
      * on this builder are applied to the result.
      */
-    fun build(): CommandImpl {
-        val built: CommandImpl = when (steps.size) {
+    fun build(): CommandBase {
+        val built: CommandBase = when (steps.size) {
             0 -> Commands.none()
             1 -> {
                 val only = steps.single()
-                if (only is CommandImpl) only else SequentialCommandGroup(only)
+                if (only is CommandBase) only else SequentialCommandGroup(only)
             }
             else -> SequentialCommandGroup(*steps.toTypedArray())
         }
@@ -2245,7 +2245,7 @@ class CommandsBuilder {
     companion object {
         /** Builds without scheduling: `CommandsBuilder.build(b -> b.runOnce(() -> intake.start()))`. */
         @JvmStatic
-        fun build(block: Consumer<CommandsBuilder>): CommandImpl =
+        fun build(block: Consumer<CommandsBuilder>): CommandBase =
             CommandsBuilder().apply { block.accept(this) }.build()
     }
 }

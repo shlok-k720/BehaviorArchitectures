@@ -2,7 +2,7 @@ package com.rmsftc.cmd1.cmd.decorators
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.ComposedCommands
 import com.rmsftc.utils.blackboard.Blackboard
@@ -13,8 +13,8 @@ import java.util.function.BooleanSupplier
  * failed runs [retryCommand] again, up to [maxRetries] extra attempts
  * (Marrow's / SolversLib's `RetryCommand`). Total attempts are
  * `1 + maxRetries`; running out of retries finishes normally, it does not
- * throw or interrupt. Built by [CommandImpl.retryUntil] and
- * [CommandImpl.retryWith].
+ * throw or interrupt. Built by [CommandBase.retryUntil] and
+ * [CommandBase.retryWith].
  *
  * The two-argument form retries the same command instance. Either way the
  * children are consumed by this composition and cannot be scheduled on
@@ -25,7 +25,7 @@ class RetryCommand(
     private val retryCommand: Command,
     private val successCondition: BooleanSupplier,
     private val maxRetries: Int
-) : CommandImpl() {
+) : CommandBase() {
     /** Retries [command] itself when it fails. */
     constructor(
         command: Command,
@@ -66,9 +66,9 @@ class RetryCommand(
     /** Passes the scheduler's board down to both children, so they share it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        (command as? CommandImpl)?.attachBlackboard(board)
+        (command as? CommandBase)?.attachBlackboard(board)
         if (retryCommand !== command) {
-            (retryCommand as? CommandImpl)?.attachBlackboard(board)
+            (retryCommand as? CommandBase)?.attachBlackboard(board)
         }
     }
 

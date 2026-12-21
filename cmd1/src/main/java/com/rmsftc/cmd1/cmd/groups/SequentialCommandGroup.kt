@@ -2,7 +2,7 @@ package com.rmsftc.cmd1.cmd.groups
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.ComposedCommands
@@ -15,7 +15,7 @@ import com.rmsftc.cmd1.scheduler.ComposedCommands
  * duration, so no other command can take a child's token mid-sequence.
  * Its interruption behavior is `CANCEL_SELF` if any child has it.
  */
-class SequentialCommandGroup(vararg commands: Command) : CommandImpl() {
+class SequentialCommandGroup(vararg commands: Command) : CommandBase() {
     private val children: List<Command> = commands.toList()
     private var currentIndex = 0
 
@@ -53,7 +53,7 @@ class SequentialCommandGroup(vararg commands: Command) : CommandImpl() {
     /** Passes the scheduler's board down to the children, so they share it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        children.forEach { (it as? CommandImpl)?.attachBlackboard(board) }
+        children.forEach { (it as? CommandBase)?.attachBlackboard(board) }
     }
 
     override fun start() {

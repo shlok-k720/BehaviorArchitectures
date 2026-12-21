@@ -20,7 +20,7 @@ import java.util.function.Supplier
 
 /**
  * Static factories for building commands from lambdas (WPILib v2's
- * `Commands`). These are the usual way to make commands; subclass [CommandImpl]
+ * `Commands`). These are the usual way to make commands; subclass [CommandBase]
  * only when a factory cannot express what you need.
  *
  * Every factory that takes tokens declares them as the returned
@@ -29,31 +29,31 @@ import java.util.function.Supplier
 object Commands {
     /** A command that finishes immediately and does nothing. */
     @JvmStatic
-    fun none(): CommandImpl = InstantCommand()
+    fun none(): CommandBase = InstantCommand()
 
     /** A command that does nothing and never finishes, holding [requirements]. */
     @JvmStatic
-    fun idle(vararg tokens: Any): CommandImpl =
+    fun idle(vararg tokens: Any): CommandBase =
         RunCommand(Runnable {}, *tokens)
 
     /** Runs [action] once, then finishes. */
     @JvmStatic
-    fun runOnce(action: Runnable, vararg tokens: Any): CommandImpl =
+    fun runOnce(action: Runnable, vararg tokens: Any): CommandBase =
         InstantCommand(action, *tokens)
 
     /** Runs [action] on every tick, forever. */
     @JvmStatic
-    fun run(action: Runnable, vararg tokens: Any): CommandImpl =
+    fun run(action: Runnable, vararg tokens: Any): CommandBase =
         RunCommand(action, *tokens)
 
     /** Runs [start] once on start and [end] once on end, never finishing alone. */
     @JvmStatic
-    fun startEnd(start: Runnable, end: Runnable, vararg tokens: Any): CommandImpl =
+    fun startEnd(start: Runnable, end: Runnable, vararg tokens: Any): CommandBase =
         StartEndCommand(start, end, *tokens)
 
     /** Runs [run] on every tick and [end] once on end, never finishing alone. */
     @JvmStatic
-    fun runEnd(run: Runnable, end: Runnable, vararg tokens: Any): CommandImpl =
+    fun runEnd(run: Runnable, end: Runnable, vararg tokens: Any): CommandBase =
         FunctionalCommand(
             onLoop = run,
             statusSupplier = Supplier { true },
@@ -63,7 +63,7 @@ object Commands {
 
     /** Runs [start] once on start, then [run] on every tick, never finishing alone. */
     @JvmStatic
-    fun startRun(start: Runnable, run: Runnable, vararg tokens: Any): CommandImpl =
+    fun startRun(start: Runnable, run: Runnable, vararg tokens: Any): CommandBase =
         FunctionalCommand(
             onStart = start,
             onLoop = run,
@@ -73,15 +73,15 @@ object Commands {
 
     /** Prints [message] once, then finishes. */
     @JvmStatic
-    fun print(message: String): CommandImpl = PrintCommand(message)
+    fun print(message: String): CommandBase = PrintCommand(message)
 
     /** Finishes after [millis] milliseconds. */
     @JvmStatic
-    fun waitMs(millis: Long): CommandImpl = WaitCommand(millis)
+    fun waitMs(millis: Long): CommandBase = WaitCommand(millis)
 
     /** Finishes as soon as [condition] becomes true. */
     @JvmStatic
-    fun waitUntil(condition: BooleanSupplier): CommandImpl = WaitUntilCommand(condition)
+    fun waitUntil(condition: BooleanSupplier): CommandBase = WaitUntilCommand(condition)
 
     /**
      * A command that never finishes on its own and holds no requirements;
@@ -90,7 +90,7 @@ object Commands {
      * `onInterrupt`).
      */
     @JvmStatic
-    fun onInterrupt(callback: Runnable): CommandImpl =
+    fun onInterrupt(callback: Runnable): CommandBase =
         FunctionalCommand(
             statusSupplier = Supplier { true },
             onEnd = Consumer { _: EndCondition -> callback.run() }
@@ -102,31 +102,31 @@ object Commands {
      * interrupting the returned command does not cancel [command].
      */
     @JvmStatic
-    fun await(command: Command): CommandImpl = AwaitCommand(command)
+    fun await(command: Command): CommandBase = AwaitCommand(command)
 
     /** Like [await], but on [scheduler] instead of the default scheduler. */
     @JvmStatic
-    fun await(command: Command, scheduler: Scheduler): CommandImpl =
+    fun await(command: Command, scheduler: Scheduler): CommandBase =
         AwaitCommand(command, scheduler)
 
     /** Runs [onTrue] or [onFalse], chosen once at start. */
     @JvmStatic
-    fun either(onTrue: Command, onFalse: Command, selector: BooleanSupplier): CommandImpl =
+    fun either(onTrue: Command, onFalse: Command, selector: BooleanSupplier): CommandBase =
         ConditionalCommand(onTrue, onFalse, selector)
 
     /** Runs the command mapped to the key [selector] returns, chosen once at start. */
     @JvmStatic
-    fun <K> select(commands: Map<K, Command>, selector: Supplier<K>): CommandImpl =
+    fun <K> select(commands: Map<K, Command>, selector: Supplier<K>): CommandBase =
         SelectCommand(commands, selector)
 
     /** Runs the first branch whose condition is true, checked in map order once at start. */
     @JvmStatic
-    fun branch(branches: Map<BooleanSupplier, Command>): CommandImpl =
+    fun branch(branches: Map<BooleanSupplier, Command>): CommandBase =
         BranchCommand(branches)
 
     /** Runs the command mapped to the enum value [selector] returns, chosen once at start. */
     @JvmStatic
-    fun <T : Enum<T>> match(commands: EnumMap<T, Command>, selector: Supplier<T>): CommandImpl =
+    fun <T : Enum<T>> match(commands: EnumMap<T, Command>, selector: Supplier<T>): CommandBase =
         MatchCommand(commands, selector)
 
     /** Runs the command mapped to the enum value [selector] returns, chosen once at start. */
@@ -135,7 +135,7 @@ object Commands {
         keyType: Class<T>,
         commands: Map<T, Command>,
         selector: Supplier<T>
-    ): CommandImpl {
+    ): CommandBase {
         val enumMap = EnumMap<T, Command>(keyType)
         enumMap.putAll(commands)
         return MatchCommand(enumMap, selector)
@@ -146,33 +146,33 @@ object Commands {
      * declared up front; the built command is rejected if it needs more.
      */
     @JvmStatic
-    fun defer(supplier: Supplier<Command>, vararg tokens: Any): CommandImpl =
+    fun defer(supplier: Supplier<Command>, vararg tokens: Any): CommandBase =
         DeferredCommand(supplier, *tokens)
 
     /** Like [defer], but the built command is scheduled through the scheduler. */
     @JvmStatic
-    fun deferredProxy(supplier: Supplier<Command>, vararg tokens: Any): CommandImpl =
+    fun deferredProxy(supplier: Supplier<Command>, vararg tokens: Any): CommandBase =
         ProxyCommand(DeferredCommand(supplier, *tokens))
 
     /** Runs [commands] in order, one at a time. */
     @JvmStatic
-    fun sequence(vararg commands: Command): CommandImpl = SequentialCommandGroup(*commands)
+    fun sequence(vararg commands: Command): CommandBase = SequentialCommandGroup(*commands)
 
     /** Runs [commands] in order, then starts over, until interrupted. */
     @JvmStatic
-    fun repeatingSequence(vararg commands: Command): CommandImpl =
+    fun repeatingSequence(vararg commands: Command): CommandBase =
         SequentialCommandGroup(*commands).repeatedly()
 
     /** Runs [commands] at the same time; finishes when all finish. */
     @JvmStatic
-    fun parallel(vararg commands: Command): CommandImpl = ParallelCommandGroup(*commands)
+    fun parallel(vararg commands: Command): CommandBase = ParallelCommandGroup(*commands)
 
     /** Runs [commands] at the same time; finishes when the first finishes. */
     @JvmStatic
-    fun race(vararg commands: Command): CommandImpl = ParallelRaceGroup(*commands)
+    fun race(vararg commands: Command): CommandBase = ParallelRaceGroup(*commands)
 
     /** Runs [deadline] alongside [others]; finishes when [deadline] finishes. */
     @JvmStatic
-    fun deadline(deadline: Command, vararg others: Command): CommandImpl =
+    fun deadline(deadline: Command, vararg others: Command): CommandBase =
         ParallelDeadlineGroup(deadline, *others)
 }

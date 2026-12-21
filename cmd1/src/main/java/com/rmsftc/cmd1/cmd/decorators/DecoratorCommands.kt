@@ -3,13 +3,13 @@ package com.rmsftc.cmd1.cmd.decorators
 import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Command
 import java.util.function.Consumer
 
 /**
  * Runs [handler] after the wrapped command ends, with the reason it ended.
- * Built by [CommandImpl.finallyDo] and [CommandImpl.handleInterrupt].
+ * Built by [CommandBase.finallyDo] and [CommandBase.handleInterrupt].
  */
 class FinallyDoCommand(
     wrapped: Command,

@@ -1,6 +1,6 @@
 package com.rmsftc.cmd1
 
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.cmd.decorators.CallbackCommand
@@ -40,7 +40,7 @@ import org.junit.jupiter.api.Test
  * main test files do not already cover. */
 class DecoratorsExtraTest {
 
-    // ---- CommandImpl decorator methods ----
+    // ---- CommandBase decorator methods ----
 
     @Test
     fun `andThen with an action runs it after the command`() {
@@ -678,7 +678,7 @@ class DecoratorsExtraTest {
 
     @Test
     fun `command name defaults to the class name`() {
-        val cmd: CommandImpl = Commands.idle()
+        val cmd: CommandBase = Commands.idle()
         assertEquals("RunCommand", cmd.name)
     }
 }

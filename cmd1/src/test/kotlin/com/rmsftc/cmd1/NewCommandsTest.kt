@@ -3,7 +3,7 @@ package com.rmsftc.cmd1
 import com.rmsftc.cmd1.ConflictBehavior
 import com.rmsftc.cmd1.InterruptionBehavior
 import com.rmsftc.cmd1.ScheduleResult
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd1.cmd.NotifierCommand
 import com.rmsftc.cmd1.cmd.decorators.CallbackCommand
@@ -25,7 +25,7 @@ import java.util.function.IntSupplier
 class NewCommandsTest {
     /** A command that finishes on its first tick every attempt, and reports
      * success once it has been attempted [succeedOnAttempt] times. */
-    private class AttemptCommand(private val succeedOnAttempt: Int) : CommandImpl() {
+    private class AttemptCommand(private val succeedOnAttempt: Int) : CommandBase() {
         var attempts = 0
             private set
         var ends = 0
@@ -44,7 +44,7 @@ class NewCommandsTest {
         }
     }
 
-    private fun runUntilDone(s: SchedulerImpl, command: CommandImpl, maxTicks: Int = 50) {
+    private fun runUntilDone(s: SchedulerImpl, command: CommandBase, maxTicks: Int = 50) {
         var ticks = 0
         while (s.isScheduled(command) && ticks < maxTicks) {
             s.execute()
@@ -413,7 +413,7 @@ class NewCommandsTest {
     private class RecordingCommand(
         private val finishAfterLoops: Int = Int.MAX_VALUE,
         vararg tokens: Any
-    ) : CommandImpl() {
+    ) : CommandBase() {
         var starts = 0
             private set
         var loops = 0

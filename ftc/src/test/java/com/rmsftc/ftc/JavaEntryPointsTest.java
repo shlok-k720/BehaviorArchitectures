@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.rmsftc.bttree.NodeStatus;
 import com.rmsftc.bttree.nodes.ReactiveSelectorNode;
-import com.rmsftc.cmd1.cmd.CommandImpl;
+import com.rmsftc.cmd1.cmd.CommandBase;
 import com.rmsftc.cmd1.cmd.Commands;
 import com.rmsftc.cmd1.scheduler.Scheduler;
 import com.rmsftc.cmd2.frp.Streams;
@@ -72,7 +72,7 @@ class JavaEntryPointsTest {
     void managerCommandsLambdaIsUnambiguousFromJava() {
         ArchitectureManager manager = new ArchitectureManager();
         AtomicInteger runs = new AtomicInteger();
-        CommandImpl cmd = manager.commands(b -> b
+        CommandBase cmd = manager.commands(b -> b
                 .runOnce(runs::incrementAndGet, "intake")
                 .waitMs(0)
                 .runOnce(runs::incrementAndGet, "shooter"));
@@ -86,7 +86,7 @@ class JavaEntryPointsTest {
     @Test
     void standaloneCommandsBuildFromJavaWithoutRunningDuringConfiguration() {
         AtomicInteger runs = new AtomicInteger();
-        CommandImpl cmd = CommandsBuilder.build(b -> b
+        CommandBase cmd = CommandsBuilder.build(b -> b
                 .runOnce(runs::incrementAndGet, "intake")
                 .parallel(p -> p
                         .runOnce(runs::incrementAndGet, "shooter")
@@ -102,7 +102,7 @@ class JavaEntryPointsTest {
     @Test
     void commandsBuilderNestedGroupsBindFromJava() {
         AtomicInteger runs = new AtomicInteger();
-        CommandImpl cmd = new CommandsBuilder()
+        CommandBase cmd = new CommandsBuilder()
                 .sequence(b -> b.runOnce(runs::incrementAndGet))
                 .parallel(b -> b.runOnce(runs::incrementAndGet))
                 .race(b -> b.runOnce(runs::incrementAndGet))
@@ -238,7 +238,7 @@ class JavaEntryPointsTest {
                 .execute());
         assertEquals(1, runs.get());
         // cmd2 -> cmd1 command
-        CommandImpl wrapped = ArchitectureConverter
+        CommandBase wrapped = ArchitectureConverter
                 .toCommand(Streams.runOnce(runs::incrementAndGet));
         assertFalse(wrapped.execute());
         assertEquals(2, runs.get());
@@ -329,7 +329,7 @@ class JavaEntryPointsTest {
                 stateMachine(b -> b
                         .instant("go", runs::incrementAndGet)
                         .initial("go"));
-                CommandImpl cmd = commands(b -> b
+                CommandBase cmd = commands(b -> b
                         .runOnce(runs::incrementAndGet, "intake"));
                 assertTrue(scheduler().isScheduled(cmd));
                 schedule(Commands.runOnce(runs::incrementAndGet));

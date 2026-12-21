@@ -7,7 +7,7 @@ import com.rmsftc.bttree.NodeStatus
 import com.rmsftc.bttree.nodes.ActionNode
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.cmd.Command
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.fsm.Case
 import com.rmsftc.fsm.State
 import com.rmsftc.fsm.StateMachine
@@ -38,7 +38,7 @@ import java.util.function.Supplier
  * Do not also tick this machine somewhere else (the OpMode loop) while
  * the command is running — the machine would advance twice per loop.
  */
-class StateMachineCommand(val machine: StateMachine, name: String = "StateMachineCommand") : CommandImpl() {
+class StateMachineCommand(val machine: StateMachine, name: String = "StateMachineCommand") : CommandBase() {
     init {
         this.name = requireBuilderName("StateMachineCommand", name)
     }
@@ -69,7 +69,7 @@ class StateMachineCommand(val machine: StateMachine, name: String = "StateMachin
  *
  * Do not also tick this tree somewhere else while the command is running.
  */
-class TreeCommand(val root: BehaviorNode, name: String = "TreeCommand") : CommandImpl() {
+class TreeCommand(val root: BehaviorNode, name: String = "TreeCommand") : CommandBase() {
     private var lastRunning: NodeStatus = NodeStatus.RUNNING
 
     init {
@@ -116,7 +116,7 @@ class CommandCase(state: State, val command: Command) : Case(state) {
     }
 
     override fun onTransition(other: Case?) {
-        // Safe after a natural finish too: CommandImpl.invalidate() is a
+        // Safe after a natural finish too: CommandBase.invalidate() is a
         // no-op once end() has run, and Command requires it to be safe
         // on a command that never started.
         command.invalidate()
@@ -201,7 +201,7 @@ class StateMachineNode(
  * [ArchitectureConverter.runAgent] stream) while
  * the command is running.
  */
-class GoapAgentCommand(val agent: GoapAgent, name: String = "GoapAgentCommand") : CommandImpl() {
+class GoapAgentCommand(val agent: GoapAgent, name: String = "GoapAgentCommand") : CommandBase() {
     init {
         this.name = requireBuilderName("GoapAgentCommand", name)
     }
@@ -252,7 +252,7 @@ class GoapAgentCommand(val agent: GoapAgent, name: String = "GoapAgentCommand") 
 class StreamAsCommand(
     val command: StreamCommand,
     name: String = command.name
-) : CommandImpl() {
+) : CommandBase() {
     private var finished = false
     private var suspended = false
 

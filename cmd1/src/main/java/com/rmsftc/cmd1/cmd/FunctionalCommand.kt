@@ -21,7 +21,7 @@ class FunctionalCommand(
     private val statusSupplier: Supplier<Boolean> = Supplier { false },
     private val onEnd: Consumer<EndCondition> = Consumer { },
     vararg tokens: Any
-) : CommandImpl() {
+) : CommandBase() {
     init {
         addRequirements(*tokens)
     }

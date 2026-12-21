@@ -9,15 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed (breaking)
 
 - Interfaces drop the `I` prefix and the old concrete class takes
-  `Impl`: cmd1 `ICommand` -> `Command` (old abstract `Command` ->
-  `CommandImpl`), `IScheduler` -> `Scheduler` (old `Scheduler` ->
+  `Impl` (abstract bases take `Base`, like cmd2/WPILib/FTCLib):
+  cmd1 `ICommand` -> `Command` (old abstract `Command` ->
+  `CommandBase`), `IScheduler` -> `Scheduler` (old `Scheduler` ->
   `SchedulerImpl`); actors `IActorSystem` -> `ActorSystem` (old ->
   `ActorSystemImpl`), `IMailbox` -> `Mailbox`; dataflow
   `IDataflowRuntime` -> `DataflowRuntime` (old ->
   `DataflowRuntimeImpl`); goap `IGoapAgent` -> `GoapAgent` (old ->
   `GoapAgentImpl`), `IPlanner` -> `Planner`. Declared types with the
   old concrete names now bind to the interface; constructions and
-  impl-only members need the `Impl` name. cmd2 already followed this
+  impl-only members need the `Impl` name, subclasses extend
+  `CommandBase`. cmd2 already followed this
   naming (`Scheduler` interface, `StreamScheduler`).
 - Use the shared instances: cmd1 `Scheduler.getInstance()` /
   `Scheduler.instance` (was `IScheduler.instance`), cmd2

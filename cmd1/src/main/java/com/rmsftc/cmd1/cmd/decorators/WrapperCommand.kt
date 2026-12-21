@@ -1,7 +1,7 @@
 package com.rmsftc.cmd1.cmd.decorators
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.ComposedCommands
@@ -16,7 +16,7 @@ import com.rmsftc.cmd1.scheduler.ComposedCommands
  * The wrapped command's requirements, priority, interruption behavior,
  * disabled behavior and name are copied at construction time.
  */
-abstract class WrapperCommand(protected val wrapped: Command) : CommandImpl() {
+abstract class WrapperCommand(protected val wrapped: Command) : CommandBase() {
     init {
         ComposedCommands.markComposed(wrapped, "WrapperCommand")
         addRequirements(*wrapped.requirements.toTypedArray())
@@ -31,7 +31,7 @@ abstract class WrapperCommand(protected val wrapped: Command) : CommandImpl() {
     /** Passes the scheduler's board down to the wrapped command, so it shares it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        (wrapped as? CommandImpl)?.attachBlackboard(board)
+        (wrapped as? CommandBase)?.attachBlackboard(board)
     }
 
     /** Drives the wrapped command directly, so its own lifecycle applies. */
@@ -49,17 +49,17 @@ abstract class WrapperCommand(protected val wrapped: Command) : CommandImpl() {
     }
 
     override fun start() {
-        (wrapped as? CommandImpl)?.start()
+        (wrapped as? CommandBase)?.start()
     }
 
     override fun loop() {
-        (wrapped as? CommandImpl)?.loop()
+        (wrapped as? CommandBase)?.loop()
     }
 
     override fun isRunning(): Boolean =
-        (wrapped as? CommandImpl)?.isRunning() ?: false
+        (wrapped as? CommandBase)?.isRunning() ?: false
 
     override fun end(endCondition: EndCondition) {
-        (wrapped as? CommandImpl)?.end(endCondition)
+        (wrapped as? CommandBase)?.end(endCondition)
     }
 }

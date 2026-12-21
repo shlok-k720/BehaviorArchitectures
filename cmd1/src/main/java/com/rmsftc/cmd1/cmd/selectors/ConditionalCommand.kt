@@ -2,7 +2,7 @@ package com.rmsftc.cmd1.cmd.selectors
 
 import com.rmsftc.cmd1.EndCondition
 import com.rmsftc.cmd1.InterruptionBehavior
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.utils.blackboard.Blackboard
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.ComposedCommands
@@ -11,13 +11,13 @@ import java.util.function.BooleanSupplier
 /**
  * Runs [onTrue] or [onFalse], chosen **once, when the command starts**.
  * A later change of [condition] does not switch branches mid-run — use
- * [CommandImpl.until]/[CommandImpl.onlyWhile] or a [BranchCommand] for that.
+ * [CommandBase.until]/[CommandBase.onlyWhile] or a [BranchCommand] for that.
  */
 class ConditionalCommand(
     private val onTrue: Command,
     private val onFalse: Command,
     private val condition: BooleanSupplier
-) : CommandImpl() {
+) : CommandBase() {
     private var chosen: Command? = null
     private var lastRunning: Boolean = true
 
@@ -41,7 +41,7 @@ class ConditionalCommand(
     /** Passes the scheduler's board down to the children, so they share it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        listOf(onTrue, onFalse).forEach { (it as? CommandImpl)?.attachBlackboard(board) }
+        listOf(onTrue, onFalse).forEach { (it as? CommandBase)?.attachBlackboard(board) }
     }
 
     override fun start() {

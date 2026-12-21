@@ -1,7 +1,7 @@
 package com.rmsftc.cmd1.cmd.decorators
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Command
 import com.rmsftc.cmd1.scheduler.ComposedCommands
 import com.rmsftc.utils.blackboard.Blackboard
@@ -9,17 +9,17 @@ import com.rmsftc.utils.blackboard.Blackboard
 /**
  * Runs [child] and never finishes, even after [child] would have finished
  * on its own (SolversLib's `PerpetualCommand`). Built by
- * [CommandImpl.perpetually]. Use it when a command's `loop()` should keep
+ * [CommandBase.perpetually]. Use it when a command's `loop()` should keep
  * running until something else cancels it, ignoring its finish condition.
  *
  * The child is started once and its `loop()` is called every tick, past
  * the point where it would have finished; it is never re-started and its
  * `end()` runs only when this command is interrupted. (Driving it through
  * `execute()` instead would restart it, because cmd1's lifecycle resets a
- * finished command.) A plain [Command] child that is not a [CommandImpl] is
+ * finished command.) A plain [Command] child that is not a [CommandBase] is
  * driven through its `execute()` and the result is ignored.
  */
-class PerpetualCommand(private val child: Command) : CommandImpl() {
+class PerpetualCommand(private val child: Command) : CommandBase() {
     private var childStarted = false
     private var childSuspended = false
 
@@ -36,14 +36,14 @@ class PerpetualCommand(private val child: Command) : CommandImpl() {
     /** Passes the scheduler's board down to the child, so it shares it. */
     override fun attachBlackboard(board: Blackboard) {
         super.attachBlackboard(board)
-        (child as? CommandImpl)?.attachBlackboard(board)
+        (child as? CommandBase)?.attachBlackboard(board)
     }
 
     /** Drives the child directly; this command's own lifecycle is bypassed
      * so the child is never restarted after finishing. */
     override fun execute(): Boolean {
         childSuspended = false
-        val command = child as? CommandImpl
+        val command = child as? CommandBase
         if (command != null) {
             if (!childStarted) {
                 command.start()
@@ -61,7 +61,7 @@ class PerpetualCommand(private val child: Command) : CommandImpl() {
     override fun suspend() {
         if (childStarted && !childSuspended) {
             childSuspended = true
-            val command = child as? CommandImpl
+            val command = child as? CommandBase
             if (command != null) {
                 command.end(EndCondition.SUSPENDED)
             } else {
@@ -73,12 +73,12 @@ class PerpetualCommand(private val child: Command) : CommandImpl() {
     /** Aborts the child (a no-op if it never started). */
     override fun invalidate() {
         if (!childStarted) {
-            (child as? CommandImpl) ?: child.invalidate()
+            (child as? CommandBase) ?: child.invalidate()
             return
         }
         childStarted = false
         childSuspended = false
-        val command = child as? CommandImpl
+        val command = child as? CommandBase
         if (command != null) {
             command.end(EndCondition.INTERRUPTED)
         } else {

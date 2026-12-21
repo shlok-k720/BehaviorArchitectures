@@ -6,7 +6,7 @@ package com.rmsftc.ftc
 // ArchitecturalOpMode delegates); these tests exercise it directly.
 
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd2.frp.Streams
 import com.rmsftc.cmd2.requirements.Token
@@ -108,7 +108,7 @@ class ConverterBridgesTest {
     @Test
     fun `cmd1 command as stream interrupt invalidates the command`() {
         var ends = 0
-        val command = object : CommandImpl() {
+        val command = object : CommandBase() {
             override fun start() {}
             override fun loop() {}
             override fun isRunning(): Boolean = true
@@ -144,7 +144,7 @@ class ConverterBridgesTest {
     @Test
     fun `commandAction end early interrupts the command`() {
         var ends = 0
-        val never = object : CommandImpl() {
+        val never = object : CommandBase() {
             override fun start() {}
             override fun loop() {}
             override fun isRunning(): Boolean = true

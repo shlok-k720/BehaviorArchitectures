@@ -22,7 +22,7 @@ class LogCatCommand(
     private val message: String,
     priority: Int
 ) : InstantCommand() {
-    // Not named `priority`: CommandImpl already has a scheduling priority.
+    // Not named `priority`: CommandBase already has a scheduling priority.
     private val logPriority: Int = priority
 
     /** Logs [message] with the default tag and priority. */

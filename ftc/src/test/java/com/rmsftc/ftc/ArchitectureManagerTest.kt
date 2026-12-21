@@ -7,7 +7,7 @@ package com.rmsftc.ftc
 
 import com.rmsftc.bttree.NodeStatus
 import com.rmsftc.cmd1.EndCondition
-import com.rmsftc.cmd1.cmd.CommandImpl
+import com.rmsftc.cmd1.cmd.CommandBase
 import com.rmsftc.cmd1.cmd.Commands
 import com.rmsftc.cmd1.scheduler.Scheduler
 import com.rmsftc.cmd1.scheduler.SchedulerImpl
@@ -23,7 +23,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 
 /** A command that records which blackboard the scheduler attached to it. */
-private class BoardProbe : CommandImpl() {
+private class BoardProbe : CommandBase() {
     var seen: Blackboard? = null
 
     override fun start() {}
