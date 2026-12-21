@@ -4,10 +4,10 @@ All notable changes to this project are documented here, in Keep a Changelog for
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.3.0] - 2026-12-21
 
 - FTCUtils pin bumped `v0.2.1` -> `v0.3.0` (JitPack-verified, all
-  modules). No BA release for this bump alone.
+  modules).
 
 ### Changed (breaking)
 
