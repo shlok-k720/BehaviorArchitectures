@@ -40,7 +40,7 @@ repositories {
 }
 
 dependencies {
-    implementation("com.github.shlok-k720.BehaviorArchitectures:cmd1:v1.4.0")
+    implementation("com.github.shlok-k720.BehaviorArchitectures:cmd1:v1.4.1")
 }
 ```
 
