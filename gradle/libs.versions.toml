@@ -18,6 +18,8 @@ ftcutils-logger = { group = "com.github.shlok-k720.FTCUtils", name = "logger", v
 ftcutils-core = { group = "com.github.shlok-k720.FTCUtils", name = "core", version.ref = "ftcutils" }
 ftcutils-telemetry = { group = "com.github.shlok-k720.FTCUtils", name = "telemetry", version.ref = "ftcutils" }
 ftcutils-ftc = { group = "com.github.shlok-k720.FTCUtils", name = "ftc", version.ref = "ftcutils" }
+ftcutils-health = { group = "com.github.shlok-k720.FTCUtils", name = "health", version.ref = "ftcutils" }
+ftcutils-power = { group = "com.github.shlok-k720.FTCUtils", name = "power", version.ref = "ftcutils" }
 ftc-robotcore = { group = "org.firstinspires.ftc", name = "RobotCore", version.ref = "ftc" }
 ftc-hardware = { group = "org.firstinspires.ftc", name = "Hardware", version.ref = "ftc" }
 ftc-ftccommon = { group = "org.firstinspires.ftc", name = "FtcCommon", version.ref = "ftc" }

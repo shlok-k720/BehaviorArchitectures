@@ -4,6 +4,19 @@ All notable changes to this project are documented here, in Keep a Changelog for
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The `ftc` artifact now explicitly re-exports every FTCUtils runtime
+  module (`core`, `logger`, `telemetry`, `health`, `power`, and
+  FTCUtils' `ftc`) with `api` dependencies. Depending on
+  `BehaviorArchitectures:ftc` alone is enough -- consumers no longer
+  need a separate FTCUtils dependency line, even when their code uses
+  FTCUtils directly. FTCUtils `test-utils` is deliberately not
+  re-exported (it would drag JUnit/Mockito into robot apps); add it
+  as `testImplementation` yourself if wanted.
+
 ## [1.4.0] - 2026-12-22
 
 - FTCUtils pin bumped `v0.3.1` -> `v0.4.0` (JitPack-verified, all

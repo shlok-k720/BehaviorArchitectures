@@ -45,7 +45,13 @@ dependencies {
 ```
 
 Replace `cmd1` with any module name from the list above. Depending on
-`ftc` brings in every other module, since it builds on all of them.
+`ftc` brings in every other module, since it builds on all of them --
+and it also re-exports all of FTCUtils' runtime modules (`core`,
+`logger`, `telemetry`, `health`, `power`, and FTCUtils' own `ftc`),
+so robot code that uses FTCUtils directly needs no separate FTCUtils
+dependency line. (FTCUtils `test-utils` is the one exception: add it
+yourself as `testImplementation` if you want it, so JUnit/Mockito do
+not end up in your robot app.)
 
 ## Warning: cmd1 and cmd2 disagree on what `execute()` returns
 

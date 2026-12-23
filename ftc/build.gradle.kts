@@ -53,6 +53,21 @@ dependencies {
     api(project(":dataflow"))
     api(project(":actors"))
     api(project(":goap"))
+
+    // Re-export all of FTCUtils' runtime modules, so a consumer only
+    // has to depend on this artifact (BehaviorArchitectures:ftc) and
+    // still gets FTCUtils on its compile and runtime classpaths --
+    // no separate FTCUtils dependency line needed. Explicit api on
+    // each module, rather than relying on ftcutils:ftc re-exporting
+    // core/telemetry/health/power itself, so the guarantee is BA's
+    // own and survives FTCUtils changing its internal wiring.
+    // Deliberately NOT test-utils: it drags JUnit/Mockito into robot
+    // apps; consumers add it themselves as testImplementation.
+    api(libs.ftcutils.core)
+    api(libs.ftcutils.logger)
+    api(libs.ftcutils.telemetry)
+    api(libs.ftcutils.health)
+    api(libs.ftcutils.power)
     api(libs.ftcutils.ftc)
 
     // Kotlin types appear in the public API, so the stdlib must reach consumers.
